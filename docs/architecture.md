@@ -190,7 +190,7 @@ export type Ctx = {
 
 // Images that come in the data of a capability
 export const imageRefSchema = z.object({
-  url: z.url({ protocol: /^https$/ }),
+  url: z.url({ protocol: /^https$/, normalize: true }), // stores new URL(url).href; a URL with a username or a password is rejected
   w: z.number().int().positive().optional(),
   h: z.number().int().positive().optional(),
 });
@@ -224,7 +224,7 @@ export type Snapshot = {
 // value null + lastError null → loading; value null + lastError → error; value + lastError → stale
 
 // Dashboard model (schemaVersion 1). core adds the validations that need the widget registry.
-const id = <B extends string>() => z.string().min(1).max(64) as unknown as z.ZodType<Brand<string, B>>;
+const id = <B extends string>() => z.string().min(1).max(64) as unknown as z.ZodType<Brand<string, B>, string>; // input: string
 export const bindingSchema = z.object({
   providerId: id<'ProviderId'>(),
   connectionId: id<'ConnectionId'>().optional(),
@@ -251,8 +251,8 @@ export const dashboardSchema = z.object({
   id: id<'DashboardId'>(),
   name: z.string().min(1).max(80),
   canvas: z.object({ width: z.literal(800), height: z.literal(480), background: z.enum(themeTokens) }),
-  widgets: z.array(widgetInstanceSchema).max(50),
-  updatedAt: z.string(), // ISO; the server sets it with Clock.wallNow()
+  widgets: z.array(widgetInstanceSchema).max(50), // instanceId is unique in a dashboard (superRefine, the error names the repeated one)
+  updatedAt: z.iso.datetime(), // ISO 8601 in UTC; the server sets it with Clock.wallNow()
 });
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
@@ -288,7 +288,7 @@ export type Command =
   | { type: 'network.wifi.set'; ssid: string; psk: string; confirmed: boolean };
 export type RedactedCommand =
   | Exclude<Command, { type: 'network.wifi.set' }>
-  | { type: 'network.wifi.set'; ssid: string; confirmed: boolean };     // no psk
+  | { type: 'network.wifi.set'; ssid: string; psk?: never; confirmed: boolean }; // no psk; `psk?: never` also rejects a full Command
 export type CommandSource = 'button' | 'api' | 'system';
 
 // Domain events (server bus)
