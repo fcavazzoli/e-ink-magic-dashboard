@@ -1,110 +1,110 @@
 # AGENTS.md
 
-Instrucciones para agentes de código (Claude Code, Codex y similares) que trabajen en este repo.
+Instructions for code agents (Claude Code, Codex and similar agents) that work in this repo.
 
-## Qué es este proyecto
+## What this project is
 
-Un dispositivo doméstico con una Raspberry Pi y una pantalla e-paper a color Waveshare 7.3" HAT (E) que muestra dashboards configurables (precio de Bitcoin, clima, GitHub, Gmail). Un backend Node.js en la Pi obtiene los datos, guarda la configuración y los secretos, y controla la pantalla. El usuario configura todo desde un editor React en el navegador de otro equipo.
+A home device with a Raspberry Pi and a Waveshare 7.3" HAT (E) color e-paper display. The device shows configurable dashboards (Bitcoin price, weather, GitHub, Gmail). A Node.js backend on the Pi gets the data, stores the configuration and the secrets, and controls the display. The user configures all of it from a React editor in the browser of a different computer.
 
-Los widgets y providers son **plugins**: cualquier dev puede agregar uno con un PR que crea una carpeta. Facilitar eso es una prioridad del proyecto.
+Widgets and providers are **plugins**: any dev can add one with a PR that makes a folder. This must stay easy. It is a priority of the project.
 
-## Leer antes de escribir código
+## Read before you write code
 
-| Documento | Para qué |
+| Document | Purpose |
 |---|---|
-| [`docs/rfp.md`](docs/rfp.md) | Especificación completa y fuente de verdad. Leerla entera antes de la primera tarea. |
-| [`docs/architecture.md`](docs/architecture.md) | Componentes, estructura del repo, contratos y flujos. |
-| [`docs/design-patterns.md`](docs/design-patterns.md) | Qué patrón de diseño se usa dónde, y cuáles se evitan a propósito. |
-| [`docs/review-2026-12-04.md`](docs/review-2026-12-04.md) | Revisión de 10 revisores: errores corregidos y por qué. |
-| [`docs/plan.md`](docs/plan.md) | Fases, cards y criterios de aceptación. Qué está bloqueado y por qué. |
-| [`docs/adr/README.md`](docs/adr/README.md) | Índice de decisiones con su estado (Aceptado, Aceptado en parte, Propuesto, Pendiente, Reemplazado). |
-| [`docs/hardware/pinout.md`](docs/hardware/pinout.md) | Lista única de pines (rechazo y aviso) y cableado. |
+| [`docs/rfp.md`](docs/rfp.md) | Full specification and source of truth. Read all of it before the first task. |
+| [`docs/architecture.md`](docs/architecture.md) | Components, repo structure, contracts and flows. |
+| [`docs/design-patterns.md`](docs/design-patterns.md) | Which design pattern the project uses where, and which patterns it avoids on purpose. |
+| [`docs/review-2026-12-04.md`](docs/review-2026-12-04.md) | Review by 10 reviewers: corrected errors and the reasons. |
+| [`docs/plan.md`](docs/plan.md) | Phases, cards and acceptance criteria. What is blocked and why. |
+| [`docs/adr/README.md`](docs/adr/README.md) | Index of decisions with their status (Accepted, Partly accepted, Proposed, Pending, Superseded by). |
+| [`docs/hardware/pinout.md`](docs/hardware/pinout.md) | Single list of pins (reject and warn) and wiring. |
 
-## Reglas que no se negocian
+## Rules that you cannot change
 
-1. **Respetar los invariantes `INV-001..INV-020`** del [RFP §4](docs/rfp.md#4-invariantes-normas-que-la-implementación-debe-respetar). Si una tarea los contradice, detenerse y proponer un ADR.
-2. **No inventar decisiones pendientes.** Lo marcado **[PENDIENTE]** en el RFP o con estado *Pendiente* en `docs/adr/` no se implementa. Si hace falta avanzar, proponer un default reversible en un ADR nuevo con estado *Propuesto* y avisar.
-3. **Distinguir confirmado, propuesto y pendiente** en código, docs y PRs. No presentar una propuesta como decisión tomada.
-4. **Contratos y mocks primero, hardware después.** Ningún código fuera de `packages/display` y del adaptador de `ButtonInput` conoce GPIO, SPI ni el LCD. GPIO con las herramientas de libgpiod v2 (`gpiomon`), ver [ADR-0008](docs/adr/0008-botonera-y-reset.md). **Los botones son opcionales:** nada del camino crítico depende de ellos, y toda acción de un botón también se dispara desde el editor o la API.
-5. **Sólo el `RefreshCoordinator` toca el display**, a través del `DisplayProfile`. Cada refresh termina en `sleep()`, también en errores. Mínimo 180 s entre refreshes del e-paper, también en pruebas de integración.
-6. **Sólo un `DisplayProfile` arma la combinación** de adaptador, pipeline de color, política de refresh y tema ([ADR-0012](docs/adr/0012-display-profile.md)). No mezclar piezas de perfiles distintos.
-7. **Los módulos se avisan con eventos, no con llamadas directas.** Un módulo publica en el bus; quien le interese, se suscribe ([ADR-0005](docs/adr/0005-coordinador-de-refresh.md)).
-8. **Botones, API y tareas del sistema emiten comandos**; nunca ejecutan la acción directo. Una acción nueva es un `Command` nuevo con un solo handler. Los destructivos exigen `confirmed`. Los timers internos del coordinador (cooldown, coalescing, mantenimiento) no emiten comandos: son parte de su máquina de estados ([ADR-0005](docs/adr/0005-coordinador-de-refresh.md)).
-9. **Secretos:** nunca en el frontend, en respuestas de lectura, en logs, en eventos, en URLs ni en exportaciones. El SDK aplica la auth; aun así, un provider corre en el mismo proceso y es **código confiable**: revisarlo como tal.
-10. **Sin shell genérico:** las operaciones de sistema (Wi-Fi, reboot) pasan por un helper con comandos fijos.
-11. **Pi 2 primero:** Node 22, ARM 32 bits, 1 GB ([ADR-0010](docs/adr/0010-plataforma-os-y-node.md)). No agregar dependencias pesadas ni nativas sin verificar que corren ahí. La Pi nunca compila: recibe un artefacto de CI ([ADR-0013](docs/adr/0013-release-y-actualizaciones.md)). No afirmar compatibilidad con otra placa sin probarla.
-12. **No asumir** que el HAT (E) es un framebuffer HDMI ni que soporta refresh parcial. El encoding E6 sale del driver oficial ([ADR-0009](docs/adr/0009-formato-e6-hat-e.md)). Pines reservados y a evitar: [`docs/hardware/pinout.md`](docs/hardware/pinout.md).
-13. **Tiempo:** cooldowns, timers y backoff con `clock.monotonicNow()`; la Pi no tiene reloj de hardware. Nada de `Date.now()` directo.
-14. **No implementar** vault, conexiones ni comandos destructivos hasta que [ADR-0006](docs/adr/0006-autenticacion-y-pairing.md) esté aceptado.
+1. **Obey the invariants `INV-001..INV-020`** of [RFP §4](docs/rfp.md#4-invariants-rules-that-the-implementation-must-obey). If a task contradicts them, stop and propose an ADR.
+2. **Do not invent pending decisions.** Do not implement items marked **[PENDING]** in the RFP or with the status *Pending* in `docs/adr/`. If it is necessary to continue, propose a reversible default in a new ADR with the status *Proposed*, and tell the owner.
+3. **Keep confirmed, proposed and pending items separate** in code, docs and PRs. Do not show a proposal as a decision.
+4. **Contracts and mocks first, hardware after.** Only `packages/display` and the `ButtonInput` adapter know about GPIO, SPI and the LCD. Use the libgpiod v2 tools (`gpiomon`) for GPIO, see [ADR-0008](docs/adr/0008-buttons-and-reset.md). **The buttons are optional:** nothing on the critical path depends on them. The editor or the API can also start each button action.
+5. **Only the `RefreshCoordinator` touches the display**, through the `DisplayProfile`. Each refresh ends in `sleep()`, also on errors. The minimum time between e-paper refreshes is 180 s, also in integration tests.
+6. **Only a `DisplayProfile` assembles the combination** of adapter, color pipeline, refresh policy and theme ([ADR-0012](docs/adr/0012-display-profile.md)). Do not mix parts of different profiles.
+7. **Modules tell other modules with events, not with direct calls.** A module publishes on the bus. A module that needs the event subscribes ([ADR-0005](docs/adr/0005-refresh-coordinator.md)).
+8. **Buttons, the API and system tasks emit commands.** They never do the action directly. A new action is a new `Command` with one handler. Destructive commands require `confirmed`. The internal timers of the coordinator (cooldown, coalescing, maintenance) do not emit commands: they are part of its state machine ([ADR-0005](docs/adr/0005-refresh-coordinator.md)).
+9. **Secrets:** never in the frontend, in read responses, in logs, in events, in URLs or in exports. The SDK applies the auth. But a provider runs in the same process and is **trusted code**: review it as trusted code.
+10. **No generic shell:** system operations (Wi-Fi, reboot) go through a helper with fixed commands.
+11. **Pi 2 first:** Node 22, 32-bit ARM, 1 GB ([ADR-0010](docs/adr/0010-os-platform-and-node.md)). Do not add heavy or native dependencies before you make sure that they run there. The Pi never compiles: it gets an artifact from CI ([ADR-0013](docs/adr/0013-release-and-updates.md)). Do not claim compatibility with a different board before you test it.
+12. **Do not assume** that the HAT (E) is an HDMI framebuffer or that it supports partial refresh. The E6 encoding comes from the official driver ([ADR-0009](docs/adr/0009-e6-format-hat-e.md)). Reserved pins and pins to avoid: [`docs/hardware/pinout.md`](docs/hardware/pinout.md).
+13. **Time:** use `clock.monotonicNow()` for cooldowns, timers and backoff. The Pi has no hardware clock. Do not use `Date.now()` directly.
+14. **Do not implement** the vault, connections or destructive commands until [ADR-0006](docs/adr/0006-authentication-and-pairing.md) is accepted.
 
-## Widgets y providers (plugins)
+## Widgets and providers (plugins)
 
-Guía completa: [ADR-0011](docs/adr/0011-widgets-y-providers-como-plugins.md) (y `docs/plugins.md` cuando exista).
+Full guide: [ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md) (and `docs/plugins.md` when it exists).
 
-- **Un widget es una carpeta** en `packages/widgets/src/<id>/`; **un provider**, en `packages/providers/src/<id>/`. Crearlos con `pnpm turbo gen widget|provider|capability`, que también los registra (en orden alfabético).
-- **Widgets:** función pura `({ data, config, size, theme, assets, ctx }) → JSX` con las reglas de Satori de ADR-0011 (estilos inline, `<img>` con tamaño, sólo fuentes de `packages/fonts`, [ADR-0016](docs/adr/0016-fuentes-y-temas.md)). Sin hooks, sin estado, sin red, sin Node APIs, sin `Date` (usar `ctx.now` y `fmt`), sin `dangerouslySetInnerHTML`, sin importar otros widgets. Cada slot llega como `SlotState` (unbound/loading/ok/stale/error); en un slot obligatorio, el widget sólo ve ok/stale. Imágenes sólo por `assets`. Colores sólo con tokens de `theme`.
-- **Providers:** sólo piden y normalizan. Usan el `http` que reciben, nunca `fetch` global, y sólo llegan a los `hosts` de su manifiesto. Declaran `quota`, `auth` y `configSchema`. Timeouts, reintentos, cuota, validación y auth los pone el SDK: no reimplementarlos. Grabar respuestas sólo con `pnpm record` (redacta credenciales).
-- **Widget y provider no se conocen**: se conectan por una capability de `packages/capabilities`, que define consulta, datos, semántica de campos y ejemplos. Cambios en capabilities sólo aditivos (datos opcionales, consultas con default); un cambio incompatible es una capability nueva. Agregar o cambiar una capability requiere revisión del mantenedor.
-- **Cambiar o quitar un plugin** exige migración (`config` y `bindings`) y fixture de la versión anterior; CI lo verifica.
-- Cada archivo en `assets/` declara su licencia.
-- `manifest.ts` de un provider no puede importar código de red: lo usa el editor.
-- Todo widget y provider pasa el kit de `packages/plugin-testing` (ejemplos completo y mínimo, loading/stale/error/unbound, glifos, colores del tema, golden images en el contenedor de CI; respuestas grabadas, 401/429/timeout, hosts).
+- **A widget is a folder** in `packages/widgets/src/<id>/`. **A provider** is a folder in `packages/providers/src/<id>/`. Make them with `pnpm turbo gen widget|provider|capability`. This command also registers them (in alphabetical order).
+- **Widgets:** a pure function `({ data, config, size, theme, assets, ctx }) → JSX` that obeys the Satori rules of ADR-0011 (inline styles, `<img>` with a size, only fonts from `packages/fonts`, [ADR-0016](docs/adr/0016-fonts-and-themes.md)). No hooks, no state, no network, no Node APIs, no `Date` (use `ctx.now` and `fmt`), no `dangerouslySetInnerHTML`, no imports of other widgets. Each slot arrives as a `SlotState` (unbound/loading/ok/stale/error). In a required slot, the widget sees only ok/stale. Images come only through `assets`. Colors come only from `theme` tokens.
+- **Providers:** they only request and normalize. They use the `http` that they receive, never the global `fetch`, and they only go to the `hosts` of their manifest. They declare `quota`, `auth` and `configSchema`. The SDK applies timeouts, retries, quota, validation and auth: do not implement them again. Record responses only with `pnpm record` (it redacts credentials).
+- **A widget and a provider do not know each other**: a capability of `packages/capabilities` connects them. The capability defines the query, the data, the field semantics and the examples. Changes to capabilities must only add (optional data, queries with a default). An incompatible change is a new capability. To add or change a capability, a review by the maintainer is necessary.
+- **To change or remove a plugin**, a migration (`config` and `bindings`) and a fixture of the previous version are necessary. CI checks this.
+- Each file in `assets/` declares its license.
+- A provider `manifest.ts` must not import network code: the editor uses it.
+- Each widget and each provider must pass the kit of `packages/plugin-testing` (full and minimal examples, loading/stale/error/unbound, glyphs, theme colors, golden images in the CI container; recorded responses, 401/429/timeout, hosts).
 
-## Cómo escribir código
+## How to write code
 
-- **Lo más seguro y simple.** Usar lo que ya existe (librería estándar de Node, librerías establecidas) antes de escribir algo propio. No agregar abstracciones sin un segundo consumidor.
-- **Monorepo con Turborepo** ([ADR-0001](docs/adr/0001-monorepo-turborepo.md)). Apps en `apps/`, paquetes en `packages/` ([ADR-0011](docs/adr/0011-widgets-y-providers-como-plugins.md)). Un paquete sólo importa lo que declara en su `package.json`; los límites entre carpetas los hace cumplir ESLint.
-- **Patrones como funciones.** En TypeScript, Strategy, Template Method y Factory se escriben con funciones y objetos, no con jerarquías de clases. Sin Singletons: la raíz de composición del servidor crea e inyecta las instancias. Ver [design-patterns.md](docs/design-patterns.md).
-- **TypeScript estricto.** Validar con Zod sólo en los bordes (requests HTTP, respuestas de proveedores, lectura de la DB). Dentro del sistema, confiar en los tipos y no repetir validaciones que el compilador ya garantiza.
-- **Cambios de schema o API** llevan migración y tests (INV-019).
+- **The safest and simplest way.** Use what exists (the Node standard library, established libraries) before you write your own code. Do not add abstractions without a second consumer.
+- **Monorepo with Turborepo** ([ADR-0001](docs/adr/0001-monorepo-turborepo.md)). Apps go in `apps/`, packages go in `packages/` ([ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md)). A package only imports what its `package.json` declares. ESLint enforces the boundaries between folders.
+- **Patterns as functions.** In TypeScript, write Strategy, Template Method and Factory with functions and objects, not with class hierarchies. No Singletons: the composition root of the server makes and injects the instances. See [design-patterns.md](docs/design-patterns.md).
+- **Strict TypeScript.** Validate with Zod only at the edges (HTTP requests, provider responses, DB reads). Inside the system, trust the types. Do not repeat validations that the compiler already guarantees.
+- **Schema or API changes** must have a migration and tests (INV-019).
 
 ## Tests
 
-- Testear **comportamiento observable**, no cobertura. Un test describe algo que el usuario o el sistema nota: "dos pedidos en 10 s producen un solo refresh", "el secreto no aparece en la respuesta".
-- **Nada de tests tautológicos:** no verificar que un mock devuelve lo que se le configuró, ni repetir la implementación en el test.
-- Usar el `Clock` inyectado para tiempos; nunca `sleep` real en tests.
-- La máquina de estados del coordinador es una función pura: testearla con eventos, sin hardware.
-- Cada provider nuevo pasa `testProvider` de `packages/plugin-testing`. Cada pantalla nueva es un `DisplayProfile` ([ADR-0012](docs/adr/0012-display-profile.md)) sin duplicar lógica de dashboard.
-- Golden images: generarlas y actualizarlas sólo con `pnpm golden:update` (corre en el contenedor de CI).
+- Test **observable behavior**, not coverage. A test describes a thing that the user or the system sees: "two requests in 10 s cause only one refresh", "the secret does not show in the response".
+- **No tautological tests:** do not check that a mock returns what you configured it to return. Do not repeat the implementation in the test.
+- Use the injected `Clock` for time. Never use a real `sleep` in tests.
+- The state machine of the coordinator is a pure function: test it with events, without hardware.
+- Each new provider must pass `testProvider` of `packages/plugin-testing`. Each new display is a `DisplayProfile` ([ADR-0012](docs/adr/0012-display-profile.md)) that does not duplicate dashboard logic.
+- Golden images: make and update them only with `pnpm golden:update` (it runs in the CI container).
 
-## Comandos
+## Commands
 
-> El monorepo todavía no está inicializado (card 1.1 del [plan](docs/plan.md)). Cuando exista, actualizar esta sección.
+> The monorepo is not initialized yet (card 1.1 of the [plan](docs/plan.md)). When it exists, update this section.
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm turbo dev                 # server + editor en modo desarrollo
-pnpm turbo lint typecheck test # lo que corre CI
+pnpm turbo dev                 # server + editor in development mode
+pnpm turbo lint typecheck test # what CI runs
 pnpm turbo build
-pnpm render <dashboard.json>   # PNG 800×480 de un dashboard
-pnpm preview <widget>          # PNGs de un widget con sus ejemplos
-pnpm --filter @magicdashboard/widgets test <id>  # kit de plugin-testing para un widget
-pnpm golden:update             # regenerar golden images (contenedor)
-pnpm record <provider>         # grabar respuestas redactadas
+pnpm render <dashboard.json>   # 800×480 PNG of a dashboard
+pnpm preview <widget>          # PNGs of a widget with its examples
+pnpm --filter @magicdashboard/widgets test <id>  # plugin-testing kit for a widget
+pnpm golden:update             # make the golden images again (container)
+pnpm record <provider>         # record redacted responses
 ```
 
-## Git y PRs
+## Git and PRs
 
-- Cuenta de GitHub: **fcavazzoli**. Repo: `fcavazzoli/e-ink-magic-dashboard`.
-- **No firmar commits** en este repo (`commit.gpgsign false`).
-- Push por SSH con el alias `github.com-fcavazzoli`: `git push git@github.com-fcavazzoli:fcavazzoli/e-ink-magic-dashboard.git <rama>`. Las claves de 1Password autentican con otra cuenta sin permiso de escritura.
-- Una rama por card. Commits en inglés con prefijo convencional (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
-- La descripción de cada PR indica: **alcance, contrato modificado, tests, riesgo de hardware y criterios de aceptación** (RFP §19.15). Si toca una decisión, enlaza el ADR. Un PR de widget o provider incluye capturas de `pnpm preview`.
+- GitHub account: **fcavazzoli**. Repo: `fcavazzoli/e-ink-magic-dashboard`.
+- **Do not sign commits** in this repo (`commit.gpgsign false`).
+- Push over SSH with the alias `github.com-fcavazzoli`: `git push git@github.com-fcavazzoli:fcavazzoli/e-ink-magic-dashboard.git <branch>`. The 1Password keys authenticate with a different account that has no write permission.
+- One branch for each card. Commits in English with a conventional prefix (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
+- The description of each PR states: **scope, changed contract, tests, hardware risk and acceptance criteria** (RFP §19.15). If the PR touches a decision, it links the ADR. A widget or provider PR includes screenshots from `pnpm preview`.
 
-## Skills disponibles
+## Available skills
 
-En `.claude/skills/` hay skills de terceros fijados a versiones concretas. Usarlas cuando apliquen:
+`.claude/skills/` has third-party skills pinned to specific versions. Use them when they apply:
 
-| Skill | Cuándo |
+| Skill | When |
 |---|---|
-| `react-best-practices`, `composition-patterns` | Código del editor React |
-| `frontend-design`, `web-design-guidelines` | Diseño de UI del editor y de los widgets |
-| `webapp-testing`, `playwright`, `frontend-testing-debugging` | Tests E2E del editor |
-| `security-best-practices` | Vault, auth, API, helper privilegiado |
-| `writing-guidelines` | Documentación y ADRs |
+| `react-best-practices`, `composition-patterns` | React editor code |
+| `frontend-design`, `web-design-guidelines` | UI design of the editor and of the widgets |
+| `webapp-testing`, `playwright`, `frontend-testing-debugging` | E2E tests of the editor |
+| `security-best-practices` | Vault, auth, API, privileged helper |
+| `writing-guidelines` | Documentation and ADRs |
 
-Los skills `react-best-practices` y `composition-patterns` aplican a los widgets, con una excepción: los widgets no usan hooks ni estado (Satori no los soporta).
+The skills `react-best-practices` and `composition-patterns` apply to the widgets, with one exception: widgets do not use hooks or state (Satori does not support them).
 
-## Idioma
+## Language
 
-Documentación, ADRs y descripciones de PR en **español**. Identificadores de código, mensajes de commit, nombres de rama y títulos de PR en **inglés**.
+Documentation, ADRs and PR descriptions are in English that follows ASD-STE100 (Simplified Technical English). Code identifiers, commit messages, branch names and PR titles are in English.

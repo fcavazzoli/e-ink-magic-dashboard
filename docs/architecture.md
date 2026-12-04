@@ -1,73 +1,73 @@
-# Arquitectura
+# Architecture
 
-> Fuente de verdad del producto: [`docs/rfp.md`](rfp.md). Este documento baja el RFP a una arquitectura concreta para el repo.
-> Por qué se eligió cada patrón: [`docs/design-patterns.md`](design-patterns.md). Decisiones individuales: [`docs/adr/`](adr/README.md).
-> Lo que el RFP no confirmó está marcado **[PROPUESTA]** o **[PENDIENTE]** y enlaza a su ADR.
-> Las reglas que la implementación DEBE cumplir son los invariantes `INV-001..INV-020` del [RFP §4](rfp.md#4-invariantes-normas-que-la-implementación-debe-respetar).
+> Source of truth for the product: [`docs/rfp.md`](rfp.md). This document changes the RFP into a concrete architecture for the repo.
+> Why we chose each pattern: [`docs/design-patterns.md`](design-patterns.md). Individual decisions: [`docs/adr/`](adr/README.md).
+> Items that the RFP did not confirm have the mark **[PROPOSED]** or **[PENDING]** and a link to their ADR.
+> The rules that the implementation MUST obey are the invariants `INV-001..INV-020` of [RFP §4](rfp.md#4-invariants-rules-that-the-implementation-must-obey).
 
-## 1. Qué está confirmado
+## 1. What is confirmed
 
-| Tema | Decisión | Fuente |
+| Topic | Decision | Source |
 |---|---|---|
-| Administración | Sólo desde navegador web en otro equipo; sin app nativa ni touch obligatorio | RFP §1, §20 |
-| Backend | Node.js, fuente de verdad de configuración, credenciales, polling y display | RFP §3.1, §20 |
-| Editor | React en el navegador; cliente del backend, nunca maneja secretos persistidos | RFP §3.1, §8 |
-| Hardware inicial | Raspberry Pi 2 B (1 GB), Wi-Fi USB, LCD 7" existente | RFP §2.1 |
-| Pantalla final | Waveshare 7.3" e-Paper HAT (E), 800×480, Spectra 6, SPI, refresh completo de 12–25 s según la fuente (se mide en Fase 0), ≥180 s entre refreshes, sleep tras cada refresh | RFP §2.2, [ADR-0009](adr/0009-formato-e6-hat-e.md) |
-| Monorepo | Turborepo para apps y paquetes | Regla del proyecto → [ADR-0001](adr/0001-monorepo-turborepo.md) |
-| Node en la Pi 2 | Node 22 LTS (único con binarios ARMv7), salida antes de su EOL 2027-04-30 | tano, 2026-12-04 → [ADR-0010](adr/0010-plataforma-os-y-node.md) |
-| Sistema operativo | Raspberry Pi OS Trixie (armhf) | tano, 2026-12-04 → [ADR-0010](adr/0010-plataforma-os-y-node.md) |
-| Paquetes compartidos | Tipos en `@magicdashboard/types`; scope npm `@magicdashboard` | tano, 2026-12-04 → [ADR-0015](adr/0015-paquete-types-y-dependencias.md) |
-| Botones físicos | Opcionales: todo lo que hace un botón se puede hacer desde el editor o la API | tano, 2026-12-04 → [ADR-0008](adr/0008-botonera-y-reset.md) |
-| Extensibilidad | Widgets y providers como plugins que otros devs agregan por PR, una carpeta cada uno | tano, 2026-12-04 → [ADR-0011](adr/0011-widgets-y-providers-como-plugins.md) |
-| Patrones | Los 12 cambios de la revisión de patrones | tano, 2026-12-04 → [design-patterns.md](design-patterns.md) |
-| Correcciones | Todas las de la revisión de 10 revisores, con el MVP reordenado | tano, 2026-12-04 → [review-2026-12-04.md](review-2026-12-04.md) |
+| Administration | Only from a web browser on a different computer; no native app and no mandatory touch | RFP §1, §20 |
+| Backend | Node.js, source of truth for configuration, credentials, polling and display | RFP §3.1, §20 |
+| Editor | React in the browser; a client of the backend, never handles persisted secrets | RFP §3.1, §8 |
+| Initial hardware | Raspberry Pi 2 B (1 GB), USB Wi-Fi, existing 7" LCD | RFP §2.1 |
+| Final display | Waveshare 7.3" e-Paper HAT (E), 800×480, Spectra 6, SPI, full refresh of 12–25 s by source (measured in Phase 0), ≥180 s between refreshes, sleep after each refresh | RFP §2.2, [ADR-0009](adr/0009-e6-format-hat-e.md) |
+| Monorepo | Turborepo for apps and packages | Project rule → [ADR-0001](adr/0001-monorepo-turborepo.md) |
+| Node on the Pi 2 | Node 22 LTS (the only one with ARMv7 binaries), exit before its EOL 2027-04-30 | tano, 2026-12-04 → [ADR-0010](adr/0010-os-platform-and-node.md) |
+| Operating system | Raspberry Pi OS Trixie (armhf) | tano, 2026-12-04 → [ADR-0010](adr/0010-os-platform-and-node.md) |
+| Shared packages | Types in `@magicdashboard/types`; npm scope `@magicdashboard` | tano, 2026-12-04 → [ADR-0015](adr/0015-types-package-and-dependencies.md) |
+| Physical buttons | Optional: all that a button does, the editor or the API can also do | tano, 2026-12-04 → [ADR-0008](adr/0008-buttons-and-reset.md) |
+| Extensibility | Widgets and providers as plugins that other devs add by PR, one folder each | tano, 2026-12-04 → [ADR-0011](adr/0011-widgets-and-providers-as-plugins.md) |
+| Patterns | The 12 changes from the pattern review | tano, 2026-12-04 → [design-patterns.md](design-patterns.md) |
+| Corrections | All corrections from the review by 10 reviewers, with the MVP in a new order | tano, 2026-12-04 → [review-2026-12-04.md](review-2026-12-04.md) |
 
-## 2. Los conceptos
+## 2. The concepts
 
-| Concepto | Qué es | Patrón |
+| Concept | What it is | Pattern |
 |---|---|---|
-| **Capability** | Contrato de datos con nombre (`market.quote`): schema de consulta y schema de datos. Lo único que comparten widgets y providers. | Bridge |
-| **Provider** | Traduce una API externa a una o más capabilities. Recibe credenciales y un cliente `http` restringido. | Adapter |
-| **Widget** | Función pura `({ data, config, size, theme, assets, ctx }) → JSX`. Sin red, sin secretos, sin estado, sin `Date`. | — |
-| **Dashboard** | Documento versionado con widgets posicionados en un canvas 800×480 y, por cada slot de datos, qué provider lo llena. | — |
-| **DisplayProfile** | Familia compatible para una pantalla: adaptador, pipeline de color, política de refresh y tema. | Abstract Factory |
-| **Comando** | Acción del dispositivo (`dashboard.next`, `display.refresh`, `device.reboot`…) que emite un botón (si hay), la API o el sistema. | Command |
-| **Evento** | Hecho que ocurrió (`snapshot.updated`, `dashboard.changed`…), publicado en el bus del servidor. | Observer |
+| **Capability** | A named data contract (`market.quote`): query schema and data schema. The only thing that widgets and providers share. | Bridge |
+| **Provider** | Translates an external API into one or more capabilities. Receives credentials and a restricted `http` client. | Adapter |
+| **Widget** | Pure function `({ data, config, size, theme, assets, ctx }) → JSX`. No network, no secrets, no state, no `Date`. | — |
+| **Dashboard** | A versioned document with widgets at positions on an 800×480 canvas and, for each data slot, the provider that fills it. | — |
+| **DisplayProfile** | A compatible family for a display: adapter, color pipeline, refresh policy and theme. | Abstract Factory |
+| **Command** | A device action (`dashboard.next`, `display.refresh`, `device.reboot`…) that a button (if present), the API or the system emits. | Command |
+| **Event** | A fact that occurred (`snapshot.updated`, `dashboard.changed`…), published on the server bus. | Observer |
 
-## 3. Vista de componentes
+## 3. Component view
 
 ```mermaid
 flowchart LR
-  subgraph Browser["Navegador (otro equipo en la LAN)"]
-    Editor[apps/editor<br/>React + widgets en DOM]
+  subgraph Browser["Browser (different computer on the LAN)"]
+    Editor[apps/editor<br/>React + widgets in DOM]
   end
 
-  subgraph Pi["Raspberry Pi — apps/server (un proceso Node)"]
-    API[API HTTP]
+  subgraph Pi["Raspberry Pi — apps/server (one Node process)"]
+    API[HTTP API]
     Repo[(SQLite)]
-    Vault[Vault de secretos]
-    Sched[Scheduler por demanda]
-    subgraph SDK["Runtime de providers (SDK)"]
-      Layers[Reintentos, timeout<br/>y cuota]
-      Http[http con allowlist]
+    Vault[Secrets vault]
+    Sched[On-demand scheduler]
+    subgraph SDK["Provider runtime (SDK)"]
+      Layers[Retries, timeout<br/>and quota]
+      Http[http with allowlist]
       Auth[Auth: apiKey, bearer, oauth2]
     end
-    Snap[(Snapshots compartidos<br/>+ caché de imágenes)]
-    Bus{{Bus de eventos}}
-    Cmd[Despachador de comandos]
-    Coord[Coordinador de refresh<br/>tabla de estados]
-    Render[Render por tile]
-    Profile[DisplayProfile activo]
-    Helper[Helper privilegiado<br/>Wi-Fi / reboot]
+    Snap[(Shared snapshots<br/>+ image cache)]
+    Bus{{Event bus}}
+    Cmd[Command dispatcher]
+    Coord[Refresh coordinator<br/>state table]
+    Render[Render per tile]
+    Profile[Active DisplayProfile]
+    Helper[Privileged helper<br/>Wi-Fi / reboot]
   end
 
-  Editor <-->|HTTP + SSE, sin secretos| API
+  Editor <-->|HTTP + SSE, no secrets| API
   API --> Repo
   API --> Vault
-  API -->|comandos| Cmd
-  Buttons[Botones GPIO<br/>opcionales] -->|comandos| Cmd
-  Sched --> Layers --> Http --> Ext[APIs externas]
+  API -->|commands| Cmd
+  Buttons[GPIO buttons<br/>optional] -->|commands| Cmd
+  Sched --> Layers --> Http --> Ext[External APIs]
   Auth --> Http
   Vault --> Auth
   Layers --> Snap
@@ -75,81 +75,81 @@ flowchart LR
   Cmd -->|refresh.requested,<br/>dashboard.activated| Bus
   API -->|dashboard.changed| Bus
   Bus --> Coord
-  Bus -->|SSE: tipos e ids| API
-  Coord --> Render --> Profile --> Out{{Archivo PNG / LCD / HAT E}}
-  Sys[Provider del sistema<br/>device.info] --> Snap
+  Bus -->|SSE: types and ids| API
+  Coord --> Render --> Profile --> Out{{PNG file / LCD / HAT E}}
+  Sys[System provider<br/>device.info] --> Snap
   Cmd -->|Reboot, Wi-Fi| Helper
 ```
 
-Puntos clave:
+Key points:
 
-- **Un solo proceso Node 22** al empezar. Si el benchmark en Pi 2 muestra que el render bloquea la API, el render pasa a un worker sin cambiar contratos ([ADR-0003](adr/0003-motor-y-proceso-de-render.md)).
-- **Los módulos no se llaman entre sí para avisar cosas: publican eventos.** El scheduler no conoce al coordinador; el editor recibe cambios por SSE suscribiéndose al mismo bus.
-- **Ningún disparador externo ejecuta acciones directo: emite un comando.** Botones, API y tareas del sistema comparten la misma lógica, auditoría y confirmación de operaciones destructivas. Los timers internos del coordinador (cooldown, coalescing, mantenimiento) no son disparadores externos: son parte de su máquina de estados ([ADR-0005](adr/0005-coordinador-de-refresh.md)).
-- **Los botones son opcionales.** Sin botones configurados, la raíz de composición usa un `ButtonInput` que no hace nada ([ADR-0008](adr/0008-botonera-y-reset.md)).
-- **Sólo el coordinador tiene el adaptador del display** (INV-007, INV-015). Las partes puras del `DisplayProfile` (paleta, `toPalette`, tema, política) las puede leer cualquiera: el editor y la preview las usan sin tocar la pantalla. El coordinador decide *cuándo*; *qué* dibujar lo resuelve el renderer y *cómo* presentarlo, el perfil ([ADR-0012](adr/0012-display-profile.md)).
-- **El navegador no controla Linux** (RFP §3.3). Wi-Fi y reboot pasan por un helper con comandos fijos.
+- **One Node 22 process** at the start. If the benchmark on the Pi 2 shows that the render blocks the API, the render moves to a worker with no change to the contracts ([ADR-0003](adr/0003-render-engine-and-process.md)).
+- **Modules do not call each other to send notices: they publish events.** The scheduler does not know the coordinator. The editor gets changes through SSE with a subscription to the same bus.
+- **No external trigger executes actions directly: it emits a command.** Buttons, API and system tasks share the same logic, the same audit and the same confirmation of destructive operations. The internal timers of the coordinator (cooldown, coalescing, maintenance) are not external triggers: they are part of its state machine ([ADR-0005](adr/0005-refresh-coordinator.md)).
+- **The buttons are optional.** If no buttons are configured, the composition root uses a `ButtonInput` that does nothing ([ADR-0008](adr/0008-buttons-and-reset.md)).
+- **Only the coordinator has the display adapter** (INV-007, INV-015). Any module can read the pure parts of the `DisplayProfile` (palette, `toPalette`, theme, policy). The editor and the preview use them and do not touch the display. The coordinator decides *when*; the renderer decides *what* to draw, and the profile decides *how* to present it ([ADR-0012](adr/0012-display-profile.md)).
+- **The browser does not control Linux** (RFP §3.3). Wi-Fi and reboot go through a helper with fixed commands.
 
-## 4. Estructura del repo
+## 4. Repo structure
 
 ```text
 apps/
-  server/            # API, persistencia, vault, scheduler, bus, comandos, coordinador, caché de imágenes, raíz de composición
-  editor/            # React (Vite): dashboards, canvas, formularios desde schemas (playground de plugins postergado)
+  server/            # API, persistence, vault, scheduler, bus, commands, coordinator, image cache, composition root
+  editor/            # React (Vite): dashboards, canvas, forms from schemas (plugin playground postponed)
 packages/
-  types/             # @magicdashboard/types: tipos puros y schemas chicos que usan todos (ADR-0015)
-  fonts/             # Fuentes OFL subset y su metadata; sin código de runtime, sirve en el navegador (ADR-0016)
-  capabilities/      # Contratos: market.quote, device.info, weather.current, ...
-  sdk/               # Para autores de plugins. Entradas: sdk/widget, sdk/provider, sdk/manifest (sin runtime)
-  plugin-testing/    # Kit de tests de widgets y providers, golden images (depende de sdk, renderer y display)
-  widgets/           # src/<id>/ una carpeta por widget; src/index.ts es el registro
-  providers/         # src/<id>/ una carpeta por provider; exports "." (runtime, servidor) y "./manifest" (navegador)
-  core/              # Validación de dashboards, despachador de comandos, coordinador (función pura), puertos internos
-  renderer/          # JSX → tile (Satori + rasterizador, ADR-0003), composición del frame
-  display/           # "." puro: perfiles, paletas, toPalette, temas, diffBounds. "./adapters": archivo, fb0, SPI, gpio (sólo servidor)
+  types/             # @magicdashboard/types: pure types and small schemas that all packages use (ADR-0015)
+  fonts/             # Subset OFL fonts and their metadata; no runtime code, usable in the browser (ADR-0016)
+  capabilities/      # Contracts: market.quote, device.info, weather.current, ...
+  sdk/               # For plugin authors. Entries: sdk/widget, sdk/provider, sdk/manifest (no runtime)
+  plugin-testing/    # Test kit for widgets and providers, golden images (depends on sdk, renderer and display)
+  widgets/           # src/<id>/ one folder per widget; src/index.ts is the registry
+  providers/         # src/<id>/ one folder per provider; exports "." (runtime, server) and "./manifest" (browser)
+  core/              # Dashboard validation, command dispatcher, coordinator (pure function), internal ports
+  renderer/          # JSX → tile (Satori + rasterizer, ADR-0003), frame composition
+  display/           # "." pure: profiles, palettes, toPalette, themes, diffBounds. "./adapters": file, fb0, SPI, gpio (server only)
 turbo/generators/    # turbo gen widget | provider | capability
 infra/
-  systemd/           # Units de servicio
-  scripts/           # Instalación, actualización (ADR-0013), diagnóstico, demos de hardware
+  systemd/           # Service units
+  scripts/           # Installation, update (ADR-0013), diagnostics, hardware demos
 docs/
 ```
 
-Scope npm: `@magicdashboard` (tano, 2026-12-04). Detalle y alternativas: [ADR-0011](adr/0011-widgets-y-providers-como-plugins.md) y [ADR-0015](adr/0015-paquete-types-y-dependencias.md). Reemplaza a [ADR-0002](adr/0002-estructura-de-paquetes.md).
+npm scope: `@magicdashboard` (tano, 2026-12-04). Details and alternatives: [ADR-0011](adr/0011-widgets-and-providers-as-plugins.md) and [ADR-0015](adr/0015-types-package-and-dependencies.md). Supersedes [ADR-0002](adr/0002-package-structure.md).
 
-### Dependencias permitidas
+### Permitted dependencies
 
-Fuente: [ADR-0015](adr/0015-paquete-types-y-dependencias.md). El grafo no tiene ciclos.
+Source: [ADR-0015](adr/0015-types-package-and-dependencies.md). The graph has no cycles.
 
-| Paquete / carpeta | Puede depender de |
+| Package / folder | Can depend on |
 |---|---|
 | `types` | `zod` |
-| `fonts` | nada (archivos y metadata) |
+| `fonts` | nothing (files and metadata) |
 | `capabilities` | `zod`, `types` |
-| `sdk` | `zod`, `types`, `capabilities`. Las tres entradas re-exportan `z`. |
-| `widgets/src/<id>/` | `sdk/widget` (re-exporta `z`), `capabilities`, `types`, archivos propios. **Nunca** otros widgets, Node APIs, red, `Date` ni `dangerouslySetInnerHTML`. |
-| `providers/src/<id>/manifest.ts` | `sdk/manifest`, `capabilities`, `types`. **Nunca** código de red. |
-| `providers/src/<id>/` (runtime) | `sdk/provider`, `sdk/manifest`, `capabilities`, `types`, archivos propios. **Nunca** `fetch` global: sólo el `http` que recibe. |
-| `core` | `types`, `capabilities`, `sdk/widget` (sólo el tipo `WidgetRegistry`) |
+| `sdk` | `zod`, `types`, `capabilities`. The three entries re-export `z`. |
+| `widgets/src/<id>/` | `sdk/widget` (re-exports `z`), `capabilities`, `types`, its own files. **Never** other widgets, Node APIs, network, `Date` or `dangerouslySetInnerHTML`. |
+| `providers/src/<id>/manifest.ts` | `sdk/manifest`, `capabilities`, `types`. **Never** network code. |
+| `providers/src/<id>/` (runtime) | `sdk/provider`, `sdk/manifest`, `capabilities`, `types`, its own files. **Never** global `fetch`: only the `http` that it receives. |
+| `core` | `types`, `capabilities`, `sdk/widget` (only the `WidgetRegistry` type) |
 | `renderer` | `types`, `fonts`, `sdk/widget` |
 | `display` (`.`) | `types` |
 | `display/adapters` | `types`, `display` |
 | `plugin-testing` | `types`, `capabilities`, `sdk`, `renderer`, `display` (`.`), `fonts` |
-| `*.test.ts` dentro de `widgets/src/<id>/` y `providers/src/<id>/` | lo mismo que su carpeta + `plugin-testing` (dependencia de desarrollo) |
-| `server` | todos los `packages/*` salvo `plugin-testing` |
-| `editor` | `types`, `capabilities`, `sdk/widget`, `fonts`, `widgets`, `providers/manifest` (nunca el runtime de providers), `display` (`.`, sólo la entrada pura) |
+| `*.test.ts` in `widgets/src/<id>/` and `providers/src/<id>/` | the same as its folder + `plugin-testing` (development dependency) |
+| `server` | all `packages/*` except `plugin-testing` |
+| `editor` | `types`, `capabilities`, `sdk/widget`, `fonts`, `widgets`, `providers/manifest` (never the provider runtime), `display` (`.`, only the pure entry) |
 
-`core` arma los `SlotState` de cada widget (`snapshotKey` + `toSlotState`) y se los pasa al renderer, que no conoce snapshots ni capabilities. Los registros (`WidgetRegistry`, lista de providers) no se importan desde `core` ni `renderer`: los arma la raíz de composición del servidor (o el editor) y los **inyecta**.
+`core` makes the `SlotState` of each widget (`snapshotKey` + `toSlotState`) and gives them to the renderer. The renderer does not know snapshots or capabilities. `core` and `renderer` do not import the registries (`WidgetRegistry`, list of providers). The composition root of the server (or the editor) makes them and **injects** them.
 
-Las reglas de "nunca" se hacen cumplir con ESLint (`eslint-plugin-boundaries`, `no-restricted-imports` para `fs`/`node:*`/librerías de red, `no-restricted-globals` para `fetch`/`process`/`Date`). Es una ayuda para la revisión, **no una frontera de seguridad**: ver §7.
+ESLint enforces the "never" rules (`eslint-plugin-boundaries`, `no-restricted-imports` for `fs`/`node:*`/network libraries, `no-restricted-globals` for `fetch`/`process`/`Date`). It is an aid for the review, **not a security boundary**: see §7.
 
-## 5. Contratos centrales
+## 5. Core contracts
 
-Fuente única de los tipos compartidos: `packages/types` ([ADR-0015](adr/0015-paquete-types-y-dependencias.md)). El contrato de plugins (`defineCapability`, `defineWidget`, `slot`, `defineProvider`) está en [ADR-0011](adr/0011-widgets-y-providers-como-plugins.md); el de pantallas (`DisplayProfile`, `DisplayAdapter`, `diffBounds`) en [ADR-0012](adr/0012-display-profile.md); la máquina de estados del coordinador en [ADR-0005](adr/0005-coordinador-de-refresh.md).
+Single source of the shared types: `packages/types` ([ADR-0015](adr/0015-types-package-and-dependencies.md)). The plugin contract (`defineCapability`, `defineWidget`, `slot`, `defineProvider`) is in [ADR-0011](adr/0011-widgets-and-providers-as-plugins.md). The display contract (`DisplayProfile`, `DisplayAdapter`, `diffBounds`) is in [ADR-0012](adr/0012-display-profile.md). The state machine of the coordinator is in [ADR-0005](adr/0005-refresh-coordinator.md).
 
-Este bloque compila con `tsc --strict --exactOptionalPropertyTypes` y Zod 4 (verificado 2026-12-04). Si se cambia, se vuelve a compilar.
+This block compiles with `tsc --strict --exactOptionalPropertyTypes` and Zod 4 (verified 2026-12-04). If you change it, compile it again.
 
 ```ts
-// packages/types — @magicdashboard/types (sólo depende de zod)
+// packages/types — @magicdashboard/types (depends only on zod)
 import { z } from 'zod';
 
 type Brand<T, B extends string> = T & { readonly __brand: B };
@@ -158,22 +158,22 @@ export type WidgetInstanceId = Brand<string, 'WidgetInstanceId'>;
 export type ConnectionId = Brand<string, 'ConnectionId'>;
 export type ProviderId = Brand<string, 'ProviderId'>;
 export type CapabilityId = Brand<string, 'CapabilityId'>;
-export type SnapshotKey = Brand<string, 'SnapshotKey'>; // la arma capabilities.snapshotKey()
+export type SnapshotKey = Brand<string, 'SnapshotKey'>; // capabilities.snapshotKey() makes it
 export type FontId = Brand<string, 'FontId'>;
 
-// Geometría y frames
+// Geometry and frames
 export type Rgb = readonly [r: number, g: number, b: number];
 export type Rect = { x: number; y: number; w: number; h: number };
 export type PaletteEntry = { index: number; nominalRgb: Rgb; measuredRgb: Rgb };
-export type Frame = { kind: 'rgb'; width: 800; height: 480; pixels: Uint8Array }; // rgb888, 3 bytes por píxel
+export type Frame = { kind: 'rgb'; width: 800; height: 480; pixels: Uint8Array }; // rgb888, 3 bytes per pixel
 export type IndexedFrame = {
   kind: 'indexed'; width: 800; height: 480;
-  indices: Uint8Array;                    // un índice de paleta por píxel
+  indices: Uint8Array;                    // one palette index per pixel
   palette: readonly PaletteEntry[];
 };
 export type Tile = Rect & { zIndex: number; instanceId: WidgetInstanceId; rgba: Uint8Array };
 
-// Tema: tokens semánticos; cada DisplayProfile los mapea a sus colores
+// Theme: semantic tokens; each DisplayProfile maps them to its colors
 export const themeTokens = ['fg', 'bg', 'muted', 'positive', 'negative', 'accent', 'warning'] as const;
 export type ThemeToken = (typeof themeTokens)[number];
 export type Theme = {
@@ -181,14 +181,14 @@ export type Theme = {
   fonts: { body: FontId; display: FontId };
 };
 
-// Contexto de render: la única fuente de tiempo de un widget
+// Render context: the only time source of a widget
 export type Ctx = {
-  now: Date | null;   // redondeado al minuto; null = reloj no sincronizado (no se calculan antigüedades)
-  locale: string;     // BCP 47, p. ej. 'es-AR'
-  timeZone: string;   // IANA, p. ej. 'America/Argentina/Buenos_Aires'
+  now: Date | null;   // rounded to the minute; null = unsynced clock (no age calculation)
+  locale: string;     // BCP 47, for example 'es-AR'
+  timeZone: string;   // IANA, for example 'America/Argentina/Buenos_Aires'
 };
 
-// Imágenes que traen los datos de una capability
+// Images that come in the data of a capability
 export const imageRefSchema = z.object({
   url: z.url({ protocol: /^https$/ }),
   w: z.number().int().positive().optional(),
@@ -196,34 +196,34 @@ export const imageRefSchema = z.object({
 });
 export type ImageRef = z.infer<typeof imageRefSchema>;
 
-// Estado de un slot tal como lo recibe el widget
+// State of a slot as the widget receives it
 export type SlotErrorCode = 'auth' | 'rate_limited' | 'timeout' | 'network' | 'schema' | 'upstream' | 'unknown';
 export type SlotError = { code: SlotErrorCode; message: string };
 export type SlotState<T> =
-  | { status: 'unbound' }                                                        // sin provider asignado
-  | { status: 'loading' }                                                        // nunca se obtuvo
-  | { status: 'ok'; value: T; observedAt: string }                               // ISO, hora de pared
-  | { status: 'stale'; value: T; observedAt: string; lastError?: SlotError }     // vencido o último pedido falló
-  | { status: 'error'; error: SlotError };                                       // falló y no hay valor previo
+  | { status: 'unbound' }                                                        // no provider assigned
+  | { status: 'loading' }                                                        // never fetched
+  | { status: 'ok'; value: T; observedAt: string }                               // ISO, wall-clock time
+  | { status: 'stale'; value: T; observedAt: string; lastError?: SlotError }     // expired, or the last request failed
+  | { status: 'error'; error: SlotError };                                       // failed and there is no previous value
 
-// Snapshot persistido (uno por SnapshotKey, compartido entre widgets)
+// Persisted snapshot (one per SnapshotKey, shared between widgets)
 export type Snapshot = {
   key: SnapshotKey;
-  providerId: ProviderId;     // también decide qué hosts puede usar la caché de imágenes
+  providerId: ProviderId;     // also decides which hosts the image cache can use
   capabilityId: CapabilityId;
   value: {
-    data: unknown;            // validado contra el schema de la capability al leer
+    data: unknown;            // validated against the capability schema on read
     dataHash: string;
-    observedAt: string;       // ISO: cuándo dice el proveedor que es el dato
-    fetchedAt: string;        // ISO: último pedido exitoso, aunque el dato no cambie
-  } | null;                   // null = nunca hubo un pedido exitoso
-  lastAttemptAt: string | null; // ISO del último pedido, exitoso o no
-  lastError: SlotError | null;  // error del último pedido; null si salió bien
-  seq: number;                // una respuesta tardía nunca pisa una más nueva
+    observedAt: string;       // ISO: the time of the data, as the provider tells it
+    fetchedAt: string;        // ISO: last successful request, also if the data did not change
+  } | null;                   // null = there was never a successful request
+  lastAttemptAt: string | null; // ISO of the last request, successful or not
+  lastError: SlotError | null;  // error of the last request; null if it was successful
+  seq: number;                // a late response never overwrites a newer one
 };
 // value null + lastError null → loading; value null + lastError → error; value + lastError → stale
 
-// Modelo de dashboard (schemaVersion 1). core agrega las validaciones que necesitan el registro de widgets.
+// Dashboard model (schemaVersion 1). core adds the validations that need the widget registry.
 const id = <B extends string>() => z.string().min(1).max(64) as unknown as z.ZodType<Brand<string, B>>;
 export const bindingSchema = z.object({
   providerId: id<'ProviderId'>(),
@@ -234,7 +234,7 @@ export type Binding = z.infer<typeof bindingSchema>;
 
 export const widgetInstanceSchema = z.object({
   instanceId: id<'WidgetInstanceId'>(),
-  widgetType: z.string().min(1),           // id del plugin, p. ej. 'price'
+  widgetType: z.string().min(1),           // plugin id, for example 'price'
   widgetVersion: z.number().int().positive(),
   layout: z.object({
     x: z.number().int().min(0), y: z.number().int().min(0),
@@ -252,32 +252,32 @@ export const dashboardSchema = z.object({
   name: z.string().min(1).max(80),
   canvas: z.object({ width: z.literal(800), height: z.literal(480), background: z.enum(themeTokens) }),
   widgets: z.array(widgetInstanceSchema).max(50),
-  updatedAt: z.string(), // ISO; lo pone el servidor con Clock.wallNow()
+  updatedAt: z.string(), // ISO; the server sets it with Clock.wallNow()
 });
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
-// Tiempo
+// Time
 export interface Clock {
-  monotonicNow(): number;        // ms desde el arranque del SISTEMA (CLOCK_MONOTONIC, base de /proc/uptime); nunca salta
+  monotonicNow(): number;        // ms from the SYSTEM boot (CLOCK_MONOTONIC, base of /proc/uptime); never jumps
   wallNow(): Date;               // observedAt, badges, ctx.now
   isWallTimeSynced(): boolean;
   bootId(): string;              // /proc/sys/kernel/random/boot_id
 }
 
-// Pantalla: tipos que comparten core (coordinador) y display (perfiles y adaptadores)
+// Display: types that core (coordinator) and display (profiles and adapters) share
 export type DisplayCapabilities =
   | { partial: false }
-  | { partial: { alignX: number; alignW: number; maxWindows: 1 } }; // futuro (ADR-0017)
+  | { partial: { alignX: number; alignW: number; maxWindows: 1 } }; // future (ADR-0017)
 export type RefreshPolicy = {
-  minIntervalMs: number;          // entre refreshes completos
-  maintenanceEveryMs?: number;    // refresh forzado si pasa este tiempo sin refresh
-  maxPartialsBeforeFull: number;  // 0 = sólo refresh completo
-  minPartialIntervalMs?: number;  // futuro
+  minIntervalMs: number;          // between full refreshes
+  maintenanceEveryMs?: number;    // forced refresh if this time passes with no refresh
+  maxPartialsBeforeFull: number;  // 0 = full refresh only
+  minPartialIntervalMs?: number;  // future
 };
 export type PresentRequest = { mode: 'full'; bytes: Uint8Array };
-// futuro, aditivo: | { mode: 'partial'; region: Rect; bytes: Uint8Array }
+// future, additive: | { mode: 'partial'; region: Rect; bytes: Uint8Array }
 
-// Comandos (los emiten botones, API y el sistema; cada uno tiene un solo handler)
+// Commands (buttons, API and the system emit them; each one has a single handler)
 export type Command =
   | { type: 'dashboard.next' } | { type: 'dashboard.prev' }
   | { type: 'dashboard.activate'; id: DashboardId }
@@ -288,140 +288,140 @@ export type Command =
   | { type: 'network.wifi.set'; ssid: string; psk: string; confirmed: boolean };
 export type RedactedCommand =
   | Exclude<Command, { type: 'network.wifi.set' }>
-  | { type: 'network.wifi.set'; ssid: string; confirmed: boolean };     // sin psk
+  | { type: 'network.wifi.set'; ssid: string; confirmed: boolean };     // no psk
 export type CommandSource = 'button' | 'api' | 'system';
 
-// Eventos de dominio (bus del servidor)
+// Domain events (server bus)
 export type DomainEvent =
-  | { type: 'snapshot.updated'; key: SnapshotKey }   // cambió el hash del dato o volvió de stale a fresco
+  | { type: 'snapshot.updated'; key: SnapshotKey }   // the data hash changed, or it went from stale back to fresh
   | { type: 'snapshot.stale'; key: SnapshotKey }
   | { type: 'dashboard.changed'; id: DashboardId }
   | { type: 'dashboard.deleted'; id: DashboardId }
   | { type: 'dashboard.activated'; id: DashboardId }
   | { type: 'connection.changed'; id: ConnectionId; change: 'created' | 'updated' | 'deleted' }
   | { type: 'command.issued'; command: RedactedCommand; source: CommandSource }
-  | { type: 'refresh.requested'; force: boolean }     // lo publica el handler de display.refresh
-  | { type: 'refresh.scheduled'; at: string | null }  // ISO de pared; null si el reloj no está sincronizado
+  | { type: 'refresh.requested'; force: boolean }     // the display.refresh handler publishes it
+  | { type: 'refresh.scheduled'; at: string | null }  // wall-clock ISO; null if the clock is not synced
   | { type: 'refresh.completed'; frameHash: string }
   | { type: 'refresh.failed'; reason: string }
   | { type: 'network.changed'; online: boolean }
   | { type: 'time.synced' };
 ```
 
-### Reglas de `SlotState`
+### `SlotState` rules
 
-- Un slot es **obligatorio** salvo que se declare `slot(cap, { optional: true })`. Si un slot obligatorio está en `unbound`, `loading` o `error`, el SDK dibuja el tile estándar correspondiente **sin llamar a `render`**; el widget sólo recibe `ok` y `stale` en sus slots obligatorios.
-- `error` significa **sin valor**. Si un pedido falla y hay un valor anterior, el slot queda `stale` con `lastError`: el widget sigue mostrando el dato con su indicador de antigüedad.
-- `stale` se calcula **al renderizar**, por slot: `ctx.now − fetchedAt > freshness.maxAgeMs` del widget. Dos widgets con la misma clave y distinto `maxAgeMs` pueden ver el mismo snapshot uno `ok` y otro `stale`.
-- Para no cambiar el frame en cada refresh, `stale` se muestra con un indicador fijo o una hora absoluta, nunca "hace N min" ([ADR-0011](adr/0011-widgets-y-providers-como-plugins.md)).
+- A slot is **mandatory** unless it is declared as `slot(cap, { optional: true })`. If a mandatory slot is `unbound`, `loading` or `error`, the SDK draws the applicable standard tile **and does not call `render`**. The widget receives only `ok` and `stale` in its mandatory slots.
+- `error` means **no value**. If a request fails and there is a previous value, the slot becomes `stale` with `lastError`: the widget continues to show the data with its age indicator.
+- The system calculates `stale` **at render time**, per slot: `ctx.now − fetchedAt > freshness.maxAgeMs` of the widget. Two widgets with the same key and a different `maxAgeMs` can see the same snapshot as `ok` and as `stale`.
+- The frame must not change at each refresh. Thus `stale` shows with a fixed indicator or an absolute time, never "N min ago" ([ADR-0011](adr/0011-widgets-and-providers-as-plugins.md)).
 
-### Reloj no sincronizado
+### Unsynced clock
 
-La única fuente es el puerto `TimeSync` (card de sincronización de hora); `Clock.isWallTimeSynced()` lo consulta. En la PC, antes de esa card, el `TimeSync` de desarrollo dice siempre "sincronizado".
+The only source is the `TimeSync` port (time sync card). `Clock.isWallTimeSynced()` reads it. On the PC, before that card, the development `TimeSync` always says "synced".
 
-La Pi 2 no tiene RTC. Hasta `time.synced`:
+The Pi 2 has no RTC. Until `time.synced`:
 
-- `ctx.now` es `null`: los widgets no muestran horas ni antigüedades y el SDK agrega un indicador fijo "hora no sincronizada".
-- Ningún slot pasa a `stale` por tiempo (no se puede medir); los que tienen valor se muestran `ok` con el indicador global.
-- No hay polling ni OAuth. El render y el refresh sí funcionan: así un arranque sin red muestra el último dashboard (INV-006, INV-012).
+- `ctx.now` is `null`: the widgets do not show times or ages, and the SDK adds a fixed "time not synced" indicator.
+- No slot becomes `stale` because of time (it is not possible to measure it). The slots with a value show as `ok` with the global indicator.
+- There is no polling and no OAuth. Render and refresh operate: thus a boot while offline shows the last dashboard (INV-006, INV-012).
 
-### Otras reglas
+### Other rules
 
-- `confirmed` es `boolean` porque llega por HTTP o por un botón: el despachador rechaza `false` en los comandos destructivos (INV-017). Es validación en el borde, no algo que el compilador pueda garantizar.
-- `command.issued` lleva el comando **redactado** (sin `psk`).
-- `display.refresh` tiene su handler: publica `refresh.requested { force: true }`. El coordinador escucha `refresh.requested`, nunca `command.issued` (que es sólo auditoría).
-- Validación sólo en los bordes (HTTP, respuestas de providers, lectura de DB): los tipos se infieren de los schemas Zod y adentro se confía en el compilador.
-- El modelo de dashboard de este bloque **reemplaza** al borrador del [RFP §5](rfp.md#5-modelo-de-dominio-propuesta). `core` agrega las validaciones que necesitan el registro de widgets: `widgetType` conocido, tamaño dentro de `size.min`/`size.max`, caja dentro del canvas, bindings que coinciden con los slots.
-- El orden de los dashboards para `dashboard.next`/`prev`, el dashboard activo, `locale` y `timeZone` viven en `DeviceSettings`, no en cada `Dashboard`. Por defecto, `locale` `es-AR` y la zona del sistema **[PROPUESTA]**.
+- `confirmed` is `boolean` because it comes through HTTP or from a button: the dispatcher rejects `false` in the destructive commands (INV-017). This is validation at the edge, not a thing that the compiler can guarantee.
+- `command.issued` contains the **redacted** command (no `psk`).
+- `display.refresh` has its handler: it publishes `refresh.requested { force: true }`. The coordinator listens to `refresh.requested`, never to `command.issued` (that event is only for audit).
+- Validation occurs only at the edges (HTTP, provider responses, DB reads). The types come from the Zod schemas, and inside the system we trust the compiler.
+- The dashboard model of this block **supersedes** the draft of [RFP §5](rfp.md#5-domain-model-proposed). `core` adds the validations that need the widget registry: known `widgetType`, size within `size.min`/`size.max`, box within the canvas, bindings that match the slots.
+- The order of the dashboards for `dashboard.next`/`prev`, the active dashboard, `locale` and `timeZone` are in `DeviceSettings`, not in each `Dashboard`. The defaults are `locale` `es-AR` and the system time zone **[PROPOSED]**.
 
-## 6. Flujos principales
+## 6. Main flows
 
-### Obtener datos (polling por demanda)
+### Get data (on-demand polling)
 
-1. El scheduler junta los slots de los dashboards y los agrupa por `SnapshotKey = (provider, capability, query normalizada, conexión)`. Dos widgets con el mismo dato comparten snapshot.
-2. **Intervalo de cada clave** = `max(minInterval por cuota del provider, min(freshness.maxAgeMs de sus widgets) − margen)`, donde el margen cubre cooldown + refresh + timeout. Si la cuota no permite cumplir la frescura pedida, el editor lo avisa.
-3. **Claves del dashboard activo** a ritmo normal; las de dashboards inactivos, a un ritmo bajo (o ninguno, configurable). Al activar un dashboard, sus claves vencidas se piden enseguida, durante el cooldown.
-4. **Cuota** por `(provider, conexión)` con token bucket y contador mensual persistido ([ADR-0011](adr/0011-widgets-y-providers-como-plugins.md), Decisión 4).
-5. Un solo pedido en vuelo por clave; un número de secuencia evita que una respuesta tardía pise un snapshot más nuevo.
-6. El SDK ejecuta el esqueleto: auth → reintentos con timeout → `http` con allowlist → validación contra el schema → mapeo de errores.
-7. Cada pedido exitoso actualiza `fetchedAt` (una escritura chica). El dato completo se reescribe **sólo si cambió su hash**. Se publica `snapshot.updated` si cambió el hash **o** si el snapshot vuelve de stale a fresco. Si falla, se conserva el último válido y se guarda `lastError`. Un timer publica `snapshot.stale` cuando la antigüedad supera el menor `maxAgeMs` de los widgets que usan la clave; el estado `stale` de cada slot se calcula al renderizar (§5).
-8. Si los datos traen `imageRef`, el servidor descarga la imagen con el `http` del provider que la trajo (sus `hosts`, mismas reglas), la achica al tamaño máximo de tile y la cachea por hash (LRU con tope). Al renderizar, `assets.resolve` devuelve un data URI ya cargado: Satori nunca descarga nada.
+1. The scheduler collects the slots of the dashboards and groups them by `SnapshotKey = (provider, capability, normalized query, connection)`. Two widgets with the same data share a snapshot.
+2. **Interval of each key** = `max(minInterval by provider quota, min(freshness.maxAgeMs of its widgets) − margin)`. The margin covers cooldown + refresh + timeout. If the quota does not let the system meet the requested freshness, the editor shows a warning.
+3. **Keys of the active dashboard** use the normal rate. Keys of inactive dashboards use a low rate (or none, configurable). When a dashboard becomes active, the scheduler requests its expired keys immediately, during the cooldown.
+4. **Quota** per `(provider, connection)` with a token bucket and a persisted monthly counter ([ADR-0011](adr/0011-widgets-and-providers-as-plugins.md), Decision 4).
+5. Only one request in flight per key. A sequence number prevents a late response from overwriting a newer snapshot.
+6. The SDK executes the skeleton: auth → retries with timeout → `http` with allowlist → validation against the schema → error mapping.
+7. Each successful request updates `fetchedAt` (a small write). The system writes the full data again **only if its hash changed**. It publishes `snapshot.updated` if the hash changed **or** if the snapshot goes from stale back to fresh. If the request fails, the system keeps the last valid value and saves `lastError`. A timer publishes `snapshot.stale` when the age is more than the smallest `maxAgeMs` of the widgets that use the key. The `stale` state of each slot is calculated at render time (§5).
+8. If the data contains an `imageRef`, the server downloads the image with the `http` of the provider that supplied it (its `hosts`, same rules). It makes the image smaller to the maximum tile size and caches it by hash (LRU with a limit). At render time, `assets.resolve` returns a data URI that is already loaded: Satori never downloads anything.
 
-**Arranque:** las claves con snapshot todavía fresco no se piden; el resto se reparte con jitter. El primer refresh por datos espera una ventana corta para no gastar el cooldown en datos viejos.
+**Start-up:** the system does not request keys that have a snapshot that is still fresh. It spreads the other requests with jitter. The first data refresh waits for a short window, so that the cooldown is not used for old data.
 
-**Reloj:** la Pi 2 no tiene reloj de hardware. Hasta `time.synced` (NTP, `time-sync.target`) rige el modo "reloj no sincronizado" de §5. Cooldown, backoff y mantenimiento usan `monotonicNow()`, que cuenta desde el arranque del sistema (la misma base que `/proc/uptime`). Regla de arranque del coordinador: si el último refresh persistido tiene el mismo boot id, el cooldown sigue desde ahí; si el boot id cambió, el primer refresh espera hasta `monotonicNow() ≥ minIntervalMs` ([ADR-0005](adr/0005-coordinador-de-refresh.md)). Así un reinicio en loop no refresca el panel más de una vez cada 180 s.
+**Clock:** the Pi 2 has no hardware clock. Until `time.synced` (NTP, `time-sync.target`), the "unsynced clock" mode of §5 applies. Cooldown, backoff and maintenance use `monotonicNow()`, which counts from the system boot (the same base as `/proc/uptime`). Start-up rule of the coordinator: if the last persisted refresh has the same boot id, the cooldown continues from that point. If the boot id changed, the first refresh waits until `monotonicNow() ≥ minIntervalMs` ([ADR-0005](adr/0005-refresh-coordinator.md)). Thus a restart loop does not refresh the panel more than one time every 180 s.
 
-**Red:** un monitor publica `network.changed`. Sin red, el scheduler pausa (no gasta reintentos). Al volver, pide las claves vencidas con jitter, dentro de la cuota.
+**Network:** a monitor publishes `network.changed`. When the system is offline, the scheduler pauses (it does not use retries). When the network comes back, it requests the expired keys with jitter, within the quota.
 
-### Refrescar la pantalla
+### Refresh the display
 
-1. El coordinador escucha `snapshot.updated` y `snapshot.stale` **de claves del dashboard activo**, `dashboard.changed` y `dashboard.deleted` (si es el activo), `dashboard.activated` y `refresh.requested`. Los **coalesce** en un solo pedido pendiente.
-2. Respeta `refreshPolicy.minIntervalMs` (180 s en HAT E), contado desde el **fin** del último `present()`, y nunca inicia un refresh con otro en curso. Publica `refresh.scheduled` con la hora de pared (ISO) para que el editor muestre "refresh a las HH:MM".
-3. **Renderiza en el momento del refresh**, no cuando se pidió, con los snapshots de ese momento.
-4. El renderer dibuja **un tile RGBA por widget**, del tamaño de su caja, con `ctx = { now redondeado al minuto o null, locale, timeZone }`. Si un widget tira error, su tile es un tile de error y el resto sigue. Los tiles se componen sobre el color de fondo del dashboard (un token del tema) por `zIndex` (desempate por `instanceId`) en un `Frame` 800×480. La caché de tiles por hash queda **postergada** hasta que el benchmark la pida ([ADR-0003](adr/0003-motor-y-proceso-de-render.md)).
-5. `profile.toPalette(frame)` produce el frame final (RGB o índices de paleta). Si su hash (sha256) es igual al del último presentado válido, no refresca (salvo pedido manual o mantenimiento cada 24 h). Hoy siempre se presenta el frame completo; el ejecutor guarda el último frame para que `diffBounds` dé la ventana del refresh parcial futuro ([ADR-0017](adr/0017-preparar-refresh-parcial.md)).
-6. `profile.encode(...)` → `adapter.present({ mode: 'full', bytes })` → `adapter.sleep()` en todos los caminos de salida (INV-008). El dithering ocurre una sola vez, sobre el frame compuesto.
-7. Estados del coordinador: unión discriminada + `transition(state, ctx, input, nowMono) → { state, ctx, effects }` ([ADR-0005](adr/0005-coordinador-de-refresh.md)).
+1. The coordinator listens to `snapshot.updated` and `snapshot.stale` **of keys of the active dashboard**, `dashboard.changed` and `dashboard.deleted` (if it is the active one), `dashboard.activated` and `refresh.requested`. It **coalesces** them into a single pending request.
+2. It obeys `refreshPolicy.minIntervalMs` (180 s on HAT E), counted from the **end** of the last `present()`. It never starts a refresh while another one is in progress. It publishes `refresh.scheduled` with the wall-clock time (ISO), so that the editor shows "refresh at HH:MM".
+3. **It renders at the time of the refresh**, not at the time of the request, with the snapshots of that time.
+4. The renderer draws **one RGBA tile per widget**, with the size of its box, with `ctx = { now rounded to the minute or null, locale, timeZone }`. If a widget throws an error, its tile is an error tile and the other tiles continue. The renderer composes the tiles on the background color of the dashboard (a theme token) by `zIndex` (tie broken by `instanceId`) into an 800×480 `Frame`. The tile cache by hash is **postponed** until the benchmark shows a need for it ([ADR-0003](adr/0003-render-engine-and-process.md)).
+5. `profile.toPalette(frame)` makes the final frame (RGB or palette indices). If its hash (sha256) is equal to the hash of the last valid presented frame, there is no refresh (except for a manual request or the maintenance every 24 h). Today the system always presents the full frame. The executor keeps the last frame, so that `diffBounds` can give the window for the future partial refresh ([ADR-0017](adr/0017-prepare-partial-refresh.md)).
+6. `profile.encode(...)` → `adapter.present({ mode: 'full', bytes })` → `adapter.sleep()` on all exit paths (INV-008). Dithering occurs only one time, on the composed frame.
+7. Coordinator states: discriminated union + `transition(state, ctx, input, nowMono) → { state, ctx, effects }` ([ADR-0005](adr/0005-refresh-coordinator.md)).
 
-### Comandos
+### Commands
 
-API, botones (si hay) o tareas del sistema → despachador → valida `confirmed` en destructivos → ejecuta el **handler** del comando → publica `command.issued` (redactado) para auditoría. Por ejemplo, el handler de `dashboard.next` persiste el dashboard activo y publica `dashboard.activated`; el coordinador sólo reacciona a ese evento.
+API, buttons (if present) or system tasks → dispatcher → validates `confirmed` on destructive commands → executes the **handler** of the command → publishes `command.issued` (redacted) for audit. For example, the handler of `dashboard.next` persists the active dashboard and publishes `dashboard.activated`. The coordinator only reacts to that event.
 
-### Edición
+### Editing
 
-Editor → `PUT /api/dashboards/:id` → validación → SQLite (`schemaVersion`) → `dashboard.changed`. El editor dibuja los widgets en el DOM con el mismo JSX (reset CSS de Satori y mismas fuentes de `packages/fonts`); la preview exacta y la cuantizada las genera el servidor (`POST /api/dashboards/:id/preview?profile=hat-e`, que usa sólo la parte pura del perfil y nunca toca la pantalla). Deshacer/rehacer es un historial de documentos inmutables en el editor.
+Editor → `PUT /api/dashboards/:id` → validation → SQLite (`schemaVersion`) → `dashboard.changed`. The editor draws the widgets in the DOM with the same JSX (Satori CSS reset and the same fonts from `packages/fonts`). The server makes the exact preview and the quantized preview (`POST /api/dashboards/:id/preview?profile=hat-e`). This endpoint uses only the pure part of the profile and never touches the display. Undo/redo is a history of immutable documents in the editor.
 
-Endpoints que necesita el editor en Fase 1, además del CRUD: `GET /api/display/state` (estado del coordinador y próximo refresh, en hora de pared), `GET /api/data/:instanceId` (`SlotState` de cada slot), `POST /api/commands` (sólo comandos no destructivos hasta [ADR-0006](adr/0006-autenticacion-y-pairing.md)) `GET /api/providers` (manifiestos y mocks) y `GET /api/assets/:hash` (imágenes de la caché y archivos de `assets/` de los widgets, del mismo origen, para la CSP). Los formularios del editor validan con un validador de rjsf que envuelve el schema Zod (`safeParse`), sin `new Function`, para no romper la CSP estricta **[PROPUESTA]**.
+Endpoints that the editor needs in Phase 1, in addition to the CRUD: `GET /api/display/state` (coordinator state and next refresh, in wall-clock time), `GET /api/data/:instanceId` (`SlotState` of each slot), `POST /api/commands` (only non-destructive commands until [ADR-0006](adr/0006-authentication-and-pairing.md)) `GET /api/providers` (manifests and mocks) and `GET /api/assets/:hash` (images from the cache and files from the `assets/` of the widgets, same origin, for the CSP). The editor forms validate with an rjsf validator that wraps the Zod schema (`safeParse`), with no `new Function`, so that the strict CSP stays intact **[PROPOSED]**.
 
-### Arranque sin red
+### Offline boot
 
-El coordinador renderiza el último dashboard activo con los snapshots e imágenes cacheados. Si el reloj tampoco está sincronizado, rige el modo de §5: datos con su valor y un indicador fijo, sin antigüedades (INV-006, INV-012).
+The coordinator renders the last active dashboard with the cached snapshots and images. If the clock is also not synced, the mode of §5 applies: data with its value and a fixed indicator, with no ages (INV-006, INV-012).
 
-### Primer arranque
+### First boot
 
-Sin dashboards, el servidor crea un **dashboard de bienvenida** con la IP o el hostname de administración (escenario RFP §15.2.1).
+If there are no dashboards, the server makes a **welcome dashboard** with the administration IP or hostname (scenario RFP §15.2.1).
 
-**Pantallas del sistema:** la bienvenida, "hora no sincronizada" y el estado del dispositivo son **widgets del sistema** (`welcome`, `device-status`) alimentados por la capability `device.info` (hostname, IPs, URL de administración, versión, estado de red y de reloj), que llena un provider interno sin red externa. `device.showStatus` activa un dashboard del sistema temporal y después vuelve al anterior. Mostrar la URL como texto es el default **[PROPUESTA]**; cómo se muestra durante el onboarding Wi-Fi depende de [ADR-0007](adr/0007-onboarding-wifi.md).
+**System screens:** the welcome screen, "time not synced" and the device status are **system widgets** (`welcome`, `device-status`). The capability `device.info` supplies their data (hostname, IPs, administration URL, version, network status and clock status). An internal provider with no external network fills it. `device.showStatus` activates a temporary system dashboard and then goes back to the previous one. The default is to show the URL as text **[PROPOSED]**. How it shows during the Wi-Fi onboarding depends on [ADR-0007](adr/0007-onboarding-wifi.md).
 
-## 7. Seguridad
+## 7. Security
 
-Threat model completo: `docs/security/threat-model.md` (card de Fase 1, antes de exponer la API en la LAN).
+Full threat model: `docs/security/threat-model.md` (Phase 1 card, before the API is exposed on the LAN).
 
-- **Secretos** cifrados con AES-256-GCM (`node:crypto`), keyring `{versión → clave}`, AAD con `connectionId`, campo y `keyVersion` ([ADR-0004](adr/0004-persistencia-y-secretos.md)). La clave está en la misma SD: protege una copia de la DB sola, **no** el robo de la SD ni un root comprometido.
-- **Providers:** corren en el mismo proceso que el vault. **Un provider mergeado es código confiable**; la allowlist y la auth del SDK protegen contra errores, no contra malicia. Controles: CODEOWNERS, revisión obligatoria de `providers/**`, `capabilities/**` y lockfile, CI sin secretos para forks ([ADR-0011](adr/0011-widgets-y-providers-como-plugins.md)).
-- **Widgets en el editor:** lint + lista permitida de elementos/atributos en el renderer + **CSP estricta** + texto externo siempre como texto. Satori no descarga imágenes: `assets` le da data URIs ya cargados por el servidor.
-- **`http` de providers:** HTTPS, sólo `hosts` declarados, revalida redirects, bloquea IPs privadas/loopback/link-local tras resolver DNS, topes de tamaño, redacta credenciales.
-- **API mientras [ADR-0006](adr/0006-autenticacion-y-pairing.md) está pendiente:** validar `Host` y `Origin`, sólo `application/json` en mutaciones, CORS cerrado, límite de tamaño de request, rate limit; en desarrollo escuchar en localhost. SSE sólo manda tipos e ids de eventos, nunca datos. **El vault, las conexiones y los comandos destructivos no se implementan hasta aceptar ADR-0006.**
-- **Logs:** el logger HTTP redacta cuerpos de `/connections` y `/network/wifi`; errores serializados sin secretos; journald con tope de tamaño.
-- **Wi-Fi y reboot:** helper privilegiado con comandos fijos ([ADR-0007](adr/0007-onboarding-wifi.md)).
-- **Servicio** con usuario sin privilegios; acceso a SPI/GPIO por grupos.
-- **Supply chain:** versiones exactas, lockfile congelado, `allowBuilds` de pnpm (los scripts de instalación están bloqueados salvo los listados), Renovate con revisión, actions de CI fijadas por SHA, gitleaks.
-- Sin Singletons: la raíz de composición del servidor crea e inyecta las instancias. La exclusión del SPI entre procesos la da un lock de archivo; las líneas GPIO tienen un solo dueño por proceso (libgpiod v2).
+- **Secrets** encrypted with AES-256-GCM (`node:crypto`), keyring `{version → key}`, AAD with `connectionId`, field and `keyVersion` ([ADR-0004](adr/0004-persistence-and-secrets.md)). The key is on the same SD card: it protects a copy of the DB alone, **not** against theft of the SD card or a compromised root.
+- **Providers:** they run in the same process as the vault. **A merged provider is trusted code.** The allowlist and the auth of the SDK give protection against errors, not against malice. Controls: CODEOWNERS, mandatory review of `providers/**`, `capabilities/**` and the lockfile, CI with no secrets for forks ([ADR-0011](adr/0011-widgets-and-providers-as-plugins.md)).
+- **Widgets in the editor:** lint + an allowlist of elements/attributes in the renderer + **strict CSP** + external text always as text. Satori does not download images: `assets` gives it data URIs that the server already loaded.
+- **Provider `http`:** HTTPS, only declared `hosts`, validates redirects again, blocks private/loopback/link-local IPs after DNS resolution, size limits, redacts credentials.
+- **API while [ADR-0006](adr/0006-authentication-and-pairing.md) is pending:** validate `Host` and `Origin`, only `application/json` on mutations, closed CORS, request size limit, rate limit. In development, listen on localhost. SSE sends only event types and ids, never data. **Do not implement the vault, the connections or the destructive commands until ADR-0006 is accepted.**
+- **Logs:** the HTTP logger redacts bodies of `/connections` and `/network/wifi`. Serialized errors contain no secrets. journald has a size limit.
+- **Wi-Fi and reboot:** privileged helper with fixed commands ([ADR-0007](adr/0007-onboarding-wifi.md)).
+- **Service** runs as a user with no privileges; access to SPI/GPIO is through groups.
+- **Supply chain:** exact versions, frozen lockfile, pnpm `allowBuilds` (install scripts are blocked except the listed ones), Renovate with review, CI actions pinned by SHA, gitleaks.
+- No Singletons: the composition root of the server makes and injects the instances. A file lock gives SPI exclusion between processes. The GPIO lines have a single owner per process (libgpiod v2).
 
-## 8. Hardware y operación
+## 8. Hardware and operation
 
-- Pines reservados y pines a evitar: lista única en [`docs/hardware/pinout.md`](hardware/pinout.md) (INV-009).
-- Pantallas: `DisplayProfile` ([ADR-0012](adr/0012-display-profile.md)); formato E6 ([ADR-0009](adr/0009-formato-e6-hat-e.md)); LCD por `/dev/fb0`.
-- Raspberry Pi OS Trixie y Node 22 en la Pi 2 ([ADR-0010](adr/0010-plataforma-os-y-node.md)), con `--max-old-space-size` y `MemoryMax` de systemd acotados; zram en lugar de swap en la SD.
-- **Releases y actualizaciones:** artefacto armv7 construido en CI (los módulos nativos se compilan en un contenedor QEMU `arm32v7` con Trixie), instalación con symlink, backup antes de migrar, rollback automático ([ADR-0013](adr/0013-release-y-actualizaciones.md)).
-- **SD:** SQLite en WAL con `synchronous=NORMAL`; escrituras atómicas con `fsync` de archivo y directorio; snapshot sólo si cambió; poda periódica de `RefreshHistory` y `AuditEvent`; caché de imágenes con LRU; journald con tope.
-- **systemd:** `Restart=on-failure`, `WatchdogSec` (el servidor hace ping), apagado ordenado que duerme el panel.
-- **Observabilidad (RFP §14):** `/api/health` con estado separado de servidor, red, providers y display; métricas de render, refresh, fallas SPI/BUSY, RAM/CPU, última actualización por slot y errores de auth; logs con id de job y de render.
+- Reserved pins and pins to avoid: single list in [`docs/hardware/pinout.md`](hardware/pinout.md) (INV-009).
+- Displays: `DisplayProfile` ([ADR-0012](adr/0012-display-profile.md)); E6 format ([ADR-0009](adr/0009-e6-format-hat-e.md)); LCD through `/dev/fb0`.
+- Raspberry Pi OS Trixie and Node 22 on the Pi 2 ([ADR-0010](adr/0010-os-platform-and-node.md)), with limits on `--max-old-space-size` and systemd `MemoryMax`; zram instead of swap on the SD card.
+- **Releases and updates:** armv7 artifact built in CI (native modules compile in a QEMU `arm32v7` container with Trixie), installation with symlink, backup before migration, automatic rollback ([ADR-0013](adr/0013-release-and-updates.md)).
+- **SD card:** SQLite in WAL with `synchronous=NORMAL`; atomic writes with `fsync` of file and directory; snapshot write only if it changed; periodic pruning of `RefreshHistory` and `AuditEvent`; image cache with LRU; journald with a limit.
+- **systemd:** `Restart=on-failure`, `WatchdogSec` (the server sends a ping), orderly shutdown that puts the panel to sleep.
+- **Observability (RFP §14):** `/api/health` with separate status for server, network, providers and display; metrics for render, refresh, SPI/BUSY failures, RAM/CPU, last update per slot and auth errors; logs with job id and render id.
 
 ## 9. Testing
 
-Se testea comportamiento observable, no cobertura (regla del proyecto).
+Test observable behavior, not coverage (project rule).
 
-- **Kit de widgets** (`packages/plugin-testing`): ejemplos completo y mínimo de cada capability, estados stale/error/unbound, glifos faltantes, colores fuera del tema, migraciones, golden images con tolerancia generadas en el contenedor de CI.
-- **Kit de providers**: respuestas grabadas y redactadas; datos válidos por capability; 401/429/timeout normalizados; ningún host fuera de `hosts`.
-- **Scheduler**: dos widgets con la misma clave → un fetch; con `maxAgeMs` de 15 min y cuota holgada, el dato nunca supera 15 min; con cuota corta, el intervalo se estira y se emite un aviso.
-- **Coordinador**: la función de transición con entradas; con reloj falso y la política HAT E, los casos de [ADR-0005](adr/0005-coordinador-de-refresh.md) (coalescing, cooldown de 180 s desde el fin de `present()`, `sleep()` en todos los caminos, nunca dos `present()` simultáneos, un salto del reloj de pared no acorta el cooldown, regla de arranque).
-- **Render**: un widget que tira error produce un tile de error y el resto del frame es igual al golden.
-- **Vault y API**: el secreto no aparece en la DB en claro, en respuestas, en logs ni en eventos.
-- **Hardware** (manual por release, respetando 180 s): SPI, timeout de BUSY, sleep/re-init; botones sin conflicto de pines sólo si hay botones instalados.
+- **Widget kit** (`packages/plugin-testing`): full and minimal examples of each capability, stale/error/unbound states, missing glyphs, colors outside the theme, migrations, golden images with tolerance made in the CI container.
+- **Provider kit**: recorded and redacted responses; valid data per capability; normalized 401/429/timeout; no host outside `hosts`.
+- **Scheduler**: two widgets with the same key → one fetch; with a `maxAgeMs` of 15 min and a large quota, the data is never older than 15 min; with a small quota, the interval becomes longer and the system emits a warning.
+- **Coordinator**: the transition function with inputs; with a fake clock and the HAT E policy, the cases of [ADR-0005](adr/0005-refresh-coordinator.md) (coalescing, cooldown of 180 s from the end of `present()`, `sleep()` on all paths, never two `present()` at the same time, a wall-clock jump does not make the cooldown shorter, start-up rule).
+- **Render**: a widget that throws an error makes an error tile, and the rest of the frame is equal to the golden image.
+- **Vault and API**: the secret does not show in clear text in the DB, in responses, in logs or in events.
+- **Hardware** (manual per release, with 180 s between refreshes): SPI, BUSY timeout, sleep/re-init; buttons with no pin conflict, only if buttons are installed.
 
-Nada de tests tautológicos (verificar que un mock devuelve lo que se le configuró, o que una constante vale lo que vale).
+No tautological tests (a test that checks that a mock returns what you configured, or that a constant has its value).
 
-## 10. Índice de decisiones
+## 10. Decision index
 
-Ver [`docs/adr/README.md`](adr/README.md).
+See [`docs/adr/README.md`](adr/README.md).

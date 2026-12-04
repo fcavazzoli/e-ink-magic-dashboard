@@ -1,29 +1,29 @@
-# ADR-0007 — Onboarding y cambio de Wi-Fi
+# ADR-0007 — Onboarding and Wi-Fi change
 
-- **Estado:** Pendiente
-- **Fecha:** 2026-12-04
-- **Relacionado:** RFP §10, §18.3, §18.16; INV-003, INV-017
+- **Status:** Pending
+- **Date:** 2026-12-04
+- **Related:** RFP §10, §18.3, §18.16; INV-003, INV-017
 
-## Contexto
+## Context
 
-La Pi 2 no tiene Wi-Fi integrado; se usa un adaptador USB cuyo modelo y soporte de modo AP no se conocen. El RFP no elige flujo principal de onboarding ni cómo mostrar IP/hostname durante el primer setup.
+The Pi 2 has no integrated Wi-Fi. It uses a USB adapter. We do not know its model or if it supports AP mode. The RFP does not choose the main onboarding flow, or how to show the IP/hostname during the first setup.
 
-## Lo que se decide ahora
+## What is decided now
 
-- La contraseña Wi-Fi nunca se guarda en SQLite: va del request a un helper privilegiado con comandos fijos, y el gestor de red del SO la persiste.
-- El helper expone sólo operaciones cerradas (`wifi.scan`, `wifi.connect(ssid, psk)`, `wifi.rollback`, `system.reboot`), sin shell genérico (RFP §19.11).
-- **Mecanismo del helper [Propuesto]:** servicio systemd como root escuchando en un socket Unix accesible sólo por un grupo dedicado; mensajes JSON; ejecuta `nmcli` (NetworkManager) con `execFile` y argumentos en lista, **nunca** con shell. Valida SSID (1–32 bytes) y PSK (8–63 caracteres imprimibles o 64 hex) y rechaza valores que empiecen con `-`. La PSK nunca se loguea.
-- Cambio de Wi-Fi con rollback (Memento, revisión de patrones C11): antes de cambiar, el helper guarda un snapshot opaco del perfil de red activo; prueba el nuevo con timeout; si no hay conectividad o se pierde la LAN, restaura el snapshot. El servidor no interpreta el snapshot, sólo lo guarda y lo devuelve al helper.
-- El cambio de Wi-Fi es un comando (`network.wifi.set`) que pasa por el despachador, queda auditado y exige confirmación (INV-017, [ADR-0008](0008-botonera-y-reset.md)).
+- The system never stores the Wi-Fi password in SQLite. The password goes from the request to a privileged helper with fixed commands, and the OS network manager stores it.
+- The helper exposes only closed operations (`wifi.scan`, `wifi.connect(ssid, psk)`, `wifi.rollback`, `system.reboot`), with no generic shell (RFP §19.11).
+- **Helper mechanism [Proposed]:** a systemd service that runs as root and listens on a Unix socket. Only a dedicated group can access the socket. The messages are JSON. The helper runs `nmcli` (NetworkManager) with `execFile` and arguments as a list, **never** with a shell. It validates the SSID (1–32 bytes) and the PSK (8–63 printable characters or 64 hex). It rejects values that start with `-`. The helper never logs the PSK.
+- Wi-Fi change with rollback (Memento, pattern review C11): before the change, the helper stores an opaque snapshot of the active network profile. It tests the new profile with a timeout. If there is no connectivity or the LAN is lost, it restores the snapshot. The server does not interpret the snapshot. It only stores it and returns it to the helper.
+- The Wi-Fi change is a command (`network.wifi.set`). It goes through the command dispatcher, the system audits it, and it needs confirmation (INV-017, [ADR-0008](0008-buttons-and-reset.md)).
 
-## Opciones de onboarding a evaluar en Fase 0
+## Onboarding options to evaluate in Phase 0
 
-1. Ethernet inicial + mDNS (`*.local`) o IP mostrada en pantalla.
-2. Modo AP / captive portal, si el adaptador USB lo soporta.
-3. Archivo de configuración en la partición boot de la SD.
+1. Ethernet at first + mDNS (`*.local`) or the IP shown on the screen.
+2. AP mode / captive portal, if the USB adapter supports it.
+3. Configuration file on the boot partition of the SD card.
 
-## Preguntas para tano
+## Questions for tano
 
-- Modelo del adaptador Wi-Fi USB.
-- ¿La Pi tendrá Ethernet disponible en el primer arranque?
-- ¿Cómo mostrar IP/hostname en el primer setup (texto en LCD/e-paper, QR)?
+- Model of the USB Wi-Fi adapter.
+- Will the Pi have Ethernet available at the first boot?
+- How do we show the IP/hostname in the first setup (text on the LCD/e-paper, QR)?
