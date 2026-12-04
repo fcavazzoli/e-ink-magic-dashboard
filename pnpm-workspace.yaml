@@ -1,0 +1,15 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Exact versions only (ADR-0001): `pnpm add` writes "1.2.3", not "^1.2.3".
+saveExact: true
+
+# Install fails if Node does not match `engines.node` of package.json (Node 22, ADR-0010).
+engineStrict: true
+
+# Install scripts of dependencies are blocked by default (pnpm 11, ADR-0001).
+# Only a package in this list with the value `true` runs its install script.
+# A package with an install script that is not in this list fails the install.
+# To add an entry, a review by the maintainer is necessary.
+allowBuilds: {}

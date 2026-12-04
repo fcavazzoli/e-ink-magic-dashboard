@@ -28,4 +28,4 @@ The project rules tell us to use Turborepo to organize apps, packages and depend
 
 ## Open questions
 
-- The Node version for development must be the same as the version on the Pi ([ADR-0010](0010-os-platform-and-node.md)). Pin it in `.nvmrc` and `engines` when the decision is made.
+- None. Card 1.1 pins Node 22.22.3 in `.nvmrc`, Node 22 in `engines` and pnpm 11.29.0 in `packageManager` (the exact values are in [ADR-0018](0018-phase-1-implementation-defaults.md), Proposed). The Pi must use the same Node 22 version ([ADR-0010](0010-os-platform-and-node.md)).

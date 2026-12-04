@@ -55,11 +55,29 @@ The decision comes with the button panel ([ADR-0008](../adr/0008-buttons-and-res
 
 ## Hardware to record in Phase 0
 
+Measured on the Pi of tano, 2026-12-04.
+
 | Item | Value |
 |---|---|
-| Pi 2 revision (v1.1 / v1.2) | — |
-| USB Wi-Fi adapter (model, AP support) | — |
-| 7" LCD (model, DSI/HDMI interface, resolution) | — |
-| 5 V power supply (measured current rating) | — |
-| HAT (E) revision | — |
-| Measured panel colors (`measuredRgb`) | — |
+| Pi 2 revision (v1.1 / v1.2) | Raspberry Pi 2 Model B Rev 1.1 (revision a21041, BCM2836 Cortex-A7, 4 cores, armv7l; CPU features include neon, vfpv4, idiva) |
+| USB Wi-Fi adapter (model, AP support) | Realtek RTL8188CUS (0bda:8176), 2.4 GHz only, AP mode supported; NetworkManager 1.52.1 with dnsmasq-base 2.91, no hostapd |
+| 7" LCD (model, DSI/HDMI interface, resolution) | Not detected: fb0 is vc4drmfb 1920x1080 16 bpp on HDMI-A-1 (an HDMI screen). Model still to identify |
+| 5 V power supply (measured current rating) | Not measured. `vcgencmd get_throttled` = `0x50000`: under-voltage and throttling occurred since boot. Use a better supply (2.5 A or more) |
+| HAT (E) revision | — (HAT work parked) |
+| Measured panel colors (`measuredRgb`) | — (HAT work parked) |
+
+### Software on the Pi (measured 2026-12-04)
+
+- OS: Raspbian 13 "trixie" armhf.
+- Kernel: `6.18.65+rpt-rpi-v7`.
+- glibc 2.41. libstdc++ supports versions up to `GLIBCXX_3.4.33`.
+- systemd 257 with cgroup v2. The memory controller is **off** (the controllers are `cpuset cpu io pids`). Card 2.2 uses `MemoryMax`: for this, add `cgroup_enable=memory` to `/boot/firmware/cmdline.txt`.
+- RAM: 920 MB. Swap: 919 MB.
+- Root file system: 6.8 GB, with 2.0 GB free.
+- Node: not installed yet.
+- libgpiod 2.2.1 (`gpiod` tools).
+- SPI: on (`/dev/spidev0.0` and `/dev/spidev0.1`).
+- avahi 0.8.
+- systemd-timesyncd: synchronized.
+- journald: default configuration.
+- OpenSSL 3.5.9.

@@ -1,6 +1,6 @@
 # ADR-0010 — Raspberry Pi OS and Node version
 
-- **Status:** Partly accepted (tano, 2026-12-04): **Raspberry Pi OS Trixie armhf** and **Node 22 LTS on the Pi 2**, with a plan before its EOL. Pending: board revision (Phase 0) and the exit before the EOL of Node 22
+- **Status:** Partly accepted (tano, 2026-12-04): **Raspberry Pi OS Trixie armhf** and **Node 22 LTS on the Pi 2**, with a plan before its EOL. Recorded in Phase 0: the board is a Pi 2 Model B Rev 1.1 (revision a21041, ARMv7, BCM2836), see [pinout.md](../hardware/pinout.md#hardware-to-record-in-phase-0). Pending: the exit before the EOL of Node 22
 - **Date:** 2026-12-04
 - **Related:** RFP §12.1, §18.1, §18.6; INV-016; [review](../review-2026-12-04.md) F1, F3
 

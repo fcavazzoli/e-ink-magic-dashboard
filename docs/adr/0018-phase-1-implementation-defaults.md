@@ -14,6 +14,11 @@ All **[PROPOSED]**:
 
 | Topic | Default | Card | Why | Alternative if it does not work |
 |---|---|---|---|---|
+| Node and pnpm versions | `.nvmrc` = `22.22.3`; `engines.node` = `>=22.13.0 <23`; `packageManager` = `pnpm@11.29.0`; `engineStrict: true` in `pnpm-workspace.yaml`, so an install with a different Node version fails | 1.1 | 22.13 is the lowest version that ESLint 10 and Vitest 5 accept. pnpm 11 is the version that has `allowBuilds` ([ADR-0001](0001-monorepo-turborepo.md)) | — |
+| Tool versions | Exact versions (`saveExact: true`): TypeScript 6.0.3, ESLint 10.16.0, typescript-eslint 8.74.0, Vitest 5.1.2, Vite 8.4.1 (peer of Vitest), Turborepo 2.11.13, `@types/node` 22.20.7 | 1.1 | TypeScript 7 is available, but typescript-eslint 8.74 accepts only TypeScript `<6.1`. `@types/node` follows Node 22 | TypeScript 7 when typescript-eslint supports it |
+| Package build | Each package compiles `src` to `dist` with `tsc` and exports `./dist/index.js` (with `.d.ts`); Turborepo builds the dependencies before `typecheck` and `test` | 1.1 | The server artifact for the Pi needs compiled JavaScript ([ADR-0013](0013-release-and-updates.md)); no bundler | Packages that export the TypeScript source directly |
+| Shared tool configuration | One `tsconfig.base.json` (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `NodeNext`) and one `eslint.config.js` (flat config) at the root, with no config package | 1.1 | Only one consumer for each file at this time | A `packages/config` package |
+| Repository tests | Tests of the repo configuration in `tests/` at the root, run by Turborepo as root tasks (`//#test`, `//#lint`, `//#typecheck`). The first one checks that `allowBuilds` blocks install scripts | 1.1 | They are not part of a package | — |
 | HTTP server | Fastify, with Zod schemas on the routes | 1.25 | Integrated validation and size limits, lightweight, pure JS | `node:http` + minimal router |
 | Logger | pino, with `redact` for credentials | 1.16 | Structured logs, fast, pure JS, redaction by path | A custom logger on `console` |
 | Server configuration | JSON file (`/etc/magicdashboard/config.json`) + environment variables that override it, validated with Zod at start-up | 1.24 | Editable without a rebuild; a config error fails at start-up, not later | Environment variables only |

@@ -69,18 +69,32 @@ Full guide: [ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md) (and `
 
 ## Commands
 
-> The monorepo is not initialized yet (card 1.1 of the [plan](docs/plan.md)). When it exists, update this section.
+Use Node 22 (`.nvmrc`: 22.22.3) and pnpm 11.29.0 (`packageManager` of `package.json`). With a Node version outside `engines.node` (`>=22.13.0 <23`), `pnpm install` fails (`engineStrict`). For example, Node 22.12 also fails.
+
+These commands work now:
 
 ```bash
-pnpm install --frozen-lockfile
-pnpm turbo dev                 # server + editor in development mode
-pnpm turbo lint typecheck test # what CI runs
-pnpm turbo build
-pnpm render <dashboard.json>   # 800×480 PNG of a dashboard
-pnpm preview <widget>          # PNGs of a widget with its examples
-pnpm --filter @magicdashboard/widgets test <id>  # plugin-testing kit for a widget
-pnpm golden:update             # make the golden images again (container)
-pnpm record <provider>         # record redacted responses
+nvm use                                     # Node 22.22.3 from .nvmrc
+pnpm install --frozen-lockfile              # install with the lockfile, no changes
+pnpm turbo build test typecheck lint        # all packages + the repo tests in tests/
+pnpm turbo test --filter @magicdashboard/core   # one package only
+pnpm add --filter @magicdashboard/<pkg> <dep>   # writes an exact version (saveExact)
+```
+
+`pnpm turbo test` also runs the repo tests in `tests/` (for example, the `allowBuilds` check). Run them through pnpm: they use the pnpm that runs them.
+
+A dependency with an install script must be in `allowBuilds` of `pnpm-workspace.yaml`, or `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS`. To add an entry, a review by the maintainer is necessary ([ADR-0001](docs/adr/0001-monorepo-turborepo.md)).
+
+These commands are planned. They are **not available yet**:
+
+```bash
+pnpm turbo dev                 # server + editor in development mode (cards 1.24, 1.28)
+pnpm turbo gen widget|provider|capability   # make and register a plugin (card 1.36)
+pnpm render <dashboard.json>   # 800×480 PNG of a dashboard (card 1.13)
+pnpm preview <widget>          # PNGs of a widget with its examples (card 1.36)
+pnpm --filter @magicdashboard/widgets test <id>  # plugin-testing kit for a widget (card 1.35)
+pnpm golden:update             # make the golden images again (container, card 1.35)
+pnpm record <provider>         # record redacted responses (card 1.36)
 ```
 
 ## Git and PRs
