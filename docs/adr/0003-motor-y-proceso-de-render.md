@@ -12,7 +12,7 @@ Hay que convertir `dashboard + snapshots` en un frame estático 800×480 sin nav
 
 - **Los widgets son JSX** ([ADR-0011](0011-widgets-y-providers-como-plugins.md)). El motor tiene que aceptar JSX: **Satori** (JSX → SVG) es el layout.
 - **Render por tile:** cada widget se renderiza a un bitmap RGBA de su caja; un widget que falla produce un tile de error sin romper el resto. Los tiles se componen por `zIndex` sobre el fondo en un `Frame` 800×480. El dithering se hace una sola vez, sobre el frame compuesto ([ADR-0012](0012-display-profile.md)).
-- **Contrato:** `renderDashboard(dashboard, snapshots, { registry, theme, fonts, assets, ctx }) → Frame`, determinista para la misma entrada (`ctx.now` redondeado al minuto o `null`). El `WidgetRegistry` se **inyecta**: el renderer nunca importa `widgets` ([ADR-0015](0015-paquete-types-y-dependencias.md)).
+- **Contrato:** `renderDashboard(dashboard, slots, { registry, theme, fonts, assetsFor, ctx }) → Promise<Frame>` (Satori es asíncrono). `slots` es un `Map<WidgetInstanceId, Record<string, SlotState | SlotState[]>>` ya resuelto: lo arma `core` con los snapshots, `snapshotKey` y `toSlotState`, así el renderer no depende de `capabilities`. `assetsFor(instance)` devuelve el `Assets` de ese widget (sus archivos locales y las imágenes de sus datos), determinista para la misma entrada (`ctx.now` redondeado al minuto o `null`). El `WidgetRegistry` se **inyecta**: el renderer nunca importa `widgets` ([ADR-0015](0015-paquete-types-y-dependencias.md)).
 - **Fuentes:** las de `packages/fonts` ([ADR-0016](0016-fuentes-y-temas.md)), subset e incluidas en el repo, cargadas una vez en memoria y reutilizadas. Sin fuentes del sistema.
 - Corre dentro de `apps/server` hasta que el benchmark diga lo contrario.
 

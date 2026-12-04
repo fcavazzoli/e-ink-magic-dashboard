@@ -34,31 +34,18 @@ Este bloque compila con `tsc --strict` junto con [architecture §5](../architect
 
 ```ts
 // packages/display — entrada "." (pura, sirve en el navegador) y "./adapters" (sólo servidor)
-import type { Frame, IndexedFrame, PaletteEntry, Rect, Theme } from './types';
-
-export type DisplayCapabilities =
-  | { partial: false }
-  | { partial: { alignX: number; alignW: number; maxWindows: 1 } }; // futuro (ADR-0017)
-
-export type RefreshPolicy = {
-  minIntervalMs: number;          // entre refreshes completos
-  maintenanceEveryMs?: number;    // refresh forzado aunque no cambie nada
-  maxPartialsBeforeFull: number;  // 0 = sólo refresh completo
-  minPartialIntervalMs?: number;  // futuro
-};
-
-export type PresentRequest = { mode: 'full'; bytes: Uint8Array };
-// futuro, aditivo: | { mode: 'partial'; region: Rect; bytes: Uint8Array }
+import type { DisplayCapabilities, Frame, IndexedFrame, PaletteEntry, PresentRequest, Rect, RefreshPolicy, Theme } from './types';
 
 export interface DisplayAdapter {
-  initialize(): Promise<void>;
-  present(req: PresentRequest): Promise<void>; // incluye re-init tras sleep y la espera de BUSY con timeout
-  sleep(): Promise<void>;
-  dispose(): Promise<void>;
+  initialize(): Promise<void>;                 // abre puertos (SPI, GPIO, archivo); no toca el panel
+  present(req: PresentRequest): Promise<void>; // init del panel + transferencia + espera de BUSY con timeout
+  sleep(): Promise<void>;                      // deep sleep y SIEMPRE corta PWR, aunque el comando de sleep falle;
+                                               // sólo rechaza si no pudo cortar PWR. Válido aunque nunca se haya presentado.
+  dispose(): Promise<void>;                    // cierra puertos
 }
 
 export type DisplayProfile<F extends Frame | IndexedFrame> = {
-  readonly id: 'file' | 'lcd' | 'hat-e';
+  readonly id: string;                         // 'file', 'lcd', 'hat-e', ...; agregar una pantalla es agregar un perfil
   readonly palette?: readonly PaletteEntry[];  // ausente = RGB libre
   readonly toPalette: (frame: Frame) => F;      // cuantizar + dithering (Strategy)
   readonly encode: (frame: F) => Uint8Array;    // formato nativo; lo usa sólo quien presenta
@@ -89,7 +76,7 @@ declare const spectra6Theme: Theme;
 declare const fileTheme: Theme;
 declare const ditherToPalette: (f: Frame, p: readonly PaletteEntry[], o: { diffuseOnlyOffPalette: boolean }) => IndexedFrame;
 declare const packNibbles: (f: IndexedFrame) => Uint8Array;
-declare const encodePng: (f: Frame) => Uint8Array;
+declare const encodePng: (f: Frame) => Uint8Array;   // fast-png (JS puro, también corre en el navegador)
 
 export const hatE: DisplayProfile<IndexedFrame> = {
   id: 'hat-e',
@@ -121,10 +108,13 @@ export const hatEDevice = (deps: { spi: SpiPort; gpio: GpioPort }): DisplayDevic
 
 - **`toPalette` y `encode` separados.** La preview del editor usa `toPalette` y convierte los índices a `measuredRgb`, así ve lo más parecido al panel real. Sólo el coordinador usa `encode`, para armar el `PresentRequest` del adaptador.
 - **Sólo el coordinador tiene el adaptador** (INV-015). Las partes puras del perfil las puede usar cualquiera: el editor, el endpoint de preview (`?profile=hat-e` sólo cuantiza, nunca presenta) y `pnpm render`.
+- **`sleep()` siempre corta PWR**, aunque el comando de sleep falle; sólo rechaza si tampoco pudo cortarlo. Por eso el coordinador no tiene un efecto aparte para cortar PWR. `initialize()` sólo abre puertos y no toca el panel; `present()` hace el init del panel.
+- **Tipos compartidos con `core`:** `RefreshPolicy`, `PresentRequest` y `DisplayCapabilities` están en `@magicdashboard/types`, así el coordinador (en `core`) los usa sin depender de `display`.
 - **`present` recibe un objeto** (`{ mode: 'full', bytes }`) y el perfil declara `capabilities` (`{ partial: false }`). Agregar refresh parcial después es aditivo ([ADR-0017](0017-preparar-refresh-parcial.md)).
 - **Dithering:** los píxeles que ya son (o casi son) un color de paleta se mapean directo, sin difundir error. Sólo las imágenes (logos, fotos) y degradés difunden. Así el texto anti-aliasado no se llena de puntos de color. El algoritmo es una Strategy intercambiable.
 - **Tema:** `Theme` expone tokens semánticos (`fg`, `bg`, `muted`, `positive`, `negative`, `accent`, `warning`) que cada perfil mapea a sus colores. En HAT E todos los tokens son colores de paleta, y el kit de tests de widgets lo verifica.
-- **LCD:** `encode` produce RGB888 compacto; el **adaptador** lo convierte al formato del framebuffer y lo escribe directo en `/dev/fb0` (emulación fbdev sobre KMS, sin X ni Chromium), leyendo bpp y stride de `/sys/class/graphics/fb0/`. Apaga cursor y blanking de la consola. Si la resolución del LCD no es 800×480, hace letterbox. En LCD y archivo, `sleep()` no hace nada: la imagen queda en pantalla **[PROPUESTA]**. Depende del modelo de LCD (RFP §18.2, Fase 0).
+- **LCD:** `encode` produce RGB888 compacto; el **adaptador** lo convierte al formato del framebuffer y lo escribe directo en `/dev/fb0` (emulación fbdev sobre KMS, sin X ni Chromium), leyendo bpp y stride de `/sys/class/graphics/fb0/`. Apaga cursor y blanking de la consola. Si la resolución del LCD no es 800×480, hace letterbox. En LCD y archivo, `sleep()` no hace nada: la imagen queda en pantalla **[PROPUESTA]**.
+- **Simulación en desarrollo:** la raíz de composición puede usar `fileProfile` con una `refreshPolicy` de 180 s detrás de un flag explícito, para simular el panel. Es la única mezcla permitida ([ADR-0005](0005-coordinador-de-refresh.md)). Depende del modelo de LCD (RFP §18.2, Fase 0).
 - La raíz de composición del servidor elige **un** `DisplayDevice` según la configuración y lo inyecta en el coordinador.
 - Las **partes puras del perfil HAT E existen desde Fase 1**: `refreshPolicy` (para testear el coordinador con las restricciones reales), paleta nominal, tema y `toPalette` (para la preview cuantizada del editor). El adaptador SPI y `encode` llegan en Fase 3.
 

@@ -112,7 +112,7 @@ Este bloque y los de widget compilan con `tsc --strict --exactOptionalPropertyTy
 ```ts
 // packages/capabilities/src/capability.ts — @magicdashboard/capabilities (zod, types)
 import { z } from 'zod';
-import { imageRefSchema, type CapabilityId, type ConnectionId, type ProviderId, type SnapshotKey } from '@magicdashboard/types';
+import { imageRefSchema, type Binding, type CapabilityId, type SnapshotKey } from '@magicdashboard/types';
 
 export type Capability<Q extends z.ZodObject, D extends z.ZodType> = {
   id: CapabilityId;
@@ -134,7 +134,7 @@ const canonical = (v: unknown): string =>
 
 export const snapshotKey = <Q extends z.ZodObject, D extends z.ZodType>(
   cap: Capability<Q, D>,
-  binding: { providerId: ProviderId; connectionId?: ConnectionId; query: unknown },
+  binding: Pick<Binding, 'providerId' | 'connectionId' | 'query'>,
 ): SnapshotKey =>
   canonical({
     providerId: binding.providerId,
@@ -282,17 +282,19 @@ Lo que recibe `render`:
 | `assets` | Imágenes resueltas: `assets.resolve(imageRef)` para imágenes de datos (`string \| null`), `assets.local('logo.png')` para las de la carpeta del widget (`string`). Devuelven un `src` **opaco**: en el servidor, un data URI ya cargado (Satori es síncrono y nunca descarga nada); en el editor, una URL `blob:` o del mismo origen. El widget nunca arma ni modifica ese `src`. |
 | `ctx` | `{ now, locale, timeZone }`. `now` está redondeado al minuto y es `null` si el reloj no está sincronizado ([architecture §5](../architecture.md#reloj-no-sincronizado)). Es la única fuente de tiempo: ESLint prohíbe `Date` en `widgets/`. |
 
-- El SDK trae helpers de formato con `Intl`: `fmt.price`, `fmt.percent`, `fmt.relativeTime`, `fmt.date`.
+- El SDK trae helpers de formato con `Intl`, que reciben `ctx` para el locale y la zona: `fmt.price(ctx, n, currency)`, `fmt.percent(ctx, n)`, `fmt.time(ctx, iso)`, `fmt.date(ctx, iso)`. No hay `relativeTime`: "hace N min" cambiaría el frame en cada refresh.
 - **Estados** (reglas completas en [architecture §5, "Reglas de `SlotState`"](../architecture.md#reglas-de-slotstate)):
   - Un slot es **obligatorio** salvo que se declare `slot(cap, { optional: true })`. Si un slot obligatorio está en `unbound`, `loading` o `error`, el SDK dibuja el tile estándar correspondiente **sin llamar a `render`**: el widget sólo recibe `ok` y `stale` en sus slots obligatorios. Un slot opcional puede llegar en cualquier estado.
   - `error` significa **sin valor**. Si un pedido falla y hay un valor anterior, el slot queda `stale` con `lastError`.
   - `stale` se calcula al renderizar, por slot, con el `freshness.maxAgeMs` del widget.
+  - **Slots `many`:** el widget recibe siempre la lista, cada ítem con su propio `SlotState`. Un slot `many` obligatorio sólo produce el tile estándar si la lista está vacía o si **ningún** ítem está en `ok` o `stale`.
+  - El paso `Snapshot` → `SlotState` es una función pura `toSlotState(snapshot | undefined, binding | null, maxAgeMs, ctx)` en `sdk/widget`: binding `null` → `unbound`; sin snapshot o sin `value` ni `lastError` → `loading`; sin `value` con `lastError` → `error`; con `value` → `ok` o `stale` (con `lastError` si el último pedido falló).
   - El widget decide cómo mostrar `stale` (el SDK ofrece `<StaleBadge>`). Para no cambiar el frame en cada refresh, "stale" se marca con un indicador fijo o una hora absoluta, no con "hace N min".
 - `presets` (configuraciones de ejemplo como BTC/USD) quedan **postergados** a después del MVP.
 
 ### Provider
 
-Los snippets de provider muestran la forma; sus firmas (`defineProviderManifest`, `apiKey`, `defineProvider`) se fijan en la card del SDK de providers y todavía no pasaron por `tsc`.
+Los snippets de provider muestran la forma; sus firmas (`defineProviderManifest`, `apiKey`, `defineProvider`, `ProviderError`, el `http` que recibe el provider) son **salida** de la card del SDK de providers, que las agrega a este ADR ya compiladas. `sdk/manifest` y `sdk/provider` re-exportan `z`, igual que `sdk/widget`.
 
 ```ts
 // packages/providers/src/coingecko/manifest.ts — sin código de red

@@ -125,7 +125,7 @@ Fuente: [ADR-0015](adr/0015-paquete-types-y-dependencias.md). El grafo no tiene 
 | `types` | `zod` |
 | `fonts` | nada (archivos y metadata) |
 | `capabilities` | `zod`, `types` |
-| `sdk` | `zod`, `types`, `capabilities` |
+| `sdk` | `zod`, `types`, `capabilities`. Las tres entradas re-exportan `z`. |
 | `widgets/src/<id>/` | `sdk/widget` (re-exporta `z`), `capabilities`, `types`, archivos propios. **Nunca** otros widgets, Node APIs, red, `Date` ni `dangerouslySetInnerHTML`. |
 | `providers/src/<id>/manifest.ts` | `sdk/manifest`, `capabilities`, `types`. **Nunca** código de red. |
 | `providers/src/<id>/` (runtime) | `sdk/provider`, `sdk/manifest`, `capabilities`, `types`, archivos propios. **Nunca** `fetch` global: sólo el `http` que recibe. |
@@ -134,10 +134,11 @@ Fuente: [ADR-0015](adr/0015-paquete-types-y-dependencias.md). El grafo no tiene 
 | `display` (`.`) | `types` |
 | `display/adapters` | `types`, `display` |
 | `plugin-testing` | `types`, `capabilities`, `sdk`, `renderer`, `display` (`.`), `fonts` |
+| `*.test.ts` dentro de `widgets/src/<id>/` y `providers/src/<id>/` | lo mismo que su carpeta + `plugin-testing` (dependencia de desarrollo) |
 | `server` | todos los `packages/*` salvo `plugin-testing` |
 | `editor` | `types`, `capabilities`, `sdk/widget`, `fonts`, `widgets`, `providers/manifest` (nunca el runtime de providers), `display` (`.`, sólo la entrada pura) |
 
-Los registros (`WidgetRegistry`, lista de providers) no se importan desde `core` ni `renderer`: los arma la raíz de composición del servidor (o el editor) y los **inyecta**.
+`core` arma los `SlotState` de cada widget (`snapshotKey` + `toSlotState`) y se los pasa al renderer, que no conoce snapshots ni capabilities. Los registros (`WidgetRegistry`, lista de providers) no se importan desde `core` ni `renderer`: los arma la raíz de composición del servidor (o el editor) y los **inyecta**.
 
 Las reglas de "nunca" se hacen cumplir con ESLint (`eslint-plugin-boundaries`, `no-restricted-imports` para `fs`/`node:*`/librerías de red, `no-restricted-globals` para `fetch`/`process`/`Date`). Es una ayuda para la revisión, **no una frontera de seguridad**: ver §7.
 
@@ -210,13 +211,17 @@ export type Snapshot = {
   key: SnapshotKey;
   providerId: ProviderId;     // también decide qué hosts puede usar la caché de imágenes
   capabilityId: CapabilityId;
-  data: unknown;              // validado contra el schema de la capability al leer
-  dataHash: string;
-  observedAt: string;         // ISO: cuándo dice el proveedor que es el dato
-  fetchedAt: string;          // ISO: último pedido exitoso, aunque el dato no cambie
+  value: {
+    data: unknown;            // validado contra el schema de la capability al leer
+    dataHash: string;
+    observedAt: string;       // ISO: cuándo dice el proveedor que es el dato
+    fetchedAt: string;        // ISO: último pedido exitoso, aunque el dato no cambie
+  } | null;                   // null = nunca hubo un pedido exitoso
+  lastAttemptAt: string | null; // ISO del último pedido, exitoso o no
+  lastError: SlotError | null;  // error del último pedido; null si salió bien
   seq: number;                // una respuesta tardía nunca pisa una más nueva
-  lastError?: SlotError;
 };
+// value null + lastError null → loading; value null + lastError → error; value + lastError → stale
 
 // Modelo de dashboard (schemaVersion 1). core agrega las validaciones que necesitan el registro de widgets.
 const id = <B extends string>() => z.string().min(1).max(64) as unknown as z.ZodType<Brand<string, B>>;
@@ -253,12 +258,24 @@ export type Dashboard = z.infer<typeof dashboardSchema>;
 
 // Tiempo
 export interface Clock {
-  monotonicNow(): number;        // ms; cooldown, timers, backoff: nunca saltan
+  monotonicNow(): number;        // ms desde el arranque del SISTEMA (CLOCK_MONOTONIC, base de /proc/uptime); nunca salta
   wallNow(): Date;               // observedAt, badges, ctx.now
   isWallTimeSynced(): boolean;
   bootId(): string;              // /proc/sys/kernel/random/boot_id
-  uptimeMs(): number;            // desde el arranque del sistema, no del proceso
 }
+
+// Pantalla: tipos que comparten core (coordinador) y display (perfiles y adaptadores)
+export type DisplayCapabilities =
+  | { partial: false }
+  | { partial: { alignX: number; alignW: number; maxWindows: 1 } }; // futuro (ADR-0017)
+export type RefreshPolicy = {
+  minIntervalMs: number;          // entre refreshes completos
+  maintenanceEveryMs?: number;    // refresh forzado si pasa este tiempo sin refresh
+  maxPartialsBeforeFull: number;  // 0 = sólo refresh completo
+  minPartialIntervalMs?: number;  // futuro
+};
+export type PresentRequest = { mode: 'full'; bytes: Uint8Array };
+// futuro, aditivo: | { mode: 'partial'; region: Rect; bytes: Uint8Array }
 
 // Comandos (los emiten botones, API y el sistema; cada uno tiene un solo handler)
 export type Command =
@@ -300,6 +317,8 @@ export type DomainEvent =
 
 ### Reloj no sincronizado
 
+La única fuente es el puerto `TimeSync` (card de sincronización de hora); `Clock.isWallTimeSynced()` lo consulta. En la PC, antes de esa card, el `TimeSync` de desarrollo dice siempre "sincronizado".
+
 La Pi 2 no tiene RTC. Hasta `time.synced`:
 
 - `ctx.now` es `null`: los widgets no muestran horas ni antigüedades y el SDK agrega un indicador fijo "hora no sincronizada".
@@ -313,7 +332,7 @@ La Pi 2 no tiene RTC. Hasta `time.synced`:
 - `display.refresh` tiene su handler: publica `refresh.requested { force: true }`. El coordinador escucha `refresh.requested`, nunca `command.issued` (que es sólo auditoría).
 - Validación sólo en los bordes (HTTP, respuestas de providers, lectura de DB): los tipos se infieren de los schemas Zod y adentro se confía en el compilador.
 - El modelo de dashboard de este bloque **reemplaza** al borrador del [RFP §5](rfp.md#5-modelo-de-dominio-propuesta). `core` agrega las validaciones que necesitan el registro de widgets: `widgetType` conocido, tamaño dentro de `size.min`/`size.max`, caja dentro del canvas, bindings que coinciden con los slots.
-- El orden de los dashboards para `dashboard.next`/`prev` y el dashboard activo viven en `DeviceSettings`, no en cada `Dashboard`.
+- El orden de los dashboards para `dashboard.next`/`prev`, el dashboard activo, `locale` y `timeZone` viven en `DeviceSettings`, no en cada `Dashboard`. Por defecto, `locale` `es-AR` y la zona del sistema **[PROPUESTA]**.
 
 ## 6. Flujos principales
 
@@ -330,7 +349,7 @@ La Pi 2 no tiene RTC. Hasta `time.synced`:
 
 **Arranque:** las claves con snapshot todavía fresco no se piden; el resto se reparte con jitter. El primer refresh por datos espera una ventana corta para no gastar el cooldown en datos viejos.
 
-**Reloj:** la Pi 2 no tiene reloj de hardware. Hasta `time.synced` (NTP, `time-sync.target`) rige el modo "reloj no sincronizado" de §5. Cooldown, backoff y mantenimiento usan `monotonicNow()`. Regla de arranque del coordinador: si el último refresh persistido tiene el mismo boot id, el cooldown sigue desde ahí; si el boot id cambió, el primer refresh espera hasta `uptimeMs ≥ minIntervalMs` ([ADR-0005](adr/0005-coordinador-de-refresh.md)). Así un reinicio en loop no refresca el panel más de una vez cada 180 s.
+**Reloj:** la Pi 2 no tiene reloj de hardware. Hasta `time.synced` (NTP, `time-sync.target`) rige el modo "reloj no sincronizado" de §5. Cooldown, backoff y mantenimiento usan `monotonicNow()`, que cuenta desde el arranque del sistema (la misma base que `/proc/uptime`). Regla de arranque del coordinador: si el último refresh persistido tiene el mismo boot id, el cooldown sigue desde ahí; si el boot id cambió, el primer refresh espera hasta `monotonicNow() ≥ minIntervalMs` ([ADR-0005](adr/0005-coordinador-de-refresh.md)). Así un reinicio en loop no refresca el panel más de una vez cada 180 s.
 
 **Red:** un monitor publica `network.changed`. Sin red, el scheduler pausa (no gasta reintentos). Al volver, pide las claves vencidas con jitter, dentro de la cuota.
 
@@ -340,7 +359,7 @@ La Pi 2 no tiene RTC. Hasta `time.synced`:
 2. Respeta `refreshPolicy.minIntervalMs` (180 s en HAT E), contado desde el **fin** del último `present()`, y nunca inicia un refresh con otro en curso. Publica `refresh.scheduled` con la hora de pared (ISO) para que el editor muestre "refresh a las HH:MM".
 3. **Renderiza en el momento del refresh**, no cuando se pidió, con los snapshots de ese momento.
 4. El renderer dibuja **un tile RGBA por widget**, del tamaño de su caja, con `ctx = { now redondeado al minuto o null, locale, timeZone }`. Si un widget tira error, su tile es un tile de error y el resto sigue. Los tiles se componen sobre el color de fondo del dashboard (un token del tema) por `zIndex` (desempate por `instanceId`) en un `Frame` 800×480. La caché de tiles por hash queda **postergada** hasta que el benchmark la pida ([ADR-0003](adr/0003-motor-y-proceso-de-render.md)).
-5. `profile.toPalette(frame)` produce el frame final (RGB o índices de paleta). `diffBounds(últimoPresentado, nuevo)` decide: si es `null`, no refresca (salvo pedido manual o mantenimiento cada 24 h). Hoy siempre se presenta el frame completo; el rectángulo queda listo para el refresh parcial futuro ([ADR-0017](adr/0017-preparar-refresh-parcial.md)).
+5. `profile.toPalette(frame)` produce el frame final (RGB o índices de paleta). Si su hash (sha256) es igual al del último presentado válido, no refresca (salvo pedido manual o mantenimiento cada 24 h). Hoy siempre se presenta el frame completo; el ejecutor guarda el último frame para que `diffBounds` dé la ventana del refresh parcial futuro ([ADR-0017](adr/0017-preparar-refresh-parcial.md)).
 6. `profile.encode(...)` → `adapter.present({ mode: 'full', bytes })` → `adapter.sleep()` en todos los caminos de salida (INV-008). El dithering ocurre una sola vez, sobre el frame compuesto.
 7. Estados del coordinador: unión discriminada + `transition(state, ctx, input, nowMono) → { state, ctx, effects }` ([ADR-0005](adr/0005-coordinador-de-refresh.md)).
 
@@ -352,7 +371,7 @@ API, botones (si hay) o tareas del sistema → despachador → valida `confirmed
 
 Editor → `PUT /api/dashboards/:id` → validación → SQLite (`schemaVersion`) → `dashboard.changed`. El editor dibuja los widgets en el DOM con el mismo JSX (reset CSS de Satori y mismas fuentes de `packages/fonts`); la preview exacta y la cuantizada las genera el servidor (`POST /api/dashboards/:id/preview?profile=hat-e`, que usa sólo la parte pura del perfil y nunca toca la pantalla). Deshacer/rehacer es un historial de documentos inmutables en el editor.
 
-Endpoints que necesita el editor en Fase 1, además del CRUD: `GET /api/display/state` (estado del coordinador y próximo refresh, en hora de pared), `GET /api/data/:instanceId` (`SlotState` de cada slot), `POST /api/commands` (sólo comandos no destructivos hasta [ADR-0006](adr/0006-autenticacion-y-pairing.md)) y `GET /api/providers` (manifiestos).
+Endpoints que necesita el editor en Fase 1, además del CRUD: `GET /api/display/state` (estado del coordinador y próximo refresh, en hora de pared), `GET /api/data/:instanceId` (`SlotState` de cada slot), `POST /api/commands` (sólo comandos no destructivos hasta [ADR-0006](adr/0006-autenticacion-y-pairing.md)) `GET /api/providers` (manifiestos y mocks) y `GET /api/assets/:hash` (imágenes de la caché y archivos de `assets/` de los widgets, del mismo origen, para la CSP). Los formularios del editor validan con un validador de rjsf que envuelve el schema Zod (`safeParse`), sin `new Function`, para no romper la CSP estricta **[PROPUESTA]**.
 
 ### Arranque sin red
 

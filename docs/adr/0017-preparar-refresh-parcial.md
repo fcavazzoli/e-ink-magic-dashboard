@@ -25,7 +25,7 @@ Hoy sólo refresh completo. Lo barato de preparar ahora (casi todo sirve tambié
 1. **Capacidades del perfil:** `DisplayProfile.capabilities = { partial: false }`. Una forma futura como `{ partial: { alignX: 4, alignW: 4, maxWindows: 1 } }` es aditiva.
 2. **`present` recibe un objeto:** `present({ mode: 'full', bytes })`. Agregar `{ mode: 'partial', region, bytes }` no rompe a nadie.
 3. **El coordinador guarda el último frame presentado** (el `IndexedFrame` después del dithering) con un flag `valid`. Una falla de `present()` o un timeout de BUSY lo marca inválido: el siguiente refresh es completo.
-4. **Los cambios se detectan comparando el frame final, no los tiles.** El dithering se hace una vez sobre el frame compuesto y la difusión de error no es local: un tile que cambia puede alterar píxeles fuera de su caja. `diffBounds(prev, next) → Rect | null` (en `display`, puro) hoy sólo decide "no cambió nada" (y evita refreshes inútiles); mañana da la ventana. Las cajas de los tiles son sólo una pista.
+4. **Los cambios se detectan comparando el frame final, no los tiles.** El dithering se hace una vez sobre el frame compuesto y la difusión de error no es local: un tile que cambia puede alterar píxeles fuera de su caja. Hoy el coordinador decide "no cambió nada" comparando el hash del frame final (evita refreshes inútiles). `diffBounds(prev, next) → Rect | null` (en `display`, puro) queda listo para que el ejecutor dé la ventana del parcial; las cajas de los tiles son sólo una pista.
 5. **`refreshPolicy` con valores de sólo-completo:** `maxPartialsBeforeFull: 0` y `minPartialIntervalMs` ausente. La función pura `transition` elige el modo, así la decisión se testea con reloj falso.
 
 Se posterga (sin un segundo consumidor, AGENTS.md):
