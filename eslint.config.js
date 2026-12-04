@@ -1,14 +1,293 @@
 // @ts-check
+import path from 'node:path';
+
 import js from '@eslint/js';
+import boundariesModule from 'eslint-plugin-boundaries';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
+import { dependencies, elements, files, sourceExtensions } from './tools/eslint/boundaries.js';
+import magicdashboard from './tools/eslint/plugin.js';
+
 // Shared config for all packages. ESLint finds this file from each linted file.
-// The boundary rules between packages come with card 1.4.
+// Boundary rules of card 1.4: docs/architecture.md §4 (permitted dependencies), ADR-0011,
+// ADR-0015 and AGENTS.md rule 13. ESLint is an aid for the review, not a security boundary
+// (architecture §7). The fixtures that prove each rule are in tests/lint/.
+
+const repoRoot = import.meta.dirname;
+
+// The plugin is CommonJS: at runtime, the default import is the plugin. Its types describe
+// an ES module with a `default` export, so TypeScript needs this cast.
+const boundaries = /** @type {import('eslint').ESLint.Plugin} */ (/** @type {unknown} */ (boundariesModule));
+/**
+ * Every source file under `dir` (all the extensions of `sourceExtensions`).
+ * @param {string} dir
+ * @returns {string}
+ */
+const sourcesIn = (dir) => `${dir}/**/*.${sourceExtensions}`;
+/**
+ * Every test file under `dir`.
+ * @param {string} dir
+ * @returns {string}
+ */
+const testsIn = (dir) => `${dir}/**/*.test.${sourceExtensions}`;
+
+const sourceFiles = [sourcesIn('apps'), sourcesIn('packages')];
+
+// The `Clock` implementation is the only code that reads the current time
+// [PROPOSED, ADR-0018: `apps/server/src/clock/`, card 1.5].
+const clockImplementation = 'apps/server/src/clock/**';
+
+// --- Lists ------------------------------------------------------------------------------
+
+/**
+ * Escapes a module name for a regular expression.
+ * @param {string} name
+ */
+const escapeRegex = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Allowlist of external modules (npm packages and Node APIs) for one row of architecture §4.
+ * Each external module that is not in `allowed` fails. Relative paths, absolute paths and
+ * `@magicdashboard/*` are not external: `boundaries/dependencies` checks them.
+ * @param {string[]} allowed module names; a subpath (`zod/v4`) is also allowed
+ * @param {string} message
+ * @returns {{ paths: object[], patterns: object[] }}
+ */
+const onlyExternal = (allowed, message) => ({
+  paths: [],
+  patterns: [
+    {
+      regex: `^(?![./]|@magicdashboard/${allowed.map((name) => `|${escapeRegex(name)}(?:/|$)`).join('')})`,
+      message,
+    },
+  ],
+});
+
+const widgetImports =
+  'A widget imports only `@magicdashboard/sdk/widget`, `capabilities`, `types` and its own files: no npm package, Node API or network code (docs/architecture.md §4).';
+const providerImports =
+  'A provider imports only `@magicdashboard/sdk/provider`, `sdk/manifest`, `capabilities`, `types` and its own files: no npm package, Node API or network code. It uses only the `http` that it receives (docs/architecture.md §4, ADR-0011).';
+const manifestImports =
+  'A provider manifest imports only `@magicdashboard/sdk/manifest`, `capabilities` and `types`: no npm package, Node API or network code (docs/architecture.md §4, ADR-0011).';
+/** @param {string} name @param {string} allowed */
+const leafImports = (name, allowed) =>
+  `\`${name}\` imports no npm package or Node API other than ${allowed} (docs/architecture.md §4).`;
+
+const ownFiles = {
+  paths: [],
+  patterns: [
+    {
+      regex: '^\\.{1,2}(?:/|$)',
+      message: 'A provider `manifest.ts` imports only `sdk/manifest`, `capabilities` and `types`: no network code (ADR-0011).',
+    },
+  ],
+};
+
+/**
+ * One `no-restricted-imports` entry from several lists. Flat config does not merge the
+ * options of a rule: a later block replaces them, so each block gives its full list.
+ * @param {...{ paths: object[], patterns: object[] }} lists
+ * @returns {import('eslint').Linter.RuleEntry}
+ */
+const restrictedImports = (...lists) => [
+  'error',
+  { paths: lists.flatMap((list) => list.paths), patterns: lists.flatMap((list) => list.patterns) },
+];
+
+const clockMessage = 'Read the time from the injected `Clock` (AGENTS.md rule 13), not from `Date`.';
+const currentTime = [
+  // `Date.now()`, `Date['now']()` and a reference such as `const now = Date.now`.
+  { selector: "MemberExpression[object.name='Date'][property.name='now']", message: clockMessage },
+  { selector: "MemberExpression[object.name='Date'][property.value='now']", message: clockMessage },
+  { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: clockMessage },
+  { selector: "CallExpression[callee.name='Date']", message: clockMessage },
+  // `globalThis.Date`, `window.Date` and similar.
+  { selector: "MemberExpression[object.name=/^(globalThis|window|self|global)$/][property.name='Date']", message: clockMessage },
+];
+
+const innerHtmlMessage = 'No `dangerouslySetInnerHTML` in a widget: text always goes as text (ADR-0011).';
+const innerHtml = [
+  { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: innerHtmlMessage },
+  { selector: "Property[key.name='dangerouslySetInnerHTML']", message: innerHtmlMessage },
+];
+
+// `no-restricted-imports` does not see `import()` or `import x = require(...)`. Widgets and
+// providers use only static `import` statements, so the lint can check each import
+// [PROPOSED, ADR-0018].
+const dynamicImport = [
+  {
+    selector: 'ImportExpression',
+    message: 'No `import()` in a widget or a provider: use a static import, so that the lint can check it (ADR-0011).',
+  },
+  {
+    selector: "TSImportEqualsDeclaration[moduleReference.type='TSExternalModuleReference']",
+    message: 'No `import x = require(...)` in a widget or a provider: use a static import, so that the lint can check it (ADR-0011).',
+  },
+];
+
+const networkGlobals = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'];
+const fetchMessage = 'No global network access. A provider uses only the `http` that it receives (ADR-0011).';
+
+/**
+ * @param {string[]} names
+ * @param {string} message
+ */
+const globals = (names, message) => names.map((name) => ({ name, message }));
+
+/**
+ * `globalThis.fetch` and similar, which `no-restricted-globals` does not see.
+ * @param {string[]} names
+ * @param {string} message
+ */
+const globalProperties = (names, message) =>
+  ['globalThis', 'window', 'self', 'global'].flatMap((object) =>
+    names.map((property) => ({ object, property, message })),
+  );
+
+const widgetMessage =
+  'A widget is a pure function: no `Date`, `Intl`, random values, network or Node APIs (ADR-0011). Use `ctx.now` and `fmt`.';
+// Globals that give the time, random values, the locale of the machine or I/O. `Intl`: a
+// widget formats with `fmt`, which uses `ctx.locale` and `ctx.timeZone`
+// (`new Intl.DateTimeFormat().format()` gives the current time) [PROPOSED, ADR-0018].
+const widgetGlobals = ['Date', 'Intl', 'Temporal', 'performance', 'crypto', 'process', 'require', 'module', ...networkGlobals];
+
+// --- Config -----------------------------------------------------------------------------
+
 export default defineConfig(
   {
     ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', '**/coverage/**'],
   },
   js.configs.recommended,
   tseslint.configs.recommended,
+
+  // The repo tools are CommonJS where a library requires it (the import resolver).
+  {
+    files: ['tools/**/*.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: { require: 'readonly', module: 'writable', __dirname: 'readonly' },
+    },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+
+  // Dependencies between packages and folders: allowlist for each element.
+  {
+    files: sourceFiles,
+    plugins: { boundaries },
+    settings: {
+      'boundaries/root-path': repoRoot,
+      'boundaries/elements': elements,
+      'boundaries/files': files,
+      'boundaries/elements-single-match': true,
+      'import/resolver': { [path.join(repoRoot, 'tools/eslint/resolver.cjs')]: {} },
+    },
+    rules: {
+      'boundaries/dependencies': ['error', dependencies],
+      // A file or a local import target that matches no element fails: a new package does
+      // not get past the boundaries (it must be added to tools/eslint/boundaries.js).
+      'boundaries/no-unknown-files': 'error',
+      'boundaries/no-unknown-dependencies': ['error', { require: 'element' }],
+    },
+  },
+
+  // Time comes from the injected `Clock`, except in the `Clock` implementation.
+  {
+    files: sourceFiles,
+    ignores: [clockImplementation],
+    rules: {
+      'no-restricted-syntax': ['error', ...currentTime],
+    },
+  },
+
+  // Widgets: pure functions (ADR-0011).
+  {
+    files: [sourcesIn('packages/widgets/src')],
+    plugins: { magicdashboard },
+    rules: {
+      'no-restricted-syntax': ['error', ...currentTime, ...innerHtml, ...dynamicImport],
+      'no-restricted-globals': ['error', ...globals(widgetGlobals, widgetMessage)],
+      'no-restricted-properties': [
+        'error',
+        ...globalProperties(widgetGlobals, widgetMessage),
+        { object: 'Math', property: 'random', message: widgetMessage },
+      ],
+      'no-restricted-imports': restrictedImports(onlyExternal([], widgetImports)),
+      'magicdashboard/widget-asset-src': 'error',
+    },
+  },
+
+  // Providers: only the `http` that they receive (ADR-0011).
+  {
+    files: [sourcesIn('packages/providers/src')],
+    rules: {
+      'no-restricted-syntax': ['error', ...currentTime, ...dynamicImport],
+      'no-restricted-globals': ['error', ...globals([...networkGlobals, 'require', 'module'], fetchMessage)],
+      'no-restricted-properties': ['error', ...globalProperties(networkGlobals, fetchMessage)],
+      'no-restricted-imports': restrictedImports(onlyExternal([], providerImports)),
+    },
+  },
+
+  // The `./manifest` entry of `providers`: the editor imports it, so no network code and no
+  // Node APIs.
+  {
+    files: [sourcesIn('packages/providers/src/manifest')],
+    rules: {
+      'no-restricted-imports': restrictedImports(onlyExternal([], manifestImports)),
+    },
+  },
+
+  // The manifest of a provider: only `sdk/manifest`, `capabilities` and `types`. Not its own
+  // files: they are the runtime of the provider (network code).
+  {
+    files: [`packages/providers/src/*/manifest.${sourceExtensions}`],
+    rules: {
+      'no-restricted-imports': restrictedImports(onlyExternal([], manifestImports), ownFiles),
+    },
+  },
+
+  // The tests of a widget or a provider can also import `vitest`.
+  {
+    files: [testsIn('packages/widgets/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['vitest'], widgetImports)) },
+  },
+  {
+    files: [testsIn('packages/providers/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['vitest'], providerImports)) },
+  },
+
+  // The leaves of the graph: external modules only from the closed list of architecture §4.
+  // Their tests can also import `vitest`.
+  {
+    files: [sourcesIn('packages/types/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod'], leafImports('types', '`zod`'))) },
+  },
+  {
+    files: [testsIn('packages/types/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod', 'vitest'], leafImports('types', '`zod`'))) },
+  },
+  {
+    files: [sourcesIn('packages/fonts/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal([], leafImports('fonts', 'nothing'))) },
+  },
+  {
+    files: [testsIn('packages/fonts/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['vitest'], leafImports('fonts', 'nothing'))) },
+  },
+  {
+    files: [sourcesIn('packages/capabilities/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod'], leafImports('capabilities', '`zod`'))) },
+  },
+  {
+    files: [testsIn('packages/capabilities/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod', 'vitest'], leafImports('capabilities', '`zod`'))) },
+  },
+  {
+    files: [sourcesIn('packages/sdk/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod'], leafImports('sdk', '`zod`'))) },
+  },
+  {
+    files: [testsIn('packages/sdk/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod', 'vitest'], leafImports('sdk', '`zod`'))) },
+  },
 );

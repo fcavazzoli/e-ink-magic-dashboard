@@ -1,6 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalDependencies": ["tsconfig.base.json", "eslint.config.js", ".nvmrc"],
+  "globalDependencies": ["tsconfig.base.json", "eslint.config.js", "tools/eslint/**", ".nvmrc"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -14,13 +14,13 @@
       "dependsOn": ["^build"]
     },
     "//#typecheck": {
-      "inputs": ["tests/**", "tsconfig.json", "tsconfig.base.json", "vitest.config.ts", "eslint.config.js"]
+      "inputs": ["tests/**", "tools/**", "tsconfig.json", "tsconfig.base.json", "vitest.config.ts", "eslint.config.js"]
     },
     "//#lint": {
-      "inputs": ["tests/**", "vitest.config.ts", "eslint.config.js"]
+      "inputs": ["tests/**", "tools/**", "vitest.config.ts", "eslint.config.js"]
     },
     "//#test": {
-      "inputs": ["tests/**", "vitest.config.ts", "pnpm-workspace.yaml"]
+      "inputs": ["tests/**", "tools/**", "vitest.config.ts", "eslint.config.js", "pnpm-workspace.yaml", "apps/*/package.json", "packages/*/package.json"]
     }
   }
 }

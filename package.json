@@ -8,7 +8,7 @@
     "node": ">=22.13.0 <23"
   },
   "scripts": {
-    "lint": "eslint tests vitest.config.ts eslint.config.js",
+    "lint": "eslint tests tools vitest.config.ts eslint.config.js",
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "test": "vitest run"
   },
@@ -16,6 +16,7 @@
     "@eslint/js": "10.0.1",
     "@types/node": "22.20.7",
     "eslint": "10.16.0",
+    "eslint-plugin-boundaries": "7.4.5",
     "turbo": "2.11.13",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
