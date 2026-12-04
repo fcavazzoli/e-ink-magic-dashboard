@@ -10,9 +10,11 @@ El editor administra secretos y operaciones destructivas. El RFP dice que no se 
 
 ## Restricciones mientras esté pendiente
 
-- El servidor escucha sólo en la LAN; nunca se expone a internet.
-- No se implementan `reboot`, `factory-reset` ni cambio de Wi-Fi.
-- Las rutas mutantes se escriben detrás de un middleware de auth (al principio, permisivo y marcado con un TODO que apunta a este ADR), para que agregar auth después no requiera tocar cada ruta.
+- El servidor escucha sólo en la LAN; nunca se expone a internet. En desarrollo, sólo en localhost.
+- Defensas que no dependen de la decisión: validar `Host` y `Origin` (contra DNS rebinding y CSRF desde otros sitios), sólo `application/json` en mutaciones, CORS cerrado, límite de tamaño de request, rate limit.
+- SSE sólo manda tipos e ids de eventos, nunca datos.
+- **No se implementan** hasta aceptar este ADR: vault y conexiones (`POST /api/connections`), comandos destructivos (`device.reboot`, `connection.delete`, `network.wifi.set`, factory reset).
+- Las rutas mutantes se escriben detrás de un middleware de auth (al principio permisivo y marcado con un TODO que apunta a este ADR), para que agregar auth después no requiera tocar cada ruta.
 
 ## Opciones a evaluar
 

@@ -1,8 +1,10 @@
 # ADR-0002 — Estructura de paquetes y puertos/adaptadores
 
-- **Estado:** Propuesto
+- **Estado:** Reemplazado por [ADR-0011](0011-widgets-y-providers-como-plugins.md) (2026-12-04)
 - **Fecha:** 2026-12-04
 - **Relacionado:** RFP §3.4, INV-004, INV-010, INV-015; regla del proyecto "mantenerlo simple"
+
+> Reemplazado: esta estructura obligaba a tocar cuatro paquetes compartidos para agregar un widget. Ver ADR-0011.
 
 ## Contexto
 
