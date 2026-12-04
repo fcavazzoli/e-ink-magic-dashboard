@@ -258,7 +258,7 @@ export type Dashboard = z.infer<typeof dashboardSchema>;
 
 // Time
 export interface Clock {
-  monotonicNow(): number;        // ms from the SYSTEM boot (CLOCK_MONOTONIC, base of /proc/uptime); never jumps
+  monotonicNow(): number;        // ms from the SYSTEM boot (/proc/uptime at start-up + CLOCK_MONOTONIC of the process); never jumps; assumes the host does not suspend (ADR-0018)
   wallNow(): Date;               // observedAt, badges, ctx.now
   isWallTimeSynced(): boolean;
   bootId(): string;              // /proc/sys/kernel/random/boot_id
@@ -349,7 +349,7 @@ The Pi 2 has no RTC. Until `time.synced`:
 
 **Start-up:** the system does not request keys that have a snapshot that is still fresh. It spreads the other requests with jitter. The first data refresh waits for a short window, so that the cooldown is not used for old data.
 
-**Clock:** the Pi 2 has no hardware clock. Until `time.synced` (NTP, `time-sync.target`), the "unsynced clock" mode of §5 applies. Cooldown, backoff and maintenance use `monotonicNow()`, which counts from the system boot (the same base as `/proc/uptime`). Start-up rule of the coordinator: if the last persisted refresh has the same boot id, the cooldown continues from that point. If the boot id changed, the first refresh waits until `monotonicNow() ≥ minIntervalMs` ([ADR-0005](adr/0005-refresh-coordinator.md)). Thus a restart loop does not refresh the panel more than one time every 180 s.
+**Clock:** the Pi 2 has no hardware clock. Until `time.synced` (NTP, `time-sync.target`), the "unsynced clock" mode of §5 applies. Cooldown, backoff and maintenance use `monotonicNow()`, which counts from the system boot: `/proc/uptime` at start-up, then the monotonic clock of the process. `/proc/uptime` counts the time of a suspend and the process clock does not, thus this is correct only on a host that does not suspend (the Pi, [ADR-0018](adr/0018-phase-1-implementation-defaults.md)). Start-up rule of the coordinator: if the last persisted refresh has the same boot id, the cooldown continues from that point. If the boot id changed, the first refresh waits until `monotonicNow() ≥ minIntervalMs` ([ADR-0005](adr/0005-refresh-coordinator.md)). Thus a restart loop does not refresh the panel more than one time every 180 s.
 
 **Network:** a monitor publishes `network.changed`. When the system is offline, the scheduler pauses (it does not use retries). When the network comes back, it requests the expired keys with jitter, within the quota.
 

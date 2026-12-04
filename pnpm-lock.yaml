@@ -38,7 +38,15 @@ importers:
 
   apps/editor: {}
 
-  apps/server: {}
+  apps/server:
+    dependencies:
+      '@magicdashboard/types':
+        specifier: workspace:*
+        version: link:../../packages/types
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
 
   packages/capabilities: {}
 

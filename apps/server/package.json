@@ -14,5 +14,11 @@
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@magicdashboard/types": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7"
   }
 }
