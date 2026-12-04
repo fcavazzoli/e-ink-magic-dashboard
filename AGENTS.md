@@ -18,22 +18,22 @@ Los widgets y providers son **plugins**: cualquier dev puede agregar uno con un 
 | [`docs/review-2026-12-04.md`](docs/review-2026-12-04.md) | Revisión de 10 revisores: errores corregidos y por qué. |
 | [`docs/plan.md`](docs/plan.md) | Fases, cards y criterios de aceptación. Qué está bloqueado y por qué. |
 | [`docs/adr/README.md`](docs/adr/README.md) | Índice de decisiones con su estado (Aceptado, Aceptado en parte, Propuesto, Pendiente, Reemplazado). |
-| [`docs/hardware/pinout.md`](docs/hardware/pinout.md) | Pines reservados por el HAT y cableado. |
+| [`docs/hardware/pinout.md`](docs/hardware/pinout.md) Lista única de pines (rechazo y aviso) y cableado. |
 
 ## Reglas que no se negocian
 
 1. **Respetar los invariantes `INV-001..INV-020`** del [RFP §4](docs/rfp.md#4-invariantes-normas-que-la-implementación-debe-respetar). Si una tarea los contradice, detenerse y proponer un ADR.
 2. **No inventar decisiones pendientes.** Lo marcado **[PENDIENTE]** en el RFP o con estado *Pendiente* en `docs/adr/` no se implementa. Si hace falta avanzar, proponer un default reversible en un ADR nuevo con estado *Propuesto* y avisar.
 3. **Distinguir confirmado, propuesto y pendiente** en código, docs y PRs. No presentar una propuesta como decisión tomada.
-4. **Contratos y mocks primero, hardware después.** Ningún código fuera de `packages/display` y del adaptador de `ButtonInput` conoce GPIO, SPI ni el LCD. GPIO siempre con libgpiod.
+4. **Contratos y mocks primero, hardware después.** Ningún código fuera de `packages/display` y del adaptador de `ButtonInput` conoce GPIO, SPI ni el LCD. GPIO con las herramientas de libgpiod v2 (`gpiomon`), ver [ADR-0008](docs/adr/0008-botonera-y-reset.md). **Los botones son opcionales:** nada del camino crítico depende de ellos, y toda acción de un botón también se dispara desde el editor o la API.
 5. **Sólo el `RefreshCoordinator` toca el display**, a través del `DisplayProfile`. Cada refresh termina en `sleep()`, también en errores. Mínimo 180 s entre refreshes del e-paper, también en pruebas de integración.
 6. **Sólo un `DisplayProfile` arma la combinación** de adaptador, pipeline de color, política de refresh y tema ([ADR-0012](docs/adr/0012-display-profile.md)). No mezclar piezas de perfiles distintos.
 7. **Los módulos se avisan con eventos, no con llamadas directas.** Un módulo publica en el bus; quien le interese, se suscribe ([ADR-0005](docs/adr/0005-coordinador-de-refresh.md)).
-8. **Botones, API y timers emiten comandos**; nunca ejecutan la acción directo. Una acción nueva es un `Command` nuevo con un solo handler. Los destructivos exigen `confirmed`.
+8. **Botones, API y tareas del sistema emiten comandos**; nunca ejecutan la acción directo. Una acción nueva es un `Command` nuevo con un solo handler. Los destructivos exigen `confirmed`. Los timers internos del coordinador (cooldown, coalescing, mantenimiento) no emiten comandos: son parte de su máquina de estados ([ADR-0005](docs/adr/0005-coordinador-de-refresh.md)).
 9. **Secretos:** nunca en el frontend, en respuestas de lectura, en logs, en eventos, en URLs ni en exportaciones. El SDK aplica la auth; aun así, un provider corre en el mismo proceso y es **código confiable**: revisarlo como tal.
 10. **Sin shell genérico:** las operaciones de sistema (Wi-Fi, reboot) pasan por un helper con comandos fijos.
 11. **Pi 2 primero:** Node 22, ARM 32 bits, 1 GB ([ADR-0010](docs/adr/0010-plataforma-os-y-node.md)). No agregar dependencias pesadas ni nativas sin verificar que corren ahí. La Pi nunca compila: recibe un artefacto de CI ([ADR-0013](docs/adr/0013-release-y-actualizaciones.md)). No afirmar compatibilidad con otra placa sin probarla.
-12. **No asumir** que el HAT (E) es un framebuffer HDMI ni que soporta refresh parcial. El encoding E6 sale del driver oficial ([ADR-0009](docs/adr/0009-formato-e6-hat-e.md)). Pines reservados: GPIO 7, 8, 9, 10, 11, 17, 18, 24, 25.
+12. **No asumir** que el HAT (E) es un framebuffer HDMI ni que soporta refresh parcial. El encoding E6 sale del driver oficial ([ADR-0009](docs/adr/0009-formato-e6-hat-e.md)). Pines reservados y a evitar: [`docs/hardware/pinout.md`](docs/hardware/pinout.md).
 13. **Tiempo:** cooldowns, timers y backoff con `clock.monotonicNow()`; la Pi no tiene reloj de hardware. Nada de `Date.now()` directo.
 14. **No implementar** vault, conexiones ni comandos destructivos hasta que [ADR-0006](docs/adr/0006-autenticacion-y-pairing.md) esté aceptado.
 
@@ -42,13 +42,13 @@ Los widgets y providers son **plugins**: cualquier dev puede agregar uno con un 
 Guía completa: [ADR-0011](docs/adr/0011-widgets-y-providers-como-plugins.md) (y `docs/plugins.md` cuando exista).
 
 - **Un widget es una carpeta** en `packages/widgets/src/<id>/`; **un provider**, en `packages/providers/src/<id>/`. Crearlos con `pnpm turbo gen widget|provider|capability`, que también los registra (en orden alfabético).
-- **Widgets:** función pura `({ data, config, size, theme, assets, ctx }) → JSX` con las reglas de Satori de ADR-0011 (estilos inline, `<img>` con tamaño, sólo fuentes del registro). Sin hooks, sin estado, sin red, sin Node APIs, sin `Date` (usar `ctx.now` y `fmt`), sin `dangerouslySetInnerHTML`, sin importar otros widgets. Cada slot llega como `SlotState` (ok/stale/error/unbound). Imágenes sólo por `assets`. Colores sólo con tokens de `theme`.
+- **Widgets:** función pura `({ data, config, size, theme, assets, ctx }) → JSX` con las reglas de Satori de ADR-0011 (estilos inline, `<img>` con tamaño, sólo fuentes de `packages/fonts`, [ADR-0016](docs/adr/0016-fuentes-y-temas.md)). Sin hooks, sin estado, sin red, sin Node APIs, sin `Date` (usar `ctx.now` y `fmt`), sin `dangerouslySetInnerHTML`, sin importar otros widgets. Cada slot llega como `SlotState` (unbound/loading/ok/stale/error); en un slot obligatorio, el widget sólo ve ok/stale. Imágenes sólo por `assets`. Colores sólo con tokens de `theme`.
 - **Providers:** sólo piden y normalizan. Usan el `http` que reciben, nunca `fetch` global, y sólo llegan a los `hosts` de su manifiesto. Declaran `quota`, `auth` y `configSchema`. Timeouts, reintentos, cuota, validación y auth los pone el SDK: no reimplementarlos. Grabar respuestas sólo con `pnpm record` (redacta credenciales).
 - **Widget y provider no se conocen**: se conectan por una capability de `packages/capabilities`, que define consulta, datos, semántica de campos y ejemplos. Cambios en capabilities sólo aditivos (datos opcionales, consultas con default); un cambio incompatible es una capability nueva. Agregar o cambiar una capability requiere revisión del mantenedor.
 - **Cambiar o quitar un plugin** exige migración (`config` y `bindings`) y fixture de la versión anterior; CI lo verifica.
 - Cada archivo en `assets/` declara su licencia.
 - `manifest.ts` de un provider no puede importar código de red: lo usa el editor.
-- Todo widget y provider pasa el kit de `sdk/testing` (ejemplos completo y mínimo, stale/error/unbound, glifos, colores del tema, golden images en el contenedor de CI; respuestas grabadas, 401/429/timeout, hosts).
+- Todo widget y provider pasa el kit de `packages/plugin-testing` (ejemplos completo y mínimo, loading/stale/error/unbound, glifos, colores del tema, golden images en el contenedor de CI; respuestas grabadas, 401/429/timeout, hosts).
 
 ## Cómo escribir código
 
@@ -64,7 +64,7 @@ Guía completa: [ADR-0011](docs/adr/0011-widgets-y-providers-como-plugins.md) (y
 - **Nada de tests tautológicos:** no verificar que un mock devuelve lo que se le configuró, ni repetir la implementación en el test.
 - Usar el `Clock` inyectado para tiempos; nunca `sleep` real en tests.
 - La máquina de estados del coordinador es una función pura: testearla con eventos, sin hardware.
-- Cada provider nuevo pasa `testProvider` de `sdk/testing`. Cada pantalla nueva es un `DisplayProfile` ([ADR-0012](docs/adr/0012-display-profile.md)) sin duplicar lógica de dashboard.
+- Cada provider nuevo pasa `testProvider` de `packages/plugin-testing`. Cada pantalla nueva es un `DisplayProfile` ([ADR-0012](docs/adr/0012-display-profile.md)) sin duplicar lógica de dashboard.
 - Golden images: generarlas y actualizarlas sólo con `pnpm golden:update` (corre en el contenedor de CI).
 
 ## Comandos
@@ -78,6 +78,7 @@ pnpm turbo lint typecheck test # lo que corre CI
 pnpm turbo build
 pnpm render <dashboard.json>   # PNG 800×480 de un dashboard
 pnpm preview <widget>          # PNGs de un widget con sus ejemplos
+pnpm --filter @magicdashboard/widgets test <id>  # kit de plugin-testing para un widget
 pnpm golden:update             # regenerar golden images (contenedor)
 pnpm record <provider>         # grabar respuestas redactadas
 ```

@@ -11,7 +11,7 @@ Sacando los detalles, el sistema hace cuatro cosas:
 
 1. **Junta datos** de muchas fuentes externas, cada una con su API, auth, cuota y fallas.
 2. **Los compone** en una imagen estática 800×480, según dashboards que el usuario diseña.
-3. **La muestra** en una pantalla lenta y delicada (25 s por refresh, ≥180 s entre refreshes, sleep obligatorio), o en un LCD.
+3. **La muestra** en una pantalla lenta y delicada (12 a 25 s por refresh según la fuente, se mide en Fase 0; ≥180 s entre refreshes, sleep obligatorio), o en un LCD.
 4. **Reacciona** a eventos: datos nuevos, cambios del editor, botones, timers, red.
 
 Y una cualidad que tano marcó como prioritaria: **que otros devs agreguen widgets y providers con PRs chicos y sin conocer el resto del sistema.**
@@ -59,7 +59,7 @@ En TypeScript varios patrones clásicos se implementan con funciones y objetos l
 | Patrón | Veredicto | Dónde y por qué |
 |---|---|---|
 | **Factory Method** | ⚪ | `defineWidget()`, `defineProvider()`, `defineCapability()` son fábricas: el SDK crea el objeto completo (con validación y metadatos) a partir de lo mínimo que escribe el autor. No hace falta jerarquía de clases. |
-| **Abstract Factory** | ➕ | **`DisplayProfile`**: cada salida (archivo, LCD, HAT E) produce una **familia compatible**: adaptador, pipeline de color (paleta, cuantización, dithering, encoding), política de refresh (cooldown 0 s vs 180 s, mantenimiento 24 h) y tema por defecto. Antes de este cambio esas piezas vivían en tres paquetes y nada impedía mezclarlas mal. Es justo el problema que resuelve este patrón. |
+| **Abstract Factory** | ➕ | **`DisplayProfile`**: cada salida (archivo, LCD, HAT E) produce una **familia compatible**: pipeline de color (paleta, cuantización, dithering, encoding), política de refresh (cooldown 0 s vs 180 s, mantenimiento 24 h) y tema por defecto, más el adaptador que lo acompaña (sólo lo tiene el coordinador; las partes puras las usan también el editor y la preview, [ADR-0012](adr/0012-display-profile.md)). Antes de este cambio esas piezas vivían en tres paquetes y nada impedía mezclarlas mal. Es justo el problema que resuelve este patrón. |
 | **Builder** | ⚪ | Sólo en tests (builders de dashboards y fixtures). En producción los objetos se arman con schemas Zod y defaults; un Builder agregaría clases sin necesidad. |
 | **Prototype** | ⚪ | "Duplicar dashboard" (RFP §8.2) y **presets** de widgets (ej. `price` con preset BTC/USD y ETH/USD): se clona un documento inmutable con `structuredClone` y se regeneran ids. No hace falta interfaz `clone()`. |
 | **Singleton** | ❌ | Que haya un solo coordinador (INV-015) lo garantiza la **raíz de composición** del servidor (`main.ts` crea una instancia y la inyecta), no un Singleton global, que complica los tests. La exclusión real del bus SPI entre procesos se asegura con un lock a nivel SO. |
@@ -72,7 +72,7 @@ En TypeScript varios patrones clásicos se implementan con funciones y objetos l
 | **Bridge** | ✅ (se hace explícito) | Es el patrón central del sistema de plugins. Hay dos dimensiones independientes: **qué se muestra** (widget) y **de dónde vienen los datos** (provider). Sin Bridge serían N·M clases (`PrecioCoinGecko`, `PrecioCMC`…). La capability es la interfaz de "implementación" que las une: N + M piezas en lugar de N·M. El mismo razonamiento separa **dashboard** de **pantalla**: N dashboards × K pantallas sin combinaciones. |
 | **Composite** | ⚪ | Dentro de un widget, los componentes JSX ya forman un árbol: el SDK ofrece primitivas (`Card`, `Stat`, `Delta`, `Sparkline`, `Icon`) para componer widgets consistentes y legibles en e-paper. A nivel dashboard, el layout queda plano (x, y, w, h) como pide el RFP. Si más adelante hacen falta grupos, se agrega un widget contenedor sin cambiar el modelo. El **frame final** sí se arma como composición de "tiles" por widget (ver Flyweight/Proxy). |
 | **Decorator** | ➕ | **Resiliencia de providers como capas apilables** alrededor de `fetch`: `timeout → retry con backoff y jitter → rate limit → circuit breaker → caché → log sin secretos`. El autor del provider escribe sólo el camino feliz; el SDK lo envuelve. Cada capa se testea sola y el orden queda definido en un solo lugar. Era el punto 1 de §2. |
-| **Facade** | ✅ | El **SDK** es una fachada para contribuidores: `defineWidget`/`defineProvider` esconden scheduler, vault, renderer y caché. Para el editor, la API HTTP es la fachada del servidor. Cuidado conocido: que el SDK no se vuelva un "god object". Se divide en entradas chicas (`sdk/widget`, `sdk/provider`, `sdk/testing`). |
+| **Facade** | ✅ | El **SDK** es una fachada para contribuidores: `defineWidget`/`defineProvider` esconden scheduler, vault, renderer y caché. Para el editor, la API HTTP es la fachada del servidor. Cuidado conocido: que el SDK no se vuelva un "god object". Se divide en entradas chicas (`sdk/widget`, `sdk/provider`, `sdk/manifest`); el kit de tests es un paquete aparte, `packages/plugin-testing`, para no crear un ciclo con el renderer ([ADR-0015](adr/0015-paquete-types-y-dependencias.md)). |
 | **Flyweight** | ⚪ | La Pi 2 tiene 1 GB. Se comparte lo intrínseco: fuentes cargadas una vez, imágenes (logos) decodificadas y cacheadas por hash, y **un snapshot por `(provider, capability, query, conexión)`** compartido por todos los widgets que lo usan (RFP §6.3). No hace falta la maquinaria completa del patrón, sólo cachés con clave por contenido. |
 | **Proxy** | ➕ | 1) El cliente `http` que recibe cada provider es un **proxy de protección**: sólo permite los `hosts` declarados (anti-SSRF), inyecta credenciales y redacta logs. El provider nunca usa `fetch` global. 2) **Caché de render por widget**: un proxy delante del renderer devuelve el tile ya renderizado si `hash(widget, versión, config, datos, tamaño, tema)` (postergado hasta el benchmark) no cambió. |
 
@@ -81,7 +81,7 @@ En TypeScript varios patrones clásicos se implementan con funciones y objetos l
 | Patrón | Veredicto | Dónde y por qué |
 |---|---|---|
 | **Chain of Responsibility** | ⚪ | Los middlewares HTTP (auth, CSRF, rate limit, validación) ya son una cadena en el framework web. No se inventa nada propio. |
-| **Command** | ➕ | **Acciones del dispositivo como comandos**: `dashboard.next`, `dashboard.prev`, `display.refresh`, `device.showStatus`, `device.reboot`. Un botón, un endpoint o un timer **emiten un comando**; no llaman funciones. Así la asignación de botones (pendiente en el RFP) es configuración, cada comando queda en el `AuditEvent`, y los destructivos (INV-017) exigen confirmación en un solo lugar. |
+| **Command** | ➕ | **Acciones del dispositivo como comandos**: `dashboard.next`, `dashboard.prev`, `display.refresh`, `device.showStatus`, `device.reboot`. Un botón (si hay), un endpoint o una tarea del sistema **emiten un comando**; no llaman funciones. Los timers internos del coordinador no: son parte de su máquina de estados ([ADR-0005](adr/0005-coordinador-de-refresh.md)). Así la asignación de botones (pendiente en el RFP) es configuración, cada comando queda en el `AuditEvent`, y los destructivos (INV-017) exigen confirmación en un solo lugar. |
 | **Iterator** | ❌ | Recorrer dashboards en orden (siguiente/anterior circular) es aritmética de índices. Un Iterator agregaría complejidad sin beneficio. |
 | **Mediator** | ✅ (acotado) | El **coordinador de refresh** es un Mediator entre poller, editor, botones, timers, renderer y display: ninguno se habla directo. Riesgo conocido: que se vuelva un god object. Por eso sólo **decide cuándo** refrescar; qué renderizar lo resuelve el renderer, y cómo presentarlo, el `DisplayProfile`. |
 | **Memento** | ➕ | 1) **Cambio de Wi-Fi con rollback** (RFP §10.3): se guarda el perfil anterior antes de cambiar y se restaura si falla. 2) **Último snapshot válido** de cada dato (INV-006). 3) **Deshacer/rehacer en el editor**: historial de documentos inmutables del dashboard. Es más simple que deshacer con Commands. |
@@ -134,7 +134,7 @@ flowchart LR
   A --> H
   S --> P
   D --> Snap -->|snapshot.updated| Bus
-  Btn[Botones / API / timers] --> Cmd --> Bus
+  Btn[Botones / API / sistema] --> Cmd --> Bus
   Bus --> C --> R --> DP --> Out{{Archivo / LCD / HAT E}}
   W --> R
   Snap --> R

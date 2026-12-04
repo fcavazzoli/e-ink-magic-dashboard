@@ -1,6 +1,6 @@
 # ADR-0003 — Motor de render y proceso vs módulo
 
-- **Estado:** Aceptado en parte (JSX con Satori, render por tile, contrato). **Pendiente:** rasterizador final y proceso aparte, según benchmark en Pi 2
+- **Estado:** Aceptado en parte (JSX con Satori, render por tile, contrato). Propuesto: rasterizador por defecto (`@resvg/resvg-js` detrás de un puerto), PNG con `pngjs` y umbrales del benchmark. Pendiente: elección final tras el benchmark en Pi 2 del final de la Fase 1 (rasterizador y proceso aparte)
 - **Fecha:** 2026-12-04
 - **Relacionado:** RFP §3.1, §9.2, §18.7; INV-005, INV-016; [ADR-0010](0010-plataforma-os-y-node.md), [ADR-0011](0011-widgets-y-providers-como-plugins.md), [ADR-0012](0012-display-profile.md); [revisión](../review-2026-12-04.md) F7
 
@@ -12,9 +12,17 @@ Hay que convertir `dashboard + snapshots` en un frame estático 800×480 sin nav
 
 - **Los widgets son JSX** ([ADR-0011](0011-widgets-y-providers-como-plugins.md)). El motor tiene que aceptar JSX: **Satori** (JSX → SVG) es el layout.
 - **Render por tile:** cada widget se renderiza a un bitmap RGBA de su caja; un widget que falla produce un tile de error sin romper el resto. Los tiles se componen por `zIndex` sobre el fondo en un `Frame` 800×480. El dithering se hace una sola vez, sobre el frame compuesto ([ADR-0012](0012-display-profile.md)).
-- **Contrato:** `renderDashboard(dashboard, snapshots, theme, ctx) → Frame`, determinista para la misma entrada (`ctx.now` redondeado al minuto).
-- **Fuentes:** registro del SDK con fuentes subset incluidas en el repo, cargadas una vez en memoria y reutilizadas. Sin fuentes del sistema.
+- **Contrato:** `renderDashboard(dashboard, snapshots, { registry, theme, fonts, assets, ctx }) → Frame`, determinista para la misma entrada (`ctx.now` redondeado al minuto o `null`). El `WidgetRegistry` se **inyecta**: el renderer nunca importa `widgets` ([ADR-0015](0015-paquete-types-y-dependencias.md)).
+- **Fuentes:** las de `packages/fonts` ([ADR-0016](0016-fuentes-y-temas.md)), subset e incluidas en el repo, cargadas una vez en memoria y reutilizadas. Sin fuentes del sistema.
 - Corre dentro de `apps/server` hasta que el benchmark diga lo contrario.
+
+## Default para empezar (Propuesto)
+
+Para que la card del renderer ([plan](../plan.md), Fase 1) no espere al benchmark:
+
+- **[PROPUESTA] Puerto de rasterizado:** `rasterize(svg: string, w: number, h: number) → Uint8Array` (RGBA, `w × h × 4` bytes). El renderer sólo conoce este puerto; la raíz de composición inyecta la implementación.
+- **[PROPUESTA] Implementación por defecto:** `@resvg/resvg-js`. El benchmark puede reemplazarla por otra de la tabla de abajo sin tocar el renderer ni los widgets.
+- **[PROPUESTA] Codificar PNG con `pngjs`** (JavaScript puro, sin módulo nativo) para el perfil de archivo, `pnpm render`, `pnpm preview` y las golden images.
 
 ## Lo que decide el benchmark
 
@@ -34,4 +42,6 @@ Hay que convertir `dashboard + snapshots` en un frame estático 800×480 sin nav
 
 ## Criterio
 
-Benchmark **al final de la Fase 1**, en la Pi 2 real con Node 22, con el dashboard de ejemplo: tiempo por tile y por frame completo en frío (arranque y cambio de dashboard), pico de RAM, y latencia de la API durante el render. Se elige la opción más simple que renderice un frame en menos de ~10 s sin swap. Los umbrales los confirma tano.
+Benchmark **al final de la Fase 1** (card de benchmark del [plan](../plan.md)), en la Pi 2 real con Node 22, con el dashboard de ejemplo. Compara `@resvg/resvg-js`, `@resvg/resvg-wasm` y `sharp` detrás del mismo puerto `rasterize`. Mide tiempo por tile y por frame completo en frío (arranque y cambio de dashboard), pico de RAM, y latencia de la API durante el render.
+
+**[PROPUESTA] Umbrales:** menos de **10 s por frame completo** y **sin swap**. Se elige la opción más simple que los cumpla. Los confirma tano.

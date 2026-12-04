@@ -4,7 +4,18 @@
 > El RFP §2.2 no menciona GPIO 18 ni GPIO 7; el driver actual sí los usa (ver [revisión](../review-2026-12-04.md) F2).
 > Confirmar orientación y tensión de la placa antes de energizar.
 
-## Pines reservados por el HAT (E) — no usar para botones (INV-009)
+## Lista única de pines para botones (INV-009)
+
+Esta es la **única** lista de pines del proyecto: AGENTS.md, architecture.md y [ADR-0008](../adr/0008-botonera-y-reset.md) enlazan acá en lugar de repetirla.
+
+| Regla al guardar la configuración de botones | GPIO (BCM) | Por qué |
+|---|---|---|
+| **Rechazo** (error, no se guarda) | 7, 8, 9, 10, 11, 17, 18, 24, 25 | Los usa el HAT (E) o SPI0 (tabla de abajo) |
+| **Aviso** (se guarda con advertencia) | 2, 3, 14, 15 | 2 y 3: I²C, con pull-ups fijos de 1,8 kΩ; 14 y 15: UART |
+
+Los **botones son opcionales** (tano, 2026-12-04; hoy no hay botonera). Sin botones configurados no se valida ningún pin y el servidor no lanza `gpiomon` ([ADR-0008](../adr/0008-botonera-y-reset.md)).
+
+## Pines que usa el HAT (E)
 
 | Señal | GPIO (BCM) | Pin físico | Nota |
 |---|---|---|---|
@@ -20,7 +31,7 @@
 | VCC | — | 1 o 17 (3,3 V) / 2 o 4 (5 V) | Según revisión de placa |
 | GND | — | GND | |
 
-Evitar también GPIO 2 y 3 (pull-ups fijos de 1,8 kΩ, I²C) y GPIO 14 y 15 (UART).
+Confirmados contra `epdconfig.py` del driver oficial ([ADR-0009](../adr/0009-formato-e6-hat-e.md)): RST 17, DC 25, CS 8, BUSY 24, PWR 18; SPI modo 0 a 4 MHz.
 
 ## Conexión física
 
@@ -33,7 +44,7 @@ Se decide con la botonera ([ADR-0008](../adr/0008-botonera-y-reset.md)).
 
 ## Botones
 
-**[PENDIENTE]** → [ADR-0008](../adr/0008-botonera-y-reset.md). Pines sugeridos (libres y sin funciones especiales): **GPIO 5, 6, 13, 26** (alternativas: 16, 20, 21). Cada botón va a GND, con pull-up interno configurado por libgpiod.
+**[PENDIENTE]** → [ADR-0008](../adr/0008-botonera-y-reset.md). Opcional: sólo si se instala una botonera. Pines sugeridos (libres y sin funciones especiales): **GPIO 5, 6, 13, 26** (alternativas: 16, 20, 21). Cada botón va a GND, con pull-up interno pedido a libgpiod v2 por `gpiomon`.
 
 | Botón | GPIO (BCM) | Pin físico | Pull |
 |---|---|---|---|

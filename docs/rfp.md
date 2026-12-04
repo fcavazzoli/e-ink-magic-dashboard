@@ -51,6 +51,8 @@ No objetivos iniciales: aplicación nativa móvil, interacción táctil obligato
 | Alimentación | 3.3 V / 5 V según versión de placa; respetar niveles de E/S compatibles |
 | Actualización parcial | **No asumir soporte**: planificar refresh completo |
 
+> **Nota (2026-12-04):** las fuentes no coinciden en el tiempo de refresh: 12 s en la página del producto, ~25 s en la wiki, ~19–20 s medidos por un usuario en el foro de Core Electronics. Se mide en Fase 0 ([ADR-0009](adr/0009-formato-e6-hat-e.md)); el código no fija 25 s salvo en el simulador de desarrollo.
+
 **Advertencias del fabricante:** la pantalla no debe quedar energizada en estado de alto voltaje entre actualizaciones; usar sleep/apagado tras cada refresh. Tras deep sleep, reinicializar antes de refrescar. El fabricante recomienda refrescar al menos una vez cada 24 horas durante uso normal; evitar sol directo, presión y flexión del FPC. Los 25 s de refresh hacen inviable usarla como un monitor convencional.
 
 **Conexión SPI documentada (BCM / pin físico):** MOSI GPIO10 / pin 19; SCLK GPIO11 / pin 23; CE0 GPIO8 / pin 24; DC GPIO25 / pin 22; RST GPIO17 / pin 11; BUSY GPIO24 / pin 18; además de VCC y GND. **Reservar estos GPIO** y evitar colisiones con botones. Confirmar orientación y tensión de la placa antes de energizar.
@@ -174,6 +176,8 @@ Este layout es una recomendación, no una estructura ya aprobada. La prioridad e
 
 ## 5. Modelo de dominio [PROPUESTA]
 
+> **Nota (2026-12-04):** el modelo canónico (dashboard, instancias, bindings, `SlotState`, snapshots) está en [architecture.md §5](architecture.md#5-contratos-centrales) y reemplaza al borrador de esta sección.
+
 ```ts
 type DashboardId = string;
 type WidgetId = string;
@@ -282,6 +286,8 @@ Entidades adicionales: `DeviceSettings`, `WifiProfile`, `CredentialMetadata`, `P
 ### 6.4 Persistencia
 
 **[PROPUESTA]** SQLite en almacenamiento local para dashboards, widgets, conexiones (metadatos), snapshots y jobs. Secretos cifrados a nivel de aplicación, con AES-256-GCM o biblioteca auditada equivalente, nonce único por registro y versionado de claves. Clave maestra en archivo root-owned con permisos mínimos o mecanismo de secretos del SO; documentar límites: en un dispositivo sin TPM, un atacante con acceso root al disco puede potencialmente recuperar la clave. Nunca prometer protección frente a root comprometido.
+
+> **Nota (2026-12-04):** [ADR-0004](adr/0004-persistencia-y-secretos.md) propone que el dueño del archivo de claves sea el usuario del servicio (permisos `0400`), no root: el servicio tiene que leerlo sin escalar privilegios, y ser de root no protege frente a un root comprometido.
 
 Transacciones para cambios de configuración; migraciones incrementales; backup/restauración sin exponer credenciales; escritura atómica para snapshots y frames; política de retención y cuidado de tarjeta SD.
 
@@ -406,6 +412,8 @@ Cambio de Wi-Fi: guardar estado anterior, probar conexión con timeout y restaur
 
 ## 11. Botonera física (4 botones)
 
+> **Nota (2026-12-04):** los botones son **hardware opcional** (tano no tiene botonera hoy). Cada acción de esta tabla es un comando que también se dispara desde el editor o la API. Pines: lista única en [`hardware/pinout.md`](hardware/pinout.md); GPIO con `gpiomon` ([ADR-0008](adr/0008-botonera-y-reset.md)).
+
 **[PROPUESTA, asignación a confirmar]**
 
 | Botón | Pulsación corta | Pulsación larga |
@@ -493,6 +501,8 @@ La compatibilidad con Pi Zero es un **criterio arquitectónico**, no una promesa
 9. Exportar dashboard no exporta credenciales.
 10. Mismo dashboard renderizado en mock, LCD y HAT sin cambios en modelo de dominio.
 
+> **Nota (2026-12-04):** en el escenario 5, "con botones" pasa a ser "desde el editor o la API; con botones cuando estén instalados". Los botones son opcionales ([ADR-0008](adr/0008-botonera-y-reset.md)).
+
 ### 15.3 Criterios de salida del MVP [PROPUESTA]
 
 - Backend Node estable en Pi 2 con Wi-Fi USB y arranque automático.
@@ -502,6 +512,8 @@ La compatibilidad con Pi Zero es un **criterio arquitectónico**, no una promesa
 - Frame 800×480 generado de forma determinista.
 - LCD existente muestra el frame.
 - Navegación por botones o GPIO mock hasta adquirir botonera.
+
+> **Nota (2026-12-04):** la navegación del MVP es desde el editor o la API; con botones cuando estén instalados. Los botones y su mock salen del camino crítico ([ADR-0008](adr/0008-botonera-y-reset.md), [plan](plan.md)).
 - Provider mock + tests E2E offline.
 - Adaptador Waveshare integrado después de validar demo oficial, sin reescritura del editor/backend.
 
