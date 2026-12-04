@@ -488,6 +488,8 @@ La compatibilidad con Pi Zero es un **criterio arquitectónico**, no una promesa
 - E2E: navegador edita dashboard, servidor persiste, worker genera imagen y display mock la recibe.
 - Hardware: SPI demo Waveshare, BUSY timeout, sleep/re-init, render a pantalla real, botones sin colisión GPIO.
 
+> **Nota (2026-12-04):** los botones son hardware opcional ([ADR-0008](adr/0008-botonera-y-reset.md)): el mock de botones y la prueba de colisión GPIO sólo aplican si hay botonera, y quedan fuera del camino crítico del MVP ([plan](plan.md), card 2.18).
+
 ### 15.2 Escenarios obligatorios
 
 1. Primer arranque sin credenciales externas: dashboard de bienvenida y URL/IP de administración cuando sea posible.
@@ -512,10 +514,10 @@ La compatibilidad con Pi Zero es un **criterio arquitectónico**, no una promesa
 - Frame 800×480 generado de forma determinista.
 - LCD existente muestra el frame.
 - Navegación por botones o GPIO mock hasta adquirir botonera.
-
-> **Nota (2026-12-04):** la navegación del MVP es desde el editor o la API; con botones cuando estén instalados. Los botones y su mock salen del camino crítico ([ADR-0008](adr/0008-botonera-y-reset.md), [plan](plan.md)).
 - Provider mock + tests E2E offline.
 - Adaptador Waveshare integrado después de validar demo oficial, sin reescritura del editor/backend.
+
+> **Nota (2026-12-04):** la navegación del MVP es desde el editor o la API; con botones cuando estén instalados. Los botones y su mock salen del camino crítico ([ADR-0008](adr/0008-botonera-y-reset.md), [plan](plan.md)).
 
 ## 16. Backlog por componente (títulos de cards)
 

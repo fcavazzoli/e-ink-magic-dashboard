@@ -9,16 +9,17 @@
 ### Base de datos
 
 - **SQLite con `better-sqlite3`** (Node 22 tiene `node:sqlite` sólo como experimental, [ADR-0010](0010-plataforma-os-y-node.md)). Las consultas viven detrás de repositorios en `apps/server`.
-- **Compilación para la Pi (obligatoria):** `better-sqlite3` v13 no publica prebuild `linux-arm` (armv7); el último que lo tuvo fue v12.12.0. Por eso el artefacto de release compila los módulos nativos en CI, dentro de un contenedor QEMU `arm32v7` con Raspberry Pi OS Trixie ([ADR-0013](0013-release-y-actualizaciones.md)). No es un respaldo opcional: es el único camino. La Pi nunca compila.
+- **Compilación para la Pi (obligatoria):** `better-sqlite3` v13 no publica prebuild `linux-arm` (armv7); el último que lo tuvo fue v12.12.0. Por eso el artefacto de release compila los módulos nativos en CI, dentro de un contenedor QEMU `arm32v7` con Debian trixie armhf (`arm32v7/debian:trixie`, misma glibc que Raspberry Pi OS Trixie; no hay imagen oficial de Raspberry Pi OS) **[PROPUESTA]** ([ADR-0013](0013-release-y-actualizaciones.md), [ADR-0018](0018-defaults-de-implementacion-fase-1.md)). No es un respaldo opcional: es el único camino. La Pi nunca compila.
 - `journal_mode=WAL`, `synchronous=NORMAL` (`FULL` en transacciones del vault), `foreign_keys=ON`, `busy_timeout`.
 - **Migraciones:** un único runner al arrancar, después del backup ([ADR-0013](0013-release-y-actualizaciones.md)), dentro de una transacción: primero SQL (`PRAGMA user_version`), después documentos de dashboard (`schemaVersion`), después instancias de widget (`migrations` de cada widget, [ADR-0011](0011-widgets-y-providers-como-plugins.md)). Los resultados se escriben de vuelta. Si `user_version` es más nuevo que el código (rollback), el servidor no arranca y lo dice.
 - **Backups** con `VACUUM INTO`, nunca copiando el archivo vivo.
 - **Escrituras atómicas** de archivos (frame, imágenes): archivo temporal → `fsync` → `rename` → `fsync` del directorio.
-- **Snapshots en SQLite**, una fila por `SnapshotKey`, con los campos de `Snapshot` de [architecture §5](../architecture.md#5-contratos-centrales): `key`, `providerId`, `capabilityId`, `data`, `dataHash`, `observedAt`, `fetchedAt`, `seq`, `lastError`.
-  - Cada pedido exitoso actualiza **siempre** `fetchedAt` (y `seq`): es una escritura chica.
+- **Snapshots en SQLite** (tabla `snapshots`), una fila por `SnapshotKey`, con los campos de `Snapshot` de [architecture §5](../architecture.md#5-contratos-centrales): `key`, `providerId`, `capabilityId`, `value` (`data`, `dataHash`, `observedAt`, `fetchedAt`, o `null` si nunca hubo un pedido exitoso), `lastAttemptAt`, `lastError` y `seq`. En la tabla, `value` son columnas que pueden ser `NULL` juntas.
+  - `dataHash` = sha256 del JSON canónico del dato **[PROPUESTA]** ([ADR-0018](0018-defaults-de-implementacion-fase-1.md)).
+  - Cada pedido, exitoso o no, actualiza `lastAttemptAt` y `seq`. Cada pedido exitoso actualiza **siempre** `fetchedAt` y pone `lastError` en `null`: es una escritura chica.
   - `data` y `dataHash` se reescriben **sólo si cambió el hash** del dato.
-  - Un pedido fallido conserva `data` y guarda `lastError`.
-  - Una respuesta con `seq` menor que la guardada se descarta.
+  - Un pedido fallido conserva `value` (o lo deja `null` si nunca hubo uno) y guarda `lastError`.
+  - Una respuesta con `seq` menor que la guardada se descarta. El `seq` lo asigna el scheduler por clave.
 - El último frame presentado va en disco; los intermedios, en tmpfs.
 - **Retención:** poda periódica de `RefreshHistory` y `AuditEvent` por cantidad y antigüedad; caché de imágenes con LRU y borrado de lo que ningún snapshot referencia.
 

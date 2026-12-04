@@ -15,12 +15,15 @@ El RFP deja pendiente la política de temas y tipografías (§18.14). Para que l
 ### Fuentes
 
 - **[PROPUESTA] Una sola familia OFL: Inter.** Tiene buena legibilidad en tamaños chicos, cifras tabulares para precios y licencia SIL Open Font License 1.1.
-- **[PROPUESTA] Subset** a latín extendido más los símbolos que usan los widgets: `₿ ° ▲ ▼`. El subset se arma al construir, con `subset-font` (npm) o `pyftsubset` de fonttools. La lista de caracteres vive junto a las fuentes; agregar un símbolo es agregarlo a la lista y regenerar.
+- **[PROPUESTA] Pesos:** 400 (regular) y 700 (bold). Nada más hasta que un widget lo necesite.
+- **[PROPUESTA] Subset** con esta lista de caracteres: Basic Latin (U+0020–U+007E), Latin-1 Supplement (U+00A0–U+00FF), Latin Extended-A (U+0100–U+017F) y los símbolos que usan los widgets: `₿ ° ▲ ▼ · …`. El subset se arma al construir, con `subset-font` (npm) o `pyftsubset` de fonttools. La lista de caracteres vive junto a las fuentes; agregar un símbolo es agregarlo a la lista y regenerar.
 - **Dónde:** `packages/fonts` (`@magicdashboard/fonts`, [ADR-0015](0015-paquete-types-y-dependencias.md)) guarda los archivos ya recortados y su metadata (`FontId`, familia, peso, estilo, ruta). No tiene código de runtime: lo usan el renderer (Satori) y el editor (`@font-face`).
 - **Licencias:** cada fuente lleva su archivo de licencia (OFL) al lado. El chequeo de licencias de CI falla si falta.
 - El `Theme` elige qué fuente usa cada rol: `fonts.body` y `fonts.display` (ids de `packages/fonts`).
 
 ### Emoji
+
+**Postergado** (revisión de diseño, 2026-12-04): el set se agrega cuando un widget necesite emoji ([plan](../plan.md), Postergado). Hasta entonces, un emoji es un glifo faltante para el kit. Cuando se agregue, el default es:
 
 - **[PROPUESTA]** Un set chico de emoji en SVG, empaquetado en `packages/fonts`: un subset de **Twemoji** (CC-BY 4.0), con la atribución que pide la licencia en el archivo de licencia del set y en el README del paquete.
 - Sólo se incluyen los emoji que usa algún widget. Uno que no está en el set se reporta igual que un glifo faltante.
@@ -71,6 +74,13 @@ Los colores van como `#rrggbb`. Los widgets usan sólo tokens; cada `DisplayProf
 - `muted` es negro en el HAT (E) porque la paleta no tiene gris: un gris saldría con dithering y el texto chico quedaría ilegible. Los widgets marcan "secundario" con tamaño o peso, no sólo con color.
 - Los valores nominales son los del driver. Los colores reales del panel (`measuredRgb`) se miden en Fase 0 (card 0.5) y se usan para elegir el color más cercano, difundir el error y mostrar la preview; no cambian los tokens.
 
+### Dithering del perfil HAT (E)
+
+**[PROPUESTA]** El `toPalette` del HAT (E) ([ADR-0012](0012-display-profile.md)) trabaja en dos pasos:
+
+1. **Mapeo directo:** un píxel a distancia ≤ **24** (euclídea en RGB de 8 bits) del `nominalRgb` de un color de la paleta se mapea directo a ese índice, sin difundir error. Se compara con `nominalRgb`, no con `measuredRgb`, porque los tokens del tema son colores nominales: así el texto y los fondos del tema nunca se difuminan, aunque los colores medidos sean distintos. El umbral 24 cubre el anti-aliasing leve del borde del texto sin capturar los degradés.
+2. **Difusión:** el resto de los píxeles (imágenes, degradés) pasa por Floyd–Steinberg en **RGB lineal** (se convierte desde sRGB antes de difundir), eligiendo el color más cercano por `measuredRgb` (igual a `nominalRgb` hasta la card 0.5). El error de un píxel mapeado directo no se difunde.
+
 ## Consecuencias
 
 - La card de fuentes y temas del [plan](../plan.md) puede empezar sin esperar el §18.14 del RFP.
@@ -81,6 +91,7 @@ Los colores van como `#rrggbb`. Los widgets usan sólo tokens; cada `DisplayProf
 
 - Confirmar Inter o elegir otra familia OFL (tano).
 - Confirmar la herramienta de subset (`subset-font` o `pyftsubset`).
-- Confirmar Twemoji o elegir otro set con licencia compatible.
+- Ajustar el umbral 24 del mapeo directo después de ver el panel real (Fase 0).
+- Confirmar Twemoji o elegir otro set con licencia compatible, cuando un widget necesite emoji.
 - Ajustar `fg`, `muted` y los colores del LCD después de ver el panel y el LCD reales en Fase 0.
 - Catálogo inicial de widgets (resto del RFP §18.14): sigue pendiente, para Fase 2.

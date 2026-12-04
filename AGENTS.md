@@ -18,7 +18,7 @@ Los widgets y providers son **plugins**: cualquier dev puede agregar uno con un 
 | [`docs/review-2026-12-04.md`](docs/review-2026-12-04.md) | Revisión de 10 revisores: errores corregidos y por qué. |
 | [`docs/plan.md`](docs/plan.md) | Fases, cards y criterios de aceptación. Qué está bloqueado y por qué. |
 | [`docs/adr/README.md`](docs/adr/README.md) | Índice de decisiones con su estado (Aceptado, Aceptado en parte, Propuesto, Pendiente, Reemplazado). |
-| [`docs/hardware/pinout.md`](docs/hardware/pinout.md) Lista única de pines (rechazo y aviso) y cableado. |
+| [`docs/hardware/pinout.md`](docs/hardware/pinout.md) | Lista única de pines (rechazo y aviso) y cableado. |
 
 ## Reglas que no se negocian
 
@@ -89,7 +89,7 @@ pnpm record <provider>         # grabar respuestas redactadas
 - **No firmar commits** en este repo (`commit.gpgsign false`).
 - Push por SSH con el alias `github.com-fcavazzoli`: `git push git@github.com-fcavazzoli:fcavazzoli/e-ink-magic-dashboard.git <rama>`. Las claves de 1Password autentican con otra cuenta sin permiso de escritura.
 - Una rama por card. Commits en inglés con prefijo convencional (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
-- La descripción de cada PR indica: **alcance, contrato modificado, tests, riesgo de hardware y criterios de aceptación** (RFP §19.15). Si toca una decisión, enlaza el ADR. Un PR de widget o provider incluye capturas del playground.
+- La descripción de cada PR indica: **alcance, contrato modificado, tests, riesgo de hardware y criterios de aceptación** (RFP §19.15). Si toca una decisión, enlaza el ADR. Un PR de widget o provider incluye capturas de `pnpm preview`.
 
 ## Skills disponibles
 

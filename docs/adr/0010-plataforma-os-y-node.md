@@ -24,7 +24,7 @@ La Pi Zero original (ARMv6) no tiene builds de Node ≥ 24 ni binario de resvg: 
 
 ## Decisión
 
-- **Raspberry Pi OS Trixie, 32 bits (armhf)** (tano, 2026-12-04). Consecuencias: glibc 2.41 (el contenedor de CI que compila los módulos nativos usa la misma imagen, [ADR-0013](0013-release-y-actualizaciones.md)) y libgpiod v2, que se usa por su CLI `gpiomon` ([ADR-0008](0008-botonera-y-reset.md)).
+- **Raspberry Pi OS Trixie, 32 bits (armhf)** (tano, 2026-12-04). Consecuencias: glibc 2.41 (el contenedor de CI que compila los módulos nativos usa Debian Trixie armhf, con la misma glibc, [ADR-0013](0013-release-y-actualizaciones.md)) y libgpiod v2, que se usa por su CLI `gpiomon` ([ADR-0008](0008-botonera-y-reset.md)).
 - **Node 22 LTS** en la Pi 2 y en desarrollo, con el **binario oficial `linux-armv7l`** de nodejs.org (no el `nodejs` de Debian). Se fija en `.nvmrc`, `engines` y `packageManager` del `package.json` raíz.
 - Consecuencia para [ADR-0004](0004-persistencia-y-secretos.md): en Node 22, `node:sqlite` es experimental (estabilidad 1.1). Se usa **`better-sqlite3`**. Como v13 no publica prebuild armv7, el artefacto de release lo compila en CI, siempre ([ADR-0013](0013-release-y-actualizaciones.md)).
 - **Antes de 2027-04-30** hay que elegir una de estas salidas (decisión de tano, con fecha límite **2027-03-01**):

@@ -1,6 +1,6 @@
 # ADR-0003 — Motor de render y proceso vs módulo
 
-- **Estado:** Aceptado en parte (JSX con Satori, render por tile, contrato). Propuesto: rasterizador por defecto (`@resvg/resvg-js` detrás de un puerto), PNG con `pngjs` y umbrales del benchmark. Pendiente: elección final tras el benchmark en Pi 2 del final de la Fase 1 (rasterizador y proceso aparte)
+- **Estado:** Aceptado en parte (JSX con Satori, render por tile, contrato). Propuesto: rasterizador por defecto (`@resvg/resvg-js` detrás de un puerto), PNG con `fast-png` y umbrales del benchmark. Pendiente: elección final tras el benchmark en Pi 2 del final de la Fase 1 (rasterizador y proceso aparte)
 - **Fecha:** 2026-12-04
 - **Relacionado:** RFP §3.1, §9.2, §18.7; INV-005, INV-016; [ADR-0010](0010-plataforma-os-y-node.md), [ADR-0011](0011-widgets-y-providers-como-plugins.md), [ADR-0012](0012-display-profile.md); [revisión](../review-2026-12-04.md) F7
 
@@ -22,7 +22,7 @@ Para que la card del renderer ([plan](../plan.md), Fase 1) no espere al benchmar
 
 - **[PROPUESTA] Puerto de rasterizado:** `rasterize(svg: string, w: number, h: number) → Uint8Array` (RGBA, `w × h × 4` bytes). El renderer sólo conoce este puerto; la raíz de composición inyecta la implementación.
 - **[PROPUESTA] Implementación por defecto:** `@resvg/resvg-js`. El benchmark puede reemplazarla por otra de la tabla de abajo sin tocar el renderer ni los widgets.
-- **[PROPUESTA] Codificar PNG con `pngjs`** (JavaScript puro, sin módulo nativo) para el perfil de archivo, `pnpm render`, `pnpm preview` y las golden images.
+- **[PROPUESTA] Codificar PNG con `fast-png`** (JavaScript puro, sin módulo nativo ni APIs de Node: corre también en el navegador, donde vive la entrada pura de `display`) para el perfil de archivo, `pnpm render`, `pnpm preview` y las golden images.
 
 ## Lo que decide el benchmark
 

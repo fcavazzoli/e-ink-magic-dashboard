@@ -82,7 +82,7 @@ export const hatE: DisplayProfile<IndexedFrame> = {
   id: 'hat-e',
   palette: SPECTRA6,
   toPalette: (frame) => ditherToPalette(frame, SPECTRA6, { diffuseOnlyOffPalette: true }),
-  encode: packNibbles,                                    // Fase 3
+  encode: packNibbles,                                    // Fase 1 (puro); se valida contra el fixture de Fase 0 en Fase 3
   refreshPolicy: { minIntervalMs: 180_000, maintenanceEveryMs: 24 * 3_600_000, maxPartialsBeforeFull: 0 },
   capabilities: { partial: false },
   theme: spectra6Theme,
@@ -116,7 +116,7 @@ export const hatEDevice = (deps: { spi: SpiPort; gpio: GpioPort }): DisplayDevic
 - **LCD:** `encode` produce RGB888 compacto; el **adaptador** lo convierte al formato del framebuffer y lo escribe directo en `/dev/fb0` (emulación fbdev sobre KMS, sin X ni Chromium), leyendo bpp y stride de `/sys/class/graphics/fb0/`. Apaga cursor y blanking de la consola. Si la resolución del LCD no es 800×480, hace letterbox. En LCD y archivo, `sleep()` no hace nada: la imagen queda en pantalla **[PROPUESTA]**.
 - **Simulación en desarrollo:** la raíz de composición puede usar `fileProfile` con una `refreshPolicy` de 180 s detrás de un flag explícito, para simular el panel. Es la única mezcla permitida ([ADR-0005](0005-coordinador-de-refresh.md)). Depende del modelo de LCD (RFP §18.2, Fase 0).
 - La raíz de composición del servidor elige **un** `DisplayDevice` según la configuración y lo inyecta en el coordinador.
-- Las **partes puras del perfil HAT E existen desde Fase 1**: `refreshPolicy` (para testear el coordinador con las restricciones reales), paleta nominal, tema y `toPalette` (para la preview cuantizada del editor). El adaptador SPI y `encode` llegan en Fase 3.
+- Las **partes puras del perfil HAT E existen desde Fase 1**: `refreshPolicy` (para testear el coordinador con las restricciones reales), paleta nominal, tema y `toPalette` (para la preview cuantizada del editor). `packNibbles` (el `encode`) también es puro y está desde Fase 1; en Fase 3 se valida contra el fixture de bytes del driver (card 0.6) y llega el adaptador SPI.
 
 ## Consecuencias
 

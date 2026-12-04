@@ -100,7 +100,7 @@ Según el README de Satori 0.64.x (versión exacta fijada en el lockfile): layou
 - **Estilos inline** (`style={{...}}`), no `className`.
 - `<img>` siempre con `width` y `height`.
 - **No hay fuentes del sistema**: sólo las de `packages/fonts` (subsets Latin extendido + símbolos usados como ₿, °, ▲▼; [ADR-0016](0016-fuentes-y-temas.md)). Un glifo que no está en las fuentes sale como cuadrado vacío; el kit lo detecta.
-- **Emoji** sólo desde el set de SVG empaquetado en `packages/fonts` (sin CDN: el render tiene que funcionar offline).
+- **Emoji** sólo desde un set de SVG empaquetado en `packages/fonts` (sin CDN: el render tiene que funcionar offline). Se agrega cuando un widget lo necesite ([ADR-0016](0016-fuentes-y-temas.md)).
 - El editor dibuja cada widget dentro de un contenedor con un **reset CSS igual al de Satori** (`display: flex`, `box-sizing: border-box`, `margin: 0`, `overflow: hidden`) y carga las **mismas fuentes** con `@font-face`. La preview exacta la genera el servidor.
 
 ## Decisión 3: widget y provider se conectan por capabilities y slots
@@ -169,10 +169,10 @@ export const marketQuote = defineCapability({
 });
 ```
 
-- Los **ejemplos** de la capability alimentan los fixtures de todos los widgets, el kit de providers y un **provider mock automático** por capability, con id `mock:<capabilityId>` (p. ej. `mock:market.quote`), que devuelve el ejemplo `full` y acepta `variant: 'minimal'` ([ADR-0018](0018-defaults-de-implementacion-fase-1.md), Propuesto): un widget nuevo no necesita escribir fixtures para empezar, y el editor siempre tiene datos de ejemplo.
+- Los **ejemplos** de la capability alimentan los fixtures de todos los widgets, el kit de providers y un **provider mock automático** por capability, con id `mock:<capabilityId>` (p. ej. `mock:market.quote`), que devuelve el ejemplo `full`; las variantes van en el id: `mock:<capabilityId>:minimal`, `:error` y `:slow` ([ADR-0018](0018-defaults-de-implementacion-fase-1.md), Propuesto): un widget nuevo no necesita escribir fixtures para empezar, y el editor siempre tiene datos de ejemplo.
 - **Evolución:** sólo cambios aditivos (campos de datos opcionales; campos de consulta con default). Un cambio incompatible es una capability nueva (`market.quote.v2`) que puede traer `fromV1(query)`. La v1 queda en el repo mientras algún widget o provider la use. Agregar o cambiar una capability requiere revisión del mantenedor (CODEOWNERS).
 - **Serialización canónica de la consulta:** `snapshotKey()` aplica los defaults del schema (`cap.query.parse`) y serializa `{ providerId, capabilityId, connectionId, query }` como JSON con las claves ordenadas. `{symbol:'BTC'}` y `{symbol:'BTC', currency:'USD'}` son la misma clave. Es la única función que arma una `SnapshotKey`.
-- **Formularios del editor [PROPUESTA]:** el editor genera los formularios de `config`, de la consulta de cada slot y del `configSchema` de un provider con `z.toJSONSchema(schema, { target: 'draft-07', io: 'input' })` (`io: 'input'` para que los campos con default sean opcionales) y los dibuja con rjsf usando `@rjsf/validator-ajv8`. La validación que vale es la de Zod en el servidor.
+- **Formularios del editor [PROPUESTA]:** el editor genera los formularios de `config`, de la consulta de cada slot y del `configSchema` de un provider con `z.toJSONSchema(schema, { target: 'draft-07', io: 'input' })` (`io: 'input'` para que los campos con default sean opcionales) y los dibuja con rjsf usando un validador propio que envuelve el schema Zod (`safeParse`), porque `@rjsf/validator-ajv8` compila con `new Function` y la CSP estricta lo bloquea. La validación que vale es la de Zod en el servidor.
 
 ### Widget
 
@@ -336,7 +336,7 @@ export default defineProvider(manifest, {
 
 ### Límites honestos de seguridad
 
-- **Widgets:** el lint prohíbe red, Node APIs, `Date`, `dangerouslySetInnerHTML`, `src` que no venga de `assets` y `url()` en estilos; el renderer rechaza elementos y atributos fuera de una lista permitida. El editor sirve una **CSP estricta** (`default-src 'self'; img-src 'self' data: blob:; connect-src 'self'`). El texto de APIs externas se pasa siempre como texto, nunca como markup.
+- **Widgets:** el lint prohíbe red, Node APIs, `Date`, `dangerouslySetInnerHTML`, `src` o `url()` en estilos cuyo valor no venga de `assets.resolve`/`assets.local`; el renderer rechaza elementos y atributos fuera de una lista permitida. El editor sirve una **CSP estricta** (`default-src 'self'; img-src 'self' data: blob:; connect-src 'self'`). El texto de APIs externas se pasa siempre como texto, nunca como markup.
 - **Providers:** corren en el mismo proceso que el vault. **Un provider mergeado es código confiable.** La allowlist y la auth del SDK protegen contra errores, no contra un autor malicioso: ESLint no es una frontera de seguridad. Controles reales: CODEOWNERS y revisión obligatoria de `providers/**`, `capabilities/**` y del lockfile; un provider no agrega dependencias sin revisión; CI sin secretos para PRs de forks. Aislar providers en un proceso sin acceso al vault queda como ADR futuro si hace falta.
 
 ## Persistencia y evolución de plugins
@@ -349,7 +349,7 @@ export default defineProvider(manifest, {
 ## Experiencia del contribuidor
 
 1. `pnpm turbo gen widget` (o `provider`, `capability`) crea la carpeta desde una plantilla, la agrega al registro y deja un widget que ya compila y pasa el kit.
-2. `pnpm preview <widget>` escribe PNGs con el **renderer real** para cada ejemplo, en tamaños mínimo, por defecto y máximo. El playground del editor (`/playground/:widget`) muestra lo mismo en el navegador.
+2. `pnpm preview <widget>` escribe PNGs con el **renderer real** para cada ejemplo, en tamaños mínimo, por defecto y máximo. El playground del editor (`/playground/:widget`) queda **postergado**: `pnpm preview` cubre a los contribuidores.
 3. `pnpm --filter @magicdashboard/widgets test <id>` corre el kit de `packages/plugin-testing`: ejemplos completo y mínimo, estados loading/stale/error/unbound, glifos faltantes, colores fuera de los tokens del tema, migraciones, y golden images.
 4. **Golden images:** se generan y comparan sólo en el contenedor de CI, con tolerancia de píxeles. `pnpm golden:update` las regenera en ese mismo contenedor. CI sube el diff visual como artefacto.
 5. Providers: `pnpm record <provider>` graba respuestas pasando por el mismo `http` que redacta credenciales; CI corre gitleaks sobre `recordings/`. El kit verifica datos válidos por capability, 401/429/timeout normalizados y que no se pida ningún host fuera de `hosts`.

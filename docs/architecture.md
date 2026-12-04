@@ -95,7 +95,7 @@ Puntos clave:
 ```text
 apps/
   server/            # API, persistencia, vault, scheduler, bus, comandos, coordinador, caché de imágenes, raíz de composición
-  editor/            # React (Vite): dashboards, canvas, formularios desde schemas, playground de plugins
+  editor/            # React (Vite): dashboards, canvas, formularios desde schemas (playground de plugins postergado)
 packages/
   types/             # @magicdashboard/types: tipos puros y schemas chicos que usan todos (ADR-0015)
   fonts/             # Fuentes OFL subset y su metadata; sin código de runtime, sirve en el navegador (ADR-0016)
