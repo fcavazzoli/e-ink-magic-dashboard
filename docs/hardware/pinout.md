@@ -1,54 +1,65 @@
-# Pinout y cableado
+# Pinout and wiring
 
-> Fuente: driver oficial `waveshareteam/e-Paper` (`epdconfig.py`, `epd7in3e.py`) y la [wiki de Waveshare 7.3" e-Paper HAT (E)](https://www.waveshare.com/wiki/7.3inch_e-Paper_HAT_%28E%29_Manual).
-> El RFP §2.2 no menciona GPIO 18 ni GPIO 7; el driver actual sí los usa (ver [revisión](../review-2026-12-04.md) F2).
-> Confirmar orientación y tensión de la placa antes de energizar.
+> Source: the official driver `waveshareteam/e-Paper` (`epdconfig.py`, `epd7in3e.py`) and the [Waveshare 7.3" e-Paper HAT (E) wiki](https://www.waveshare.com/wiki/7.3inch_e-Paper_HAT_%28E%29_Manual).
+> RFP §2.2 does not mention GPIO 18 or GPIO 7. The current driver uses them (see [review](../review-2026-12-04.md) F2).
+> Make sure that the board orientation and voltage are correct before you energize it.
 
-## Pines reservados por el HAT (E) — no usar para botones (INV-009)
+## Single list of pins for buttons (INV-009)
 
-| Señal | GPIO (BCM) | Pin físico | Nota |
+This is the **only** list of pins in the project. AGENTS.md, architecture.md and [ADR-0008](../adr/0008-buttons-and-reset.md) link to this list. They do not repeat it.
+
+| Rule when the button configuration is saved | GPIO (BCM) | Reason |
+|---|---|---|
+| **Reject** (error, the configuration is not saved) | 7, 8, 9, 10, 11, 17, 18, 24, 25 | The HAT (E) or SPI0 uses them (table below) |
+| **Warn** (the configuration is saved with a warning) | 2, 3, 14, 15 | 2 and 3: I²C, with fixed 1.8 kΩ pull-ups; 14 and 15: UART |
+
+The **buttons are optional** (tano, 2026-12-04; at this time there is no button panel). When no buttons are configured, the server validates no pin and does not start `gpiomon` ([ADR-0008](../adr/0008-buttons-and-reset.md)).
+
+## Pins that the HAT (E) uses
+
+| Signal | GPIO (BCM) | Physical pin | Note |
 |---|---|---|---|
 | MOSI | 10 | 19 | SPI0 |
 | SCLK | 11 | 23 | SPI0 |
-| CE0 | 8 | 24 | Chip select del panel |
-| CE1 | 7 | 26 | Lo toma el kernel al activar SPI |
-| MISO | 9 | 21 | Parte de SPI0; no usar |
+| CE0 | 8 | 24 | Panel chip select |
+| CE1 | 7 | 26 | The kernel takes it when SPI is on |
+| MISO | 9 | 21 | Part of SPI0; do not use |
 | DC | 25 | 22 | |
 | RST | 17 | 11 | |
-| BUSY | 24 | 18 | Activo en bajo |
-| PWR | 18 | 12 | Alimentación del panel (driver actual) |
-| VCC | — | 1 o 17 (3,3 V) / 2 o 4 (5 V) | Según revisión de placa |
+| BUSY | 24 | 18 | Active low |
+| PWR | 18 | 12 | Panel power (current driver) |
+| VCC | — | 1 or 17 (3.3 V) / 2 or 4 (5 V) | Depends on the board revision |
 | GND | — | GND | |
 
-Evitar también GPIO 2 y 3 (pull-ups fijos de 1,8 kΩ, I²C) y GPIO 14 y 15 (UART).
+Confirmed against `epdconfig.py` of the official driver ([ADR-0009](../adr/0009-e6-format-hat-e.md)): RST 17, DC 25, CS 8, BUSY 24, PWR 18; SPI mode 0 at 4 MHz.
 
-## Conexión física
+## Physical connection
 
-El HAT ocupa el header de 40 pines. Para cablear botones hay dos opciones:
+The HAT covers the 40-pin header. To wire buttons, there are two options:
 
-1. Conectar el HAT con su **cable PH2.0 de 9 pines** en lugar de montarlo sobre el header. Deja el header libre.
-2. Usar un **header apilable** (stacking header).
+1. Connect the HAT with its **9-pin PH2.0 cable**. Do not install it on the header. This keeps the header free.
+2. Use a **stacking header**.
 
-Se decide con la botonera ([ADR-0008](../adr/0008-botonera-y-reset.md)).
+The decision comes with the button panel ([ADR-0008](../adr/0008-buttons-and-reset.md)).
 
-## Botones
+## Buttons
 
-**[PENDIENTE]** → [ADR-0008](../adr/0008-botonera-y-reset.md). Pines sugeridos (libres y sin funciones especiales): **GPIO 5, 6, 13, 26** (alternativas: 16, 20, 21). Cada botón va a GND, con pull-up interno configurado por libgpiod.
+**[PENDING]** → [ADR-0008](../adr/0008-buttons-and-reset.md). Optional: only if a button panel is installed. Suggested pins (free and without special functions): **GPIO 5, 6, 13, 26** (alternatives: 16, 20, 21). Connect each button to GND. `gpiomon` requests the internal pull-up from libgpiod v2.
 
-| Botón | GPIO (BCM) | Pin físico | Pull |
+| Button | GPIO (BCM) | Physical pin | Pull |
 |---|---|---|---|
-| B1 | 5 (sugerido) | 29 | pull-up interno |
-| B2 | 6 (sugerido) | 31 | pull-up interno |
-| B3 | 13 (sugerido) | 33 | pull-up interno |
-| B4 | 26 (sugerido) | 37 | pull-up interno |
+| B1 | 5 (suggested) | 29 | internal pull-up |
+| B2 | 6 (suggested) | 31 | internal pull-up |
+| B3 | 13 (suggested) | 33 | internal pull-up |
+| B4 | 26 (suggested) | 37 | internal pull-up |
 
-## Hardware a registrar en Fase 0
+## Hardware to record in Phase 0
 
-| Ítem | Valor |
+| Item | Value |
 |---|---|
-| Revisión Pi 2 (v1.1 / v1.2) | — |
-| Adaptador Wi-Fi USB (modelo, soporte AP) | — |
-| LCD 7" (modelo, interfaz DSI/HDMI, resolución) | — |
-| Fuente 5 V (amperaje medido) | — |
-| Revisión HAT (E) | — |
-| Colores medidos del panel (`measuredRgb`) | — |
+| Pi 2 revision (v1.1 / v1.2) | — |
+| USB Wi-Fi adapter (model, AP support) | — |
+| 7" LCD (model, DSI/HDMI interface, resolution) | — |
+| 5 V power supply (measured current rating) | — |
+| HAT (E) revision | — |
+| Measured panel colors (`measuredRgb`) | — |

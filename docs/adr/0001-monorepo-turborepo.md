@@ -1,29 +1,31 @@
-# ADR-0001 — Monorepo con Turborepo, pnpm y TypeScript
+# ADR-0001 — Monorepo with Turborepo, pnpm and TypeScript
 
-- **Estado:** Aceptado (Turborepo, regla del proyecto) / Propuesto (TypeScript, pnpm, Vitest)
-- **Fecha:** 2026-12-04
-- **Relacionado:** RFP §3.4, §16 "Inicializar monorepo TypeScript"; reglas del proyecto
+- **Status:** Accepted (Turborepo, project rule; scope `@magicdashboard`, tano, 2026-12-04) / Proposed (TypeScript, pnpm, Vitest, `allowBuilds`)
+- **Date:** 2026-12-04
+- **Related:** RFP §3.4, §16 "Initialize TypeScript monorepo"; project rules
 
-## Contexto
+## Context
 
-Las reglas del proyecto piden usar Turborepo para organizar apps, paquetes y dependencias. El RFP pide TypeScript y contratos compartidos entre backend, editor y renderer.
+The project rules tell us to use Turborepo to organize apps, packages and dependencies. The RFP asks for TypeScript and for contracts that the backend, the editor and the renderer share.
 
-## Decisión
+## Decision
 
-- **Turborepo** como orquestador de tareas (`build`, `dev`, `test`, `lint`, `typecheck`) con caché local.
-- **[Propuesto] TypeScript** en modo `strict` en todos los paquetes, con un `tsconfig` base compartido. El RFP lo lista como candidato (§8.3) y en el título de la card de §16; tano aprobó contratos que lo asumen.
-- **[Propuesto] pnpm workspaces** como gestor de paquetes: es el que la documentación de Turborepo usa por defecto y su `node_modules` estricto evita dependencias fantasma entre paquetes.
-- **[Propuesto] Vitest** para tests unitarios y de integración: funciona igual en Node y en el editor (Vite), sin configuración extra para TypeScript.
-- Workspaces: `apps/*` y `packages/*`.
+- **Turborepo** is the task orchestrator (`build`, `dev`, `test`, `lint`, `typecheck`), with a local cache.
+- **[Proposed] TypeScript** in `strict` mode in all packages, with one shared base `tsconfig`. The RFP lists it as a candidate (§8.3) and in the title of the §16 card. tano approved contracts that assume it.
+- **[Proposed] pnpm workspaces** is the package manager. The Turborepo documentation uses it by default. Its strict `node_modules` prevents phantom dependencies between packages.
+- **[Proposed] Vitest** for unit tests and integration tests. It works the same in Node and in the editor (Vite), with no extra configuration for TypeScript.
+- Workspaces: `apps/*` and `packages/*`. npm scope **`@magicdashboard`** (tano, 2026-12-04; [ADR-0015](0015-types-package-and-dependencies.md)).
 
-- **Dependencias fijadas** (tano pide versiones fijas de fuentes de terceros): versiones exactas en `package.json`, campo `packageManager`, `.nvmrc` y `engines` (Node 22, [ADR-0010](0010-plataforma-os-y-node.md)), `pnpm install --frozen-lockfile` en CI, `onlyBuiltDependencies` para bloquear scripts de instalación, Renovate con actualizaciones agrupadas y revisadas.
-- `turbo` sólo corre en desarrollo y CI; la Pi recibe un artefacto ya construido ([ADR-0013](0013-release-y-actualizaciones.md)).
+- **Pinned dependencies** (tano asks for fixed versions of third-party sources): exact versions in `package.json`, the `packageManager` field, `.nvmrc` and `engines` (Node 22, [ADR-0010](0010-os-platform-and-node.md)), `pnpm install --frozen-lockfile` in CI, and Renovate with grouped and reviewed updates.
+- **Zod 4 and Satori with an exact version** (Satori 0.64.x; the lockfile records the specific version). A change of the Satori version can move pixels. Update it in a separate PR that regenerates the golden images.
+- **[Proposed] Install scripts are blocked by default with `allowBuilds`** in `pnpm-workspace.yaml`. It replaces `onlyBuiltDependencies`, which pnpm v11 removed ([pnpm settings: build](https://pnpm.io/settings/build)). In pnpm, the build scripts of dependencies are blocked by default. The list enables only `better-sqlite3` and the other native modules that we review (for example, the rasterizer of [ADR-0003](0003-render-engine-and-process.md)). To add a module to the list, a review by the maintainer is necessary, the same as for the lockfile.
+- `turbo` runs only in development and CI. It does not publish an armv7 binary, so it cannot run on the Pi. The Pi receives an artifact that CI already built ([ADR-0013](0013-release-and-updates.md)).
 
-## Consecuencias
+## Consequences
 
-- Un paquete sólo puede importar lo que declara en su `package.json`, lo que hace visibles las reglas de dependencia de [ADR-0011](0011-widgets-y-providers-como-plugins.md). Los límites entre carpetas dentro de un paquete los hace cumplir ESLint.
-- En la Pi sólo se instala el artefacto de release de `apps/server` (con el editor ya construido), no el monorepo.
+- A package can import only what it declares in its `package.json`. This makes the dependency rules of [ADR-0011](0011-widgets-and-providers-as-plugins.md) visible. ESLint enforces the boundaries between folders inside a package.
+- The Pi installs only the release artifact of `apps/server` (with the editor already built), not the monorepo.
 
-## Preguntas abiertas
+## Open questions
 
-- La versión de Node de desarrollo debe coincidir con la que corra en la Pi ([ADR-0010](0010-plataforma-os-y-node.md)). Se fija en `.nvmrc` y `engines` cuando se resuelva.
+- The Node version for development must be the same as the version on the Pi ([ADR-0010](0010-os-platform-and-node.md)). Pin it in `.nvmrc` and `engines` when the decision is made.

@@ -1,183 +1,183 @@
-# Revisión de la arquitectura: patrones de diseño y escalabilidad
+# Architecture review: design patterns and scalability
 
-- **Fecha:** 2026-12-04
-- **Pedido de tano:** re-evaluar toda la arquitectura propuesta, verificar si usa los mejores patrones para el problema y si escala, después de leer el [catálogo de refactoring.guru](https://refactoring.guru/design-patterns/catalog) (22 patrones).
-- **Base:** [RFP](rfp.md), [arquitectura](architecture.md), [ADR-0011](adr/0011-widgets-y-providers-como-plugins.md).
-- **Nota:** este documento registra el razonamiento de la revisión. Los nombres y contratos finales están en architecture.md y en los ADRs; algunos puntos se ajustaron después con la [revisión de 10 revisores](review-2026-12-04.md) (por ejemplo, qué se posterga en el MVP).
+- **Date:** 2026-12-04
+- **Request from tano:** evaluate the full proposed architecture again. Check if it uses the best patterns for the problem and if it scales. Do this after you read the [refactoring.guru catalog](https://refactoring.guru/design-patterns/catalog) (22 patterns).
+- **Base:** [RFP](rfp.md), [architecture](architecture.md), [ADR-0011](adr/0011-widgets-and-providers-as-plugins.md).
+- **Note:** this document records the reasoning of the review. The final names and contracts are in architecture.md and in the ADRs. The [review by 10 reviewers](review-2026-12-04.md) adjusted some items later (for example, what the MVP postpones).
 
-## 1. Qué problema estamos resolviendo
+## 1. What problem we solve
 
-Sacando los detalles, el sistema hace cuatro cosas:
+Without the details, the system does four things:
 
-1. **Junta datos** de muchas fuentes externas, cada una con su API, auth, cuota y fallas.
-2. **Los compone** en una imagen estática 800×480, según dashboards que el usuario diseña.
-3. **La muestra** en una pantalla lenta y delicada (25 s por refresh, ≥180 s entre refreshes, sleep obligatorio), o en un LCD.
-4. **Reacciona** a eventos: datos nuevos, cambios del editor, botones, timers, red.
+1. **It collects data** from many external sources. Each source has its own API, auth, quota and failures.
+2. **It composes the data** into a static 800×480 image, from dashboards that the user designs.
+3. **It shows the image** on a slow and delicate display (12 to 25 s for each refresh, depending on the source; Phase 0 measures it; ≥180 s between refreshes; sleep is mandatory), or on an LCD.
+4. **It reacts** to events: new data, editor changes, buttons, timers, network.
 
-Y una cualidad que tano marcó como prioritaria: **que otros devs agreguen widgets y providers con PRs chicos y sin conocer el resto del sistema.**
+tano also marked one quality as a priority: **other devs must be able to add widgets and providers with small PRs, without knowledge of the rest of the system.**
 
-### En qué tiene que escalar
+### Where it must scale
 
-No es un sistema con carga de usuarios: es un dispositivo con un administrador. Las dimensiones que importan son otras.
+This system does not have a user load: it is a device with one administrator. Other dimensions are important.
 
-| Dimensión | Qué crece | Qué se rompe si no se diseña bien |
+| Dimension | What grows | What breaks if the design is bad |
 |---|---|---|
-| Catálogo | Cantidad de widgets y providers | N widgets × M providers = N·M integraciones; PRs que tocan código compartido |
-| Dominios de datos | Tipos de datos (precio, clima, calendario, transporte…) | Contratos que se rompen entre sí |
-| Instancias | Widgets por dashboard, dashboards por dispositivo | CPU y RAM de la Pi 2 al renderizar; cuotas de APIs externas |
-| Salidas | LCD, HAT (E), otras pantallas futuras, Pi Zero | Combinaciones inválidas (paleta de e-paper en LCD, cooldown de LCD en e-paper) |
-| Contribuidores | Personas que no conocen el código | Resiliencia, auth y seguridad reimplementadas mal en cada provider |
-| Acciones | Botones, API, timers que disparan operaciones | Lógica duplicada entre botón y endpoint; operaciones peligrosas sin control |
+| Catalog | Number of widgets and providers | N widgets × M providers = N·M integrations; PRs that touch shared code |
+| Data domains | Data types (price, weather, calendar, transport…) | Contracts that break each other |
+| Instances | Widgets per dashboard, dashboards per device | CPU and RAM of the Pi 2 during render; quotas of external APIs |
+| Outputs | LCD, HAT (E), other future displays, Pi Zero | Invalid combinations (e-paper palette on the LCD, LCD cooldown on the e-paper) |
+| Contributors | People who do not know the code | Resilience, auth and security implemented again, and incorrectly, in each provider |
+| Actions | Buttons, API, timers that start operations | Logic duplicated between a button and an endpoint; dangerous operations without control |
 
-## 2. Veredicto sobre lo propuesto hasta ahora
+## 2. Verdict on the proposal up to now
 
-**Lo que está bien y se mantiene:**
+**What is correct and stays:**
 
-- Puertos y adaptadores, con el dominio sin conocer hardware (INV-004).
-- Capabilities como contrato entre widgets y providers (ADR-0011). Es el corazón del diseño y es un **Bridge**: ver §3.
-- Widgets como funciones puras (`({ data, config, size, theme, assets, ctx }) → JSX`): sin red y sin secretos.
-- Un único coordinador dueño del display (INV-015).
+- Ports and adapters. The domain does not know the hardware (INV-004).
+- Capabilities as the contract between widgets and providers (ADR-0011). This is the core of the design and it is a **Bridge**: see §3.
+- Widgets as pure functions (`({ data, config, size, theme, assets, ctx }) → JSX`): no network and no secrets.
+- A single coordinator owns the display (INV-015).
 
-**Lo que faltaba o estaba mal resuelto (los cambios de §4):**
+**What was missing or had a bad solution (the changes in §4):**
 
-1. La resiliencia de los providers (timeout, reintentos, rate limit, caché) quedaba "en el scheduler", sin forma definida. Cada contribuidor la iba a reimplementar o a ignorar.
-2. La auth (API key, OAuth2 con refresh de tokens) quedaba a cargo de cada provider. OAuth hecho a mano por terceros es exactamente lo que no queremos revisar en un PR.
-3. No había nada que garantizara que adaptador de pantalla, paleta, dithering y cooldown fueran **combinaciones compatibles**.
-4. Todo el dashboard se renderizaba de una vez: un widget roto rompía el frame entero, y un dato nuevo obligaba a re-renderizar todo en la Pi 2.
-5. El polling era "por widget": con muchos widgets, gasta cuota y CPU aunque la pantalla se refresque cada 15 minutos.
-6. Botones, API y timers llamaban directo a funciones. La asignación de botones está **[PENDIENTE]** en el RFP, así que tiene que ser configurable.
-7. El paquete `providers` mezclaba metadatos (que el editor necesita) con código de servidor (que no debe llegar al navegador).
+1. The resilience of providers (timeout, retries, rate limit, cache) was "in the scheduler", without a defined form. Each contributor was going to implement it again or ignore it.
+2. Each provider was responsible for the auth (API key, OAuth2 with token refresh). OAuth that third parties write by hand is exactly what we do not want to review in a PR.
+3. Nothing made sure that the display adapter, palette, dithering and cooldown were **compatible combinations**.
+4. The full dashboard was rendered at one time. One broken widget broke the full frame, and new data made it necessary to render all of it again on the Pi 2.
+5. Polling was "per widget". With many widgets, it uses quota and CPU, also when the display refreshes only every 15 minutes.
+6. Buttons, the API and timers called functions directly. The button assignment is **[PENDING]** in the RFP, so it must be configurable.
+7. The `providers` package mixed metadata (that the editor needs) with server code (that must not go to the browser).
 
-## 3. Los 22 patrones, uno por uno
+## 3. The 22 patterns, one at a time
 
-Leyenda: ✅ se usa · ➕ se agrega con esta revisión · ⚪ sólo en una forma liviana · ❌ no se usa, con motivo.
+Legend: ✅ used · ➕ added with this review · ⚪ only in a light form · ❌ not used, with the reason.
 
-En TypeScript varios patrones clásicos se implementan con funciones y objetos literales en lugar de jerarquías de clases. Es la misma idea con menos código, que es lo que piden las reglas del proyecto.
+In TypeScript, you can implement many classic patterns with functions and object literals instead of class hierarchies. It is the same idea with less code. The project rules ask for this.
 
-### Creacionales
+### Creational
 
-| Patrón | Veredicto | Dónde y por qué |
+| Pattern | Verdict | Where and why |
 |---|---|---|
-| **Factory Method** | ⚪ | `defineWidget()`, `defineProvider()`, `defineCapability()` son fábricas: el SDK crea el objeto completo (con validación y metadatos) a partir de lo mínimo que escribe el autor. No hace falta jerarquía de clases. |
-| **Abstract Factory** | ➕ | **`DisplayProfile`**: cada salida (archivo, LCD, HAT E) produce una **familia compatible**: adaptador, pipeline de color (paleta, cuantización, dithering, encoding), política de refresh (cooldown 0 s vs 180 s, mantenimiento 24 h) y tema por defecto. Antes de este cambio esas piezas vivían en tres paquetes y nada impedía mezclarlas mal. Es justo el problema que resuelve este patrón. |
-| **Builder** | ⚪ | Sólo en tests (builders de dashboards y fixtures). En producción los objetos se arman con schemas Zod y defaults; un Builder agregaría clases sin necesidad. |
-| **Prototype** | ⚪ | "Duplicar dashboard" (RFP §8.2) y **presets** de widgets (ej. `price` con preset BTC/USD y ETH/USD): se clona un documento inmutable con `structuredClone` y se regeneran ids. No hace falta interfaz `clone()`. |
-| **Singleton** | ❌ | Que haya un solo coordinador (INV-015) lo garantiza la **raíz de composición** del servidor (`main.ts` crea una instancia y la inyecta), no un Singleton global, que complica los tests. La exclusión real del bus SPI entre procesos se asegura con un lock a nivel SO. |
+| **Factory Method** | ⚪ | `defineWidget()`, `defineProvider()`, `defineCapability()` are factories: the SDK makes the full object (with validation and metadata) from the minimum that the author writes. A class hierarchy is not necessary. |
+| **Abstract Factory** | ➕ | **`DisplayProfile`**: each output (file, LCD, HAT E) makes a **compatible family**: color pipeline (palette, quantization, dithering, encoding), refresh policy (cooldown 0 s vs 180 s, maintenance 24 h) and default theme, plus the adapter for it (only the coordinator has the adapter; the editor and the preview also use the pure parts, [ADR-0012](adr/0012-display-profile.md)). Before this change, these parts were in three packages and nothing prevented an incorrect mix. This pattern solves exactly this problem. |
+| **Builder** | ⚪ | Only in tests (builders for dashboards and fixtures). In production, Zod schemas and defaults make the objects. A Builder adds classes that are not necessary. |
+| **Prototype** | ⚪ | "Duplicate dashboard" (RFP §8.2) and widget **presets** (for example `price` with the presets BTC/USD and ETH/USD): the code clones an immutable document with `structuredClone` and makes new ids. A `clone()` interface is not necessary. |
+| **Singleton** | ❌ | The server **composition root** guarantees a single coordinator (INV-015): `main.ts` makes one instance and injects it. A global Singleton makes tests more difficult, so we do not use it. An OS-level lock makes sure that only one process uses the SPI bus. |
 
-### Estructurales
+### Structural
 
-| Patrón | Veredicto | Dónde y por qué |
+| Pattern | Verdict | Where and why |
 |---|---|---|
-| **Adapter** | ✅ | Cada **provider** es un Adapter: traduce la API de CoinGecko, OpenWeather, etc. a una capability. También los **adaptadores de display** traducen un `Frame` al formato del dispositivo. |
-| **Bridge** | ✅ (se hace explícito) | Es el patrón central del sistema de plugins. Hay dos dimensiones independientes: **qué se muestra** (widget) y **de dónde vienen los datos** (provider). Sin Bridge serían N·M clases (`PrecioCoinGecko`, `PrecioCMC`…). La capability es la interfaz de "implementación" que las une: N + M piezas en lugar de N·M. El mismo razonamiento separa **dashboard** de **pantalla**: N dashboards × K pantallas sin combinaciones. |
-| **Composite** | ⚪ | Dentro de un widget, los componentes JSX ya forman un árbol: el SDK ofrece primitivas (`Card`, `Stat`, `Delta`, `Sparkline`, `Icon`) para componer widgets consistentes y legibles en e-paper. A nivel dashboard, el layout queda plano (x, y, w, h) como pide el RFP. Si más adelante hacen falta grupos, se agrega un widget contenedor sin cambiar el modelo. El **frame final** sí se arma como composición de "tiles" por widget (ver Flyweight/Proxy). |
-| **Decorator** | ➕ | **Resiliencia de providers como capas apilables** alrededor de `fetch`: `timeout → retry con backoff y jitter → rate limit → circuit breaker → caché → log sin secretos`. El autor del provider escribe sólo el camino feliz; el SDK lo envuelve. Cada capa se testea sola y el orden queda definido en un solo lugar. Era el punto 1 de §2. |
-| **Facade** | ✅ | El **SDK** es una fachada para contribuidores: `defineWidget`/`defineProvider` esconden scheduler, vault, renderer y caché. Para el editor, la API HTTP es la fachada del servidor. Cuidado conocido: que el SDK no se vuelva un "god object". Se divide en entradas chicas (`sdk/widget`, `sdk/provider`, `sdk/testing`). |
-| **Flyweight** | ⚪ | La Pi 2 tiene 1 GB. Se comparte lo intrínseco: fuentes cargadas una vez, imágenes (logos) decodificadas y cacheadas por hash, y **un snapshot por `(provider, capability, query, conexión)`** compartido por todos los widgets que lo usan (RFP §6.3). No hace falta la maquinaria completa del patrón, sólo cachés con clave por contenido. |
-| **Proxy** | ➕ | 1) El cliente `http` que recibe cada provider es un **proxy de protección**: sólo permite los `hosts` declarados (anti-SSRF), inyecta credenciales y redacta logs. El provider nunca usa `fetch` global. 2) **Caché de render por widget**: un proxy delante del renderer devuelve el tile ya renderizado si `hash(widget, versión, config, datos, tamaño, tema)` (postergado hasta el benchmark) no cambió. |
+| **Adapter** | ✅ | Each **provider** is an Adapter: it translates the API of CoinGecko, OpenWeather and other services to a capability. The **display adapters** also translate a `Frame` to the format of the device. |
+| **Bridge** | ✅ (made explicit) | This is the central pattern of the plugin system. There are two independent dimensions: **what the screen shows** (widget) and **where the data comes from** (provider). Without Bridge there are N·M classes (`PrecioCoinGecko`, `PrecioCMC`…). The capability is the "implementation" interface that connects them: N + M parts instead of N·M. The same reasoning keeps **dashboard** and **display** separate: N dashboards × K displays without combinations. |
+| **Composite** | ⚪ | Inside a widget, the JSX components already make a tree. The SDK gives primitives (`Card`, `Stat`, `Delta`, `Sparkline`, `Icon`) to compose consistent widgets that are easy to read on e-paper. At the dashboard level, the layout stays flat (x, y, w, h), as the RFP requires. If groups become necessary later, add a container widget without a change to the model. The **final frame** is a composition of "tiles", one for each widget (see Flyweight/Proxy). |
+| **Decorator** | ➕ | **Provider resilience as layers in a stack** around `fetch`: `timeout → retry with backoff and jitter → rate limit → circuit breaker → cache → log without secrets`. The provider author writes only the success path. The SDK wraps it. You can test each layer alone, and the order is defined in one location. This was item 1 of §2. |
+| **Facade** | ✅ | The **SDK** is a facade for contributors: `defineWidget`/`defineProvider` hide the scheduler, the vault, the renderer and the cache. For the editor, the HTTP API is the facade of the server. Known risk: the SDK can become a "god object". To prevent this, the SDK has small entry points (`sdk/widget`, `sdk/provider`, `sdk/manifest`). The test kit is a separate package, `packages/plugin-testing`, so that there is no cycle with the renderer ([ADR-0015](adr/0015-types-package-and-dependencies.md)). |
+| **Flyweight** | ⚪ | The Pi 2 has 1 GB. The system shares the intrinsic state: fonts load one time, images (logos) are decoded and cached by hash, and **one snapshot for each `(provider, capability, query, connection)`** is shared by all the widgets that use it (RFP §6.3). The full machinery of the pattern is not necessary, only caches with a content key. |
+| **Proxy** | ➕ | 1) The `http` client that each provider gets is a **protection proxy**: it allows only the declared `hosts` (anti-SSRF), injects credentials and redacts logs. The provider never uses the global `fetch`. 2) **Render cache per widget**: a proxy in front of the renderer returns the rendered tile if `hash(widget, version, config, data, size, theme)` did not change (postponed until the benchmark). |
 
-### De comportamiento
+### Behavioral
 
-| Patrón | Veredicto | Dónde y por qué |
+| Pattern | Verdict | Where and why |
 |---|---|---|
-| **Chain of Responsibility** | ⚪ | Los middlewares HTTP (auth, CSRF, rate limit, validación) ya son una cadena en el framework web. No se inventa nada propio. |
-| **Command** | ➕ | **Acciones del dispositivo como comandos**: `dashboard.next`, `dashboard.prev`, `display.refresh`, `device.showStatus`, `device.reboot`. Un botón, un endpoint o un timer **emiten un comando**; no llaman funciones. Así la asignación de botones (pendiente en el RFP) es configuración, cada comando queda en el `AuditEvent`, y los destructivos (INV-017) exigen confirmación en un solo lugar. |
-| **Iterator** | ❌ | Recorrer dashboards en orden (siguiente/anterior circular) es aritmética de índices. Un Iterator agregaría complejidad sin beneficio. |
-| **Mediator** | ✅ (acotado) | El **coordinador de refresh** es un Mediator entre poller, editor, botones, timers, renderer y display: ninguno se habla directo. Riesgo conocido: que se vuelva un god object. Por eso sólo **decide cuándo** refrescar; qué renderizar lo resuelve el renderer, y cómo presentarlo, el `DisplayProfile`. |
-| **Memento** | ➕ | 1) **Cambio de Wi-Fi con rollback** (RFP §10.3): se guarda el perfil anterior antes de cambiar y se restaura si falla. 2) **Último snapshot válido** de cada dato (INV-006). 3) **Deshacer/rehacer en el editor**: historial de documentos inmutables del dashboard. Es más simple que deshacer con Commands. |
-| **Observer** | ➕ | **Bus de eventos tipado en el servidor**: `snapshot.updated`, `dashboard.changed`, `dashboard.activated`, `command.issued`, `network.changed`. El poller publica y no sabe quién escucha; el coordinador, el historial y el canal de eventos del editor (SSE) se suscriben. Desacopla los módulos y se testea publicando eventos. |
-| **State** | ⚪ | El coordinador tiene una máquina de estados (RFP §9.3). La página del patrón advierte que con pocos estados estables es demasiado. Se implementa como **unión discriminada + tabla de transiciones** (una función pura `transition(estado, evento) → { estado, efectos }`), que el compilador verifica de forma exhaustiva y se testea sin hardware. No una clase por estado. |
-| **Strategy** | ✅ | Algoritmos intercambiables: **dithering** (ninguno, Floyd–Steinberg, ordenado), **motor de render** (Satori+resvg, Chromium), **auth de providers** (`apiKey`, `bearer`, `oauth2`). Con funciones de primera clase alcanza con pasar la función. La auth como Strategy del SDK resuelve el punto 2 de §2: OAuth se implementa **una vez**, con refresh y revocación de tokens. |
-| **Template Method** | ✅ (por composición) | El SDK define el esqueleto de un fetch: validar query → aplicar auth → llamar al provider → **validar la respuesta contra el schema de la capability** → mapear errores → guardar snapshot. El provider sólo completa el paso "llamar y normalizar". No puede saltearse la validación. Se hace con funciones, no con herencia. |
-| **Visitor** | ❌ | Las operaciones sobre un dashboard (exportar sin secretos, migrar, juntar los datos que necesita) recorren una lista plana con un `switch` exhaustivo sobre uniones discriminadas. Visitor tendría sentido con un árbol de muchos tipos de nodo, y no es el caso. |
+| **Chain of Responsibility** | ⚪ | The HTTP middlewares (auth, CSRF, rate limit, validation) are already a chain in the web framework. We do not invent our own. |
+| **Command** | ➕ | **Device actions as commands**: `dashboard.next`, `dashboard.prev`, `display.refresh`, `device.showStatus`, `device.reboot`. A button (if there is one), an endpoint or a system task **emits a command**. They do not call functions. The internal timers of the coordinator do not emit commands: they are part of its state machine ([ADR-0005](adr/0005-refresh-coordinator.md)). Thus the button assignment (pending in the RFP) is configuration, each command goes into the `AuditEvent`, and destructive commands (INV-017) require confirmation in one location. |
+| **Iterator** | ❌ | To move through dashboards in order (circular next/previous) is index arithmetic. An Iterator adds complexity without a benefit. |
+| **Mediator** | ✅ (limited) | The **refresh coordinator** is a Mediator between the poller, the editor, the buttons, the timers, the renderer and the display: none of them talk directly. Known risk: it can become a god object. For this reason, it only **decides when** to refresh. The renderer decides what to render, and the `DisplayProfile` decides how to show it. |
+| **Memento** | ➕ | 1) **Wi-Fi change with rollback** (RFP §10.3): the system saves the previous profile before the change and restores it if the change fails. 2) **Last valid snapshot** of each data item (INV-006). 3) **Undo/redo in the editor**: a history of immutable dashboard documents. This is simpler than undo with Commands. |
+| **Observer** | ➕ | **Typed event bus in the server**: `snapshot.updated`, `dashboard.changed`, `dashboard.activated`, `command.issued`, `network.changed`. The poller publishes and does not know who listens. The coordinator, the history and the event channel of the editor (SSE) subscribe. This decouples the modules, and you can test it when you publish events. |
+| **State** | ⚪ | The coordinator has a state machine (RFP §9.3). The pattern page warns that it is too much for a small number of stable states. We implement it as a **discriminated union + transition table** (a pure function `transition(state, ctx, input, nowMono) → { state, ctx, effects }`, [ADR-0005](adr/0005-refresh-coordinator.md)). The compiler checks it exhaustively, and you can test it without hardware. We do not use one class for each state. |
+| **Strategy** | ✅ | Interchangeable algorithms: **dithering** (none, Floyd–Steinberg, ordered), **render engine** (Satori+resvg, Chromium), **provider auth** (`apiKey`, `bearer`, `oauth2`). With first-class functions, it is sufficient to pass the function. Auth as an SDK Strategy solves item 2 of §2: OAuth is implemented **one time**, with token refresh and revocation. |
+| **Template Method** | ✅ (by composition) | The SDK defines the skeleton of a fetch: validate the query → apply the auth → call the provider → **validate the response against the capability schema** → map the errors → save the snapshot. The provider only completes the step "call and normalize". It cannot skip the validation. We do this with functions, not with inheritance. |
+| **Visitor** | ❌ | The operations on a dashboard (export without secrets, migrate, collect the necessary data) go through a flat list with an exhaustive `switch` on discriminated unions. Visitor is useful for a tree with many node types. That is not the case here. |
 
-## 4. Cambios concretos a la arquitectura
+## 4. Specific changes to the architecture
 
-| # | Cambio | Patrón | Resuelve |
+| # | Change | Pattern | Solves |
 |---|---|---|---|
-| C1 | Capas de resiliencia en el SDK alrededor de cada provider | Decorator | Contribuidores sin reimplementar timeout, reintentos ni rate limit |
-| C2 | Cliente `http` con allowlist de hosts, inyección de credenciales y redacción | Proxy | SSRF, secretos en logs, revisión de PRs de terceros |
-| C3 | Auth como estrategias del SDK: `apiKey`, `bearer`, `oauth2` | Strategy | OAuth bien hecho una vez para GitHub, Gmail y los que vengan |
-| C4 | `DisplayProfile` que fabrica adaptador + pipeline de color + política de refresh + tema | Abstract Factory | Combinaciones inválidas; agregar una pantalla nueva es agregar un perfil |
-| C5 | Render por widget en tiles, con caché por hash y aislamiento de errores | Proxy + composición | Un widget roto muestra un tile de error y no rompe el frame; la Pi 2 sólo re-renderiza lo que cambió |
-| C6 | Bus de eventos tipado en el servidor | Observer | Poller, editor, coordinador e historial desacoplados |
-| C7 | Acciones como comandos; botones → comandos por configuración | Command | Asignación de botones pendiente, auditoría, confirmación de destructivos |
-| C8 | Polling **por demanda**: claves compartidas entre widgets, intervalo según la cuota del provider y la frescura que pide el widget (fórmula corregida en [architecture §6](architecture.md#6-flujos-principales)), dashboards inactivos a ritmo bajo. `fetchBatch` postergado | Flyweight (snapshot compartido) | Cuotas de APIs y CPU al crecer la cantidad de widgets |
-| C9 | Cada provider exporta un **manifiesto** sin código de servidor (id, nombre, schemas, tamaños) y un **runtime** aparte (`render` o `fetch`). El editor importa sólo manifiestos de providers | Facade | Que no llegue código de servidor ni librerías de red al navegador |
-| C10 | Máquina de estados del coordinador como tabla de transiciones pura | State (liviano) | Tests exhaustivos de refresh sin hardware ni esperas |
-| C11 | Wi-Fi con rollback e historial de undo como snapshots inmutables | Memento | RFP §10.3 y §8.2 sin lógica inversa por operación |
-| C12 | Sin Singletons: raíz de composición + lock de SPI a nivel SO | — | Testeabilidad y INV-015 |
+| C1 | Resilience layers in the SDK around each provider | Decorator | Contributors do not implement timeout, retries or rate limit again |
+| C2 | `http` client with a host allowlist, credential injection and redaction | Proxy | SSRF, secrets in logs, review of third-party PRs |
+| C3 | Auth as SDK strategies: `apiKey`, `bearer`, `oauth2` | Strategy | Correct OAuth one time for GitHub, Gmail and the next services |
+| C4 | `DisplayProfile` that makes the adapter + color pipeline + refresh policy + theme | Abstract Factory | Invalid combinations; to add a new display, you add a profile |
+| C5 | Render per widget in tiles, with a cache by hash and error isolation | Proxy + composition | A broken widget shows an error tile and does not break the frame; the Pi 2 renders again only what changed |
+| C6 | Typed event bus in the server | Observer | Poller, editor, coordinator and history are decoupled |
+| C7 | Actions as commands; buttons → commands through configuration | Command | Pending button assignment, audit, confirmation of destructive commands |
+| C8 | Polling **on demand**: keys shared between widgets, interval from the provider quota and from the freshness that the widget requests (formula corrected in [architecture §6](architecture.md#6-main-flows)), inactive dashboards at a low rate. `fetchBatch` postponed | Flyweight (shared snapshot) | API quotas and CPU when the number of widgets grows |
+| C9 | Each provider exports a **manifest** without server code (id, name, schemas, sizes) and a separate **runtime** (`render` or `fetch`). The editor imports only provider manifests | Facade | Server code and network libraries do not go to the browser |
+| C10 | Coordinator state machine as a pure transition table | State (light) | Exhaustive refresh tests without hardware or waits |
+| C11 | Wi-Fi with rollback and undo history as immutable snapshots | Memento | RFP §10.3 and §8.2 without reverse logic for each operation |
+| C12 | No Singletons: composition root + OS-level SPI lock | — | Testability and INV-015 |
 
-### Cómo queda el flujo con los cambios
+### The flow with the changes
 
 ```mermaid
 flowchart LR
-  subgraph Plugins["Plugins (carpetas)"]
-    W[Widgets<br/>JSX puro]
+  subgraph Plugins["Plugins (folders)"]
+    W[Widgets<br/>pure JSX]
     P[Providers<br/>Adapter]
   end
   subgraph SDK
-    D[Capas: timeout, retry,<br/>rate limit, caché<br/>Decorator]
-    H[http con allowlist<br/>Proxy]
+    D[Layers: timeout, retry,<br/>rate limit, cache<br/>Decorator]
+    H[http with allowlist<br/>Proxy]
     A[Auth: apiKey / oauth2<br/>Strategy]
   end
   subgraph Server
-    S[Scheduler por demanda]
-    Snap[(Snapshots compartidos<br/>Flyweight)]
-    Bus{{Bus de eventos<br/>Observer}}
-    Cmd[Comandos<br/>Command]
-    C[Coordinador<br/>Mediator + tabla de estados]
-    R[Render por tile + caché<br/>Proxy]
+    S[On-demand scheduler]
+    Snap[(Shared snapshots<br/>Flyweight)]
+    Bus{{Event bus<br/>Observer}}
+    Cmd[Commands<br/>Command]
+    C[Coordinator<br/>Mediator + state table]
+    R[Render per tile + cache<br/>Proxy]
     DP[DisplayProfile<br/>Abstract Factory]
   end
-  P --> D --> H --> Ext[APIs externas]
+  P --> D --> H --> Ext[External APIs]
   A --> H
   S --> P
   D --> Snap -->|snapshot.updated| Bus
-  Btn[Botones / API / timers] --> Cmd --> Bus
-  Bus --> C --> R --> DP --> Out{{Archivo / LCD / HAT E}}
+  Btn[Buttons / API / system] --> Cmd --> Bus
+  Bus --> C --> R --> DP --> Out{{File / LCD / HAT E}}
   W --> R
   Snap --> R
 ```
 
-## 5. ¿Escala?
+## 5. Does it scale?
 
-| Dimensión | Con esta arquitectura |
+| Dimension | With this architecture |
 |---|---|
-| Catálogo | Un widget o provider nuevo es una carpeta. N widgets + M providers, sin N·M (Bridge). Resiliencia, auth y seguridad vienen del SDK. |
-| Dominios de datos | Una capability nueva es un archivo en `capabilities`, con evolución sólo aditiva. Es el único punto que pide revisión del mantenedor. |
-| Instancias | Snapshots compartidos, polling por demanda y render por tile con caché: el costo crece con **lo que cambia**, no con la cantidad de widgets. El límite real lo pone el benchmark en Pi 2 (ADR-0003). |
-| Salidas | Una pantalla nueva es un `DisplayProfile` nuevo. Dashboards y widgets no cambian (RFP §15.2.10). |
-| Contribuidores | El SDK hace imposible saltearse validación, allowlist y redacción de secretos. La revisión de un PR de terceros se concentra en el render y la normalización. |
-| Acciones | Una acción nueva es un comando nuevo; cualquier disparador (botón, API, timer) la puede usar sin duplicar lógica. |
+| Catalog | A new widget or provider is a folder. N widgets + M providers, without N·M (Bridge). Resilience, auth and security come from the SDK. |
+| Data domains | A new capability is a file in `capabilities`. Its changes must only add. It is the only item that requires a review by the maintainer. |
+| Instances | Shared snapshots, on-demand polling and render per tile with a cache: the cost grows with **what changes**, not with the number of widgets. The Pi 2 benchmark sets the real limit (ADR-0003). |
+| Outputs | A new display is a new `DisplayProfile`. Dashboards and widgets do not change (RFP §15.2.10). |
+| Contributors | The SDK makes it impossible to skip validation, the allowlist and secret redaction. The review of a third-party PR is about the render and the normalization. |
+| Actions | A new action is a new command. Any trigger (button, API, system task) can use it without duplicated logic. The internal timers of the coordinator (coalescing, cooldown, backoff, maintenance) do not emit commands: they are part of its state machine ([ADR-0005](adr/0005-refresh-coordinator.md)). |
 
-**Lo que no escala y se acepta:**
+**What does not scale, and we accept it:**
 
-- Todos los plugins se compilan dentro del servidor. Con decenas está bien; con cientos habría que cargarlos de forma perezosa. El contrato no cambia.
-- Un solo proceso Node en la Pi. Es suficiente para un dispositivo de un usuario; si el render bloquea la API, se mueve a un worker (ADR-0003) sin cambiar contratos.
-- Instalar plugins sin PR queda fuera de alcance (ADR-0011, Decisión 1).
+- All plugins compile inside the server. This is correct for tens of plugins. For hundreds, lazy loading becomes necessary. The contract does not change.
+- A single Node process on the Pi. This is sufficient for a single-user device. If the render blocks the API, move the render to a worker (ADR-0003) without a change to the contracts.
+- To install plugins without a PR is out of scope (ADR-0011, Decision 1).
 
-## 6. Qué se evita a propósito
+## 6. What we avoid on purpose
 
-Las reglas del proyecto piden el camino más seguro y simple. Por eso:
+The project rules ask for the safest and simplest way. For this reason:
 
-- No hay jerarquías de clases para patrones que en TypeScript son funciones (Strategy, Template Method, Factory Method).
-- No hay Visitor, Iterator ni Singleton: el problema no los necesita.
-- State se implementa como tabla de transiciones y no como una clase por estado.
-- El Composite a nivel dashboard (grupos anidados) queda para cuando haga falta.
+- There are no class hierarchies for patterns that are functions in TypeScript (Strategy, Template Method, Factory Method).
+- There is no Visitor, Iterator or Singleton: the problem does not need them.
+- State is a transition table, not one class for each state.
+- The Composite at the dashboard level (nested groups) waits until it is necessary.
 
-## 7. Estado
+## 7. Status
 
-Aprobada por tano el 2026-12-04 con los 12 cambios. Dónde quedó cada uno:
+tano approved this review on 2026-12-04 with the 12 changes. Where each change is:
 
-| Cambios | Documento |
+| Changes | Document |
 |---|---|
-| Vista general | [architecture.md](architecture.md) |
-| C1, C2, C3, C8, C9 (SDK de plugins) | [ADR-0011](adr/0011-widgets-y-providers-como-plugins.md), Decisión 4 |
-| C4, C5 (DisplayProfile, render por tile) | [ADR-0012](adr/0012-display-profile.md), [ADR-0003](adr/0003-motor-y-proceso-de-render.md) |
-| C6, C7, C10 (bus, comandos, tabla de estados) | [ADR-0005](adr/0005-coordinador-de-refresh.md) |
-| C12 (sin Singletons, lock de SPI) | [architecture.md §7](architecture.md#7-seguridad) |
-| C7 (botones → comandos) | [ADR-0008](adr/0008-botonera-y-reset.md) |
-| C11 (Memento) | [ADR-0007](adr/0007-onboarding-wifi.md) (Wi-Fi), architecture.md §6 (deshacer en el editor) |
-| Orden de implementación | [plan.md](plan.md) |
-| Reglas para agentes | [AGENTS.md](../AGENTS.md) |
+| Overview | [architecture.md](architecture.md) |
+| C1, C2, C3, C8, C9 (plugin SDK) | [ADR-0011](adr/0011-widgets-and-providers-as-plugins.md), Decision 4 |
+| C4, C5 (DisplayProfile, render per tile) | [ADR-0012](adr/0012-display-profile.md), [ADR-0003](adr/0003-render-engine-and-process.md) |
+| C6, C7, C10 (bus, commands, state table) | [ADR-0005](adr/0005-refresh-coordinator.md) |
+| C12 (no Singletons, SPI lock) | [architecture.md §7](architecture.md#7-security) |
+| C7 (buttons → commands) | [ADR-0008](adr/0008-buttons-and-reset.md) |
+| C11 (Memento) | [ADR-0007](adr/0007-onboarding-wifi.md) (Wi-Fi), architecture.md §6 (undo in the editor) |
+| Implementation order | [plan.md](plan.md) |
+| Rules for agents | [AGENTS.md](../AGENTS.md) |

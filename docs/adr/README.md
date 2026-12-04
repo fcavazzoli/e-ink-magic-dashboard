@@ -1,61 +1,65 @@
-# Registro de decisiones (ADR)
+# Architecture decision records (ADR)
 
-Cada decisión de arquitectura, seguridad o hardware se registra acá antes de implementarse (RFP §18, §19.13).
+Record each architecture, security or hardware decision here before you implement it (RFP §18, §19.13).
 
-## Estados
+## Statuses
 
-- **Aceptado**: confirmado por tano, por el RFP o por las reglas del proyecto. Se implementa.
-- **Propuesto**: default reversible para avanzar. Se puede implementar, pero tano puede cambiarlo.
-- **Pendiente**: falta un dato o una definición. **No se implementa** hasta que pase a Aceptado o Propuesto. Un ADR puede estar *Aceptado en parte*: lo aceptado se implementa y lo pendiente no.
+- **Accepted**: tano, the RFP or the project rules confirm it. Implement it.
+- **Proposed**: a reversible default that lets the work continue. You can implement it, but tano can change it.
+- **Pending**: a data item or a definition is missing. **Do not implement it** until it changes to Accepted or Proposed. An ADR can be *Partly accepted*: implement the accepted part and do not implement the pending part.
 
-Para cambiar una decisión, se crea un ADR nuevo que reemplaza al anterior y se marca el viejo como "Reemplazado por ADR-XXXX".
+To change a decision, make a new ADR that supersedes the old one. Mark the old ADR as "Superseded by ADR-XXXX".
 
-## Índice
+## Index
 
-| ADR | Tema | Estado | RFP §18 |
+| ADR | Topic | Status | RFP §18 |
 |---|---|---|---|
-| [0001](0001-monorepo-turborepo.md) | Monorepo con Turborepo, TypeScript, pnpm, Vitest y dependencias fijadas | Aceptado (Turborepo) / Propuesto (resto) | — |
-| [0002](0002-estructura-de-paquetes.md) | Estructura de paquetes | Reemplazado por 0011 | — |
-| [0003](0003-motor-y-proceso-de-render.md) | Motor de render y proceso vs módulo | Aceptado en parte (Satori, tiles). Pendiente: rasterizador y proceso (benchmark 1.28) | 7 |
-| [0004](0004-persistencia-y-secretos.md) | SQLite (`better-sqlite3`), durabilidad y cifrado de secretos | Propuesto | 15 (parcial) |
-| [0005](0005-coordinador-de-refresh.md) | Coordinador de refresh, bus de eventos y comandos | Aceptado | 13 (parcial) |
-| [0006](0006-autenticacion-y-pairing.md) | Autenticación de administración, pairing y TLS en LAN | Pendiente (con defensas interinas) | 10, 11 |
-| [0007](0007-onboarding-wifi.md) | Onboarding y cambio de Wi-Fi, helper privilegiado | Pendiente (helper propuesto) | 3, 16 |
-| [0008](0008-botonera-y-reset.md) | Botonera, GPIO y semántica de reset | Pendiente (botones → comandos y libgpiod, decididos) | 5, 12 |
-| [0009](0009-formato-e6-hat-e.md) | Formato E6 y driver del HAT (E) | Propuesto (validar en panel, Fase 0) | 8 |
-| [0010](0010-plataforma-os-y-node.md) | Raspberry Pi OS y versión de Node | Aceptado en parte (Node 22). Pendiente: SO y salida antes del EOL | 1, 6 |
-| [0011](0011-widgets-y-providers-como-plugins.md) | Widgets y providers como plugins, SDK | Aceptado | — |
-| [0012](0012-display-profile.md) | DisplayProfile: familias compatibles por pantalla | Aceptado | — |
-| [0013](0013-release-y-actualizaciones.md) | Release, actualización y rollback en la Pi | Propuesto | — |
-| [0014](0014-oauth-google-gmail.md) | OAuth de Google para Gmail en un dispositivo de LAN | Pendiente | — |
+| [0001](0001-monorepo-turborepo.md) | Monorepo with Turborepo, TypeScript, pnpm, Vitest and pinned dependencies | Accepted (Turborepo, project rule; scope `@magicdashboard`, tano, 2026-12-04) / Proposed (TypeScript, pnpm, Vitest, `allowBuilds`) | — |
+| [0002](0002-package-structure.md) | Package structure | Superseded by [ADR-0011](0011-widgets-and-providers-as-plugins.md) (2026-12-04) | — |
+| [0003](0003-render-engine-and-process.md) | Render engine and process versus module | Partly accepted (JSX with Satori, render per tile, contract). Proposed: default rasterizer (`@resvg/resvg-js` behind a port), PNG with `fast-png`, and benchmark thresholds. Pending: final choice after the benchmark on the Pi 2 at the end of Phase 1 (rasterizer and separate process) | 7 |
+| [0004](0004-persistence-and-secrets.md) | SQLite (`better-sqlite3`), durability and encryption of secrets | Proposed (the policy for backup and key recovery is still pending, RFP §18.15) | 15 (partial) |
+| [0005](0005-refresh-coordinator.md) | Refresh coordinator, event bus and commands | Accepted (tano, 2026-12-04). Proposed: coalescing window, retries and backoff | 13 (partial) |
+| [0006](0006-authentication-and-pairing.md) | Administration authentication, pairing and TLS on the LAN | Pending | 10, 11 |
+| [0007](0007-onboarding-wifi.md) | Onboarding and Wi-Fi change, privileged helper | Pending | 3, 16 |
+| [0008](0008-buttons-and-reset.md) | Button panel (optional), GPIO and reset semantics | Pending only for the reset semantics (and the button panel model and pins, when there are buttons). Accepted (tano, 2026-12-04): the buttons are optional hardware; the buttons emit commands; GPIO with `gpiomon` (libgpiod v2 CLI), with no native binding. Proposed: debounce 50 ms, long press 3 s, recovery file on the boot partition | 5, 12 |
+| [0009](0009-e6-format-hat-e.md) | E6 format and HAT (E) driver | Proposed (we know the format from the code of the official driver). Pending only the validation on the real panel (Phase 0: format, refresh time, colors and `spi-device`) | 8 |
+| [0010](0010-os-platform-and-node.md) | Raspberry Pi OS and Node version | Partly accepted (tano, 2026-12-04): **Raspberry Pi OS Trixie armhf** and **Node 22 LTS on the Pi 2**, with a plan before its EOL. Pending: board revision (Phase 0) and the exit before the EOL of Node 22 | 1, 6 |
+| [0011](0011-widgets-and-providers-as-plugins.md) | Widgets and providers as plugins, SDK | Accepted (tano, 2026-12-04). Supersedes [ADR-0002](0002-package-structure.md). Includes the corrections from the [review by 10 reviewers](../review-2026-12-04.md). Proposed: generation of editor forms (`z.toJSONSchema` + rjsf) | — |
+| [0012](0012-display-profile.md) | DisplayProfile: compatible families per display | Accepted (tano, 2026-12-04). Proposed: capabilities and diffBounds (ADR-0017) | — |
+| [0013](0013-release-and-updates.md) | Release, update and rollback on the Pi | Proposed | — |
+| [0014](0014-oauth-google-gmail.md) | Google OAuth for Gmail on a LAN device | Pending | — |
+| [0015](0015-types-package-and-dependencies.md) | Types package, fonts, plugin-testing and dependency table | Accepted (tano, 2026-12-04) | — |
+| [0016](0016-fonts-and-themes.md) | Fonts, emoji and theme values | Proposed | 14 (themes and fonts) |
+| [0017](0017-prepare-partial-refresh.md) | Prepare the partial refresh without implementing it | Proposed | — |
+| [0018](0018-phase-1-implementation-defaults.md) | Phase 1 implementation defaults | Proposed | — |
 
-Revisiones: [patrones de diseño](../design-patterns.md), [10 revisores](../review-2026-12-04.md).
+Reviews: [design patterns](../design-patterns.md), [10 reviewers](../review-2026-12-04.md).
 
-## Decisiones pendientes sin ADR todavía
+## Pending decisions without an ADR yet
 
-Del RFP §18, estas no bloquean la Fase 1 y se abren como ADR cuando llegue su fase:
+These decisions from RFP §18 do not block Phase 1. Open an ADR for each one when its phase starts:
 
-| # | Tema | Cuándo se necesita |
+| # | Topic | When it is necessary |
 |---|---|---|
-| 1 | Modelo de Raspberry Pi Zero (la original no es viable; ver ADR-0010) | Fase 5 |
-| 2 | Modelo, conexión y resolución del LCD 7" | Fase 0 (adapter LCD en Fase 2) |
-| 4 | Fuente 5 V: amperaje y estabilidad | Fase 0, antes de energizar el HAT |
-| 9 | Proveedor de clima, cuota y ubicación | Fase 2 |
-| 13 | Intervalos finales de polling y refresh | Fase 2 (hay defaults propuestos en RFP §6.3) |
-| 14 | Temas, tipografías y catálogo inicial de widgets | Fase 1 usa el tema del `DisplayProfile` y el widget `price`; se define en Fase 2 |
-| 15 | Exportación, backup y recuperación de claves | Antes de implementar exportar/importar |
+| 1 | Raspberry Pi Zero model (the original is not viable; see ADR-0010) | Phase 5 |
+| 2 | Model, connection and resolution of the 7" LCD | Phase 0 (LCD adapter in Phase 2) |
+| 4 | 5 V power supply: current rating and stability | Phase 0, before you energize the HAT |
+| 9 | Weather vendor, quota and location | Phase 2 |
+| 13 | Final polling and refresh intervals | Phase 2 (RFP §6.3 has proposed defaults) |
+| 14 (rest) | Initial widget catalog and composition (themes and fonts: [ADR-0016](0016-fonts-and-themes.md)) | Phase 1 uses the `price` widget; defined in Phase 2 |
+| 15 | Export, backup and key recovery | Before you implement export/import |
 
-## Plantilla
+## Template
 
 ```markdown
-# ADR-XXXX — Título
+# ADR-XXXX — Title
 
-- **Estado:** Propuesto | Aceptado | Pendiente | Reemplazado por ADR-YYYY
-- **Fecha:** AAAA-MM-DD
-- **Relacionado:** RFP §…, INV-…
+- **Status:** Proposed | Accepted | Partly accepted | Pending | Superseded by ADR-YYYY
+- **Date:** YYYY-MM-DD
+- **Related:** RFP §…, INV-…
 
-## Contexto
-## Decisión
-## Consecuencias
-## Preguntas abiertas
+## Context
+## Decision
+## Consequences
+## Open questions
 ```
