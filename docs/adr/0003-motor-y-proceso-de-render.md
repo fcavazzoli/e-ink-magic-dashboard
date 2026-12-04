@@ -1,33 +1,37 @@
 # ADR-0003 — Motor de render y proceso vs módulo
 
-- **Estado:** Pendiente (requiere benchmark en Pi 2)
+- **Estado:** Aceptado en parte (JSX con Satori, render por tile, contrato). **Pendiente:** rasterizador final y proceso aparte, según benchmark en Pi 2
 - **Fecha:** 2026-12-04
-- **Relacionado:** RFP §3.1, §9.2, §18.7; INV-005, INV-016
+- **Relacionado:** RFP §3.1, §9.2, §18.7; INV-005, INV-016; [ADR-0010](0010-plataforma-os-y-node.md), [ADR-0011](0011-widgets-y-providers-como-plugins.md), [ADR-0012](0012-display-profile.md); [revisión](../review-2026-12-04.md) F7
 
 ## Contexto
 
-Hay que convertir `dashboard + snapshots` en un frame estático 800×480 sin depender de un navegador abierto. La Pi 2 tiene 1 GB de RAM y CPU ARM de 32 bits; el RFP desaconseja Chromium como dependencia obligatoria.
+Hay que convertir `dashboard + snapshots` en un frame estático 800×480 sin navegador abierto, en una Pi 2 (1 GB, ARMv7, Node 22). El RFP desaconseja Chromium como dependencia obligatoria.
 
-## Lo que se decide ahora
+## Lo que está decidido (se puede implementar)
 
-- El contrato es fijo e independiente del motor: `renderDashboard(dashboard, snapshots, theme) → Frame` (rgb888, 800×480), determinista para la misma entrada.
-- La Fase 1 implementa el contrato con el candidato más simple que corra en la PC de desarrollo, detrás de esa función. Cambiar de motor no debe tocar `core`, `server` ni `editor`.
-- El render corre dentro de `apps/server` hasta que el benchmark diga lo contrario.
+- **Los widgets son JSX** ([ADR-0011](0011-widgets-y-providers-como-plugins.md)). El motor tiene que aceptar JSX: **Satori** (JSX → SVG) es el layout.
+- **Render por tile:** cada widget se renderiza a un bitmap RGBA de su caja; un widget que falla produce un tile de error sin romper el resto. Los tiles se componen por `zIndex` sobre el fondo en un `Frame` 800×480. El dithering se hace una sola vez, sobre el frame compuesto ([ADR-0012](0012-display-profile.md)).
+- **Contrato:** `renderDashboard(dashboard, snapshots, theme, ctx) → Frame`, determinista para la misma entrada (`ctx.now` redondeado al minuto).
+- **Fuentes:** registro del SDK con fuentes subset incluidas en el repo, cargadas una vez en memoria y reutilizadas. Sin fuentes del sistema.
+- Corre dentro de `apps/server` hasta que el benchmark diga lo contrario.
 
-## Candidatos a medir
+## Lo que decide el benchmark
 
-| Opción | A favor | En contra | A verificar en Pi 2 |
-|---|---|---|---|
-| Satori (JSX → SVG) + resvg-js (SVG → PNG) | Widgets escritos como JSX, cercanos al editor React; sin navegador | Subconjunto de CSS (flexbox); resvg-js es binario nativo | Que exista binario `linux-arm-gnueabihf` para la versión de Node elegida; tiempo y RAM por frame |
-| `@napi-rs/canvas` (Skia) | API Canvas conocida, rápido | Widgets dibujados a mano, no reutiliza JSX | Binario armv7; RAM |
-| Chromium headless | Máxima fidelidad con el editor | Pesado; desaconsejado por el RFP | Si arranca y en cuánto tiempo |
-| Worker Python/Pillow | Pillow muy probado en ARM; demos Waveshare en Python | Segundo lenguaje en el repo | Sólo si las opciones Node fallan |
+**Rasterizador SVG → bitmap:**
 
-## Criterio de decisión
+| Opción | A favor | En contra |
+|---|---|---|
+| `@resvg/resvg-js` (nativo) | Rápido; publica binario `linux-arm-gnueabihf` | Sin release desde 2.6.2 (marzo 2024): riesgo de mantenimiento |
+| `@resvg/resvg-wasm` | Mismo motor, sin binario nativo | Más lento |
+| `sharp` (libvips) | Mantenido, prebuild ARM, también compone y codifica PNG | Dependencia más grande |
 
-Medir en la Pi 2 real, con el dashboard de ejemplo de la Fase 1: tiempo de render, pico de RAM y si la API sigue respondiendo durante el render. Se elige la opción más simple que renderice en menos de ~10 s y no lleve el sistema a swap. Los umbrales los confirma tano.
+**Respaldo** si Satori no rinde: Chromium headless con el mismo JSX.
 
-## Preguntas abiertas
+**Caché de tiles por hash:** sólo si el benchmark muestra que re-renderizar todos los tiles en cada refresh es caro. La clave incluiría widget, versión, config, `SlotState` de cada slot, bytes de las imágenes, tamaño, tema, fuentes, `ctx` y versiones de SDK/renderer.
 
-- Umbral aceptable de tiempo y RAM.
-- Si el render bloquea la API, ¿worker thread o proceso aparte (`apps/display-agent`)?
+**Proceso aparte (worker):** sólo si el render bloquea la API de forma notable.
+
+## Criterio
+
+Benchmark **al final de la Fase 1**, en la Pi 2 real con Node 22, con el dashboard de ejemplo: tiempo por tile y por frame completo en frío (arranque y cambio de dashboard), pico de RAM, y latencia de la API durante el render. Se elige la opción más simple que renderice un frame en menos de ~10 s sin swap. Los umbrales los confirma tano.
