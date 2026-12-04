@@ -87,7 +87,7 @@ pnpm record <provider>         # grabar respuestas redactadas
 - Cuenta de GitHub: **fcavazzoli**. Repo: `fcavazzoli/e-ink-magic-dashboard`.
 - **No firmar commits** en este repo (`commit.gpgsign false`).
 - Push por SSH con el alias `github.com-fcavazzoli`: `git push git@github.com-fcavazzoli:fcavazzoli/e-ink-magic-dashboard.git <rama>`. Las claves de 1Password autentican con otra cuenta sin permiso de escritura.
-- Una rama por card. Commits con prefijo convencional (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
+- Una rama por card. Commits en inglés con prefijo convencional (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
 - La descripción de cada PR indica: **alcance, contrato modificado, tests, riesgo de hardware y criterios de aceptación** (RFP §19.15). Si toca una decisión, enlaza el ADR. Un PR de widget o provider incluye capturas del playground.
 
 ## Skills disponibles
@@ -106,4 +106,4 @@ Los skills `react-best-practices` y `composition-patterns` aplican a los widgets
 
 ## Idioma
 
-Documentación, ADRs y descripciones de PR en **español**. Identificadores de código en inglés.
+Documentación, ADRs y descripciones de PR en **español**. Identificadores de código, mensajes de commit, nombres de rama y títulos de PR en **inglés**.
