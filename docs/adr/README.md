@@ -32,8 +32,9 @@ To change a decision, make a new ADR that supersedes the old one. Mark the old A
 | [0016](0016-fonts-and-themes.md) | Fonts, emoji and theme values | Proposed | 14 (themes and fonts) |
 | [0017](0017-prepare-partial-refresh.md) | Prepare the partial refresh without implementing it | Proposed | — |
 | [0018](0018-phase-1-implementation-defaults.md) | Phase 1 implementation defaults | Proposed | — |
+| [0019](0019-it8951-fast-partial-profile.md) | Second e-paper profile with fast partial refresh (IT8951) | Proposed. Pending: tano buys the hardware and selects the size (7.8" or 10.3") | — |
 
-Reviews: [design patterns](../design-patterns.md), [10 reviewers](../review-2026-12-04.md).
+Reviews: [design patterns](../design-patterns.md), [10 reviewers](../review-2026-12-04.md). Research: [fast and partial refresh](../research/fast-refresh-2026-12-04.md).
 
 ## Pending decisions without an ADR yet
 
