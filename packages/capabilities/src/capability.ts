@@ -1,0 +1,69 @@
+import type { z } from 'zod';
+import type { Binding, CapabilityId, SnapshotKey } from '@magicdashboard/types';
+
+// A named data contract (ADR-0011, decision 3): the schema of the query, the schema of the
+// data and the canonical examples. Widgets and providers share only this.
+export type Capability<Q extends z.ZodObject, D extends z.ZodType> = {
+  id: CapabilityId;
+  query: Q;
+  data: D;
+  examples: { full: z.input<D>; minimal: z.input<D> };
+};
+
+export const defineCapability = <Q extends z.ZodObject, D extends z.ZodType>(c: {
+  id: string;
+  query: Q;
+  data: D;
+  examples: { full: z.input<D>; minimal: z.input<D> };
+}): Capability<Q, D> => ({ ...c, id: c.id as CapabilityId });
+
+// A value that `JSON.stringify` leaves out of an object and writes as `null` in an array.
+const isSkipped = (value: unknown): boolean =>
+  value === undefined || typeof value === 'function' || typeof value === 'symbol';
+
+const isPlainObject = (value: object): boolean => {
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+// JSON with the keys of each object in sorted order. Otherwise the output is the output of
+// `JSON.stringify` [PROPOSED, ADR-0018]: a property with the value `undefined`, a function or a
+// symbol is left out, and in an array it becomes `null`; a value with `toJSON` (for example a
+// `Date`) is written as the result of `toJSON`. A value that this function cannot write without
+// loss throws a `TypeError`: a top-level `undefined`, function or symbol, a `BigInt`, and an
+// object without `toJSON` whose prototype is not `Object.prototype` or `null` (for example a
+// `Map`, a `Set` or a class instance), because `JSON.stringify` would write it as `{}` and
+// different values would get the same key. `snapshotKey` uses it, and the `dataHash` of
+// card 1.19 can use it.
+export const canonicalJson = (value: unknown): string => {
+  if (isSkipped(value)) throw new TypeError(`canonicalJson cannot write a top-level ${typeof value}`);
+  if (typeof value === 'bigint') throw new TypeError('canonicalJson cannot write a BigInt');
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  const withToJson = value as { toJSON?: unknown };
+  if (typeof withToJson.toJSON === 'function') return canonicalJson((withToJson.toJSON as () => unknown).call(value));
+  if (Array.isArray(value)) return `[${value.map((item) => (isSkipped(item) ? 'null' : canonicalJson(item))).join(',')}]`;
+  if (!isPlainObject(value)) {
+    throw new TypeError(`canonicalJson cannot write an instance of ${value.constructor?.name ?? 'an unknown class'}`);
+  }
+  const entries = Object.keys(value)
+    .sort()
+    .flatMap((key) => {
+      const item = (value as Record<string, unknown>)[key];
+      return isSkipped(item) ? [] : [`${JSON.stringify(key)}:${canonicalJson(item)}`];
+    });
+  return `{${entries.join(',')}}`;
+};
+
+// The only function that makes a `SnapshotKey`. It applies the defaults of the query schema
+// (`cap.query.parse`), so `{symbol:'BTC'}` and `{symbol:'BTC', currency:'USD'}` give the same
+// key. A query that does not validate throws the `ZodError` of the schema.
+export const snapshotKey = <Q extends z.ZodObject, D extends z.ZodType>(
+  cap: Capability<Q, D>,
+  binding: Pick<Binding, 'providerId' | 'connectionId' | 'query'>,
+): SnapshotKey =>
+  canonicalJson({
+    providerId: binding.providerId,
+    capabilityId: cap.id,
+    connectionId: binding.connectionId ?? null,
+    query: cap.query.parse(binding.query),
+  }) as SnapshotKey;

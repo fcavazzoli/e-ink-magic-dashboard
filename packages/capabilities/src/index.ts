@@ -1,2 +1,5 @@
-// Empty package. Card 1.1 creates the structure; later cards add the code.
-export {};
+// @magicdashboard/capabilities: the data contracts between widgets and providers (ADR-0011).
+// Depends only on zod and @magicdashboard/types.
+export { canonicalJson, defineCapability, snapshotKey } from './capability.js';
+export type { Capability } from './capability.js';
+export { marketQuote } from './market-quote.js';

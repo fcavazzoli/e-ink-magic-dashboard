@@ -109,6 +109,8 @@ From the README of Satori 0.64.x (the exact version is pinned in the lockfile): 
 
 This block and the widget blocks compile with `tsc --strict --exactOptionalPropertyTypes` and Zod 4 together with the types from [architecture §5](../architecture.md#5-core-contracts) (verified 2026-12-04).
 
+> **Note (2026-12-04):** the code is different from the private `canonical` in this block. `packages/capabilities` exports `canonicalJson`. It writes the same text as `JSON.stringify` with sorted keys (it leaves out `undefined` properties and uses `toJSON`), and it throws on values without a JSON text that is not ambiguous (`Map`, `Set`, class instances, `BigInt`). Thus `{a: undefined}` and `{}` give the same key. This is a **[PROPOSED]** default, see [ADR-0018](0018-phase-1-implementation-defaults.md).
+
 ```ts
 // packages/capabilities/src/capability.ts — @magicdashboard/capabilities (zod, types)
 import { z } from 'zod';
