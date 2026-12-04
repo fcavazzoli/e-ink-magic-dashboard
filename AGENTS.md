@@ -53,7 +53,7 @@ Full guide: [ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md) (and `
 ## How to write code
 
 - **The safest and simplest way.** Use what exists (the Node standard library, established libraries) before you write your own code. Do not add abstractions without a second consumer.
-- **Monorepo with Turborepo** ([ADR-0001](docs/adr/0001-monorepo-turborepo.md)). Apps go in `apps/`, packages go in `packages/` ([ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md)). A package only imports what its `package.json` declares. ESLint enforces the boundaries between folders.
+- **Monorepo with Turborepo** ([ADR-0001](docs/adr/0001-monorepo-turborepo.md)). Apps go in `apps/`, packages go in `packages/` ([ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md)). A package only imports what its `package.json` declares. ESLint enforces the boundaries between folders. Exception: the repository tests in `tests/` and the scripts in `tools/` can import the source of a package by relative path ([ADR-0018](docs/adr/0018-phase-1-implementation-defaults.md), row "Font and theme tests").
 - **Patterns as functions.** In TypeScript, write Strategy, Template Method and Factory with functions and objects, not with class hierarchies. No Singletons: the composition root of the server makes and injects the instances. See [design-patterns.md](docs/design-patterns.md).
 - **Strict TypeScript.** Validate with Zod only at the edges (HTTP requests, provider responses, DB reads). Inside the system, trust the types. Do not repeat validations that the compiler already guarantees.
 - **Schema or API changes** must have a migration and tests (INV-019).
@@ -69,7 +69,7 @@ Full guide: [ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md) (and `
 
 ## Commands
 
-Use Node 22 (`.nvmrc`: 22.22.3) and pnpm 11.29.0 (`packageManager` of `package.json`). With a Node version outside `engines.node` (`>=22.13.0 <23`), `pnpm install` fails (`engineStrict`). For example, Node 22.12 also fails.
+Use Node 22 (`.nvmrc`: 22.22.3) and pnpm 11.29.0 (`packageManager` of `package.json`). With a Node version outside `engines.node` (`>=22.18.0 <23`), `pnpm install` fails (`engineStrict`). For example, Node 22.17 also fails. Node 22.18 is the first Node 22 version that runs the `.ts` scripts in `tools/` directly (type stripping on by default).
 
 These commands work now:
 
@@ -79,9 +79,11 @@ pnpm install --frozen-lockfile              # install with the lockfile, no chan
 pnpm turbo build test typecheck lint        # all packages + the repo tests in tests/
 pnpm turbo test --filter @magicdashboard/core   # one package only
 pnpm add --filter @magicdashboard/<pkg> <dep>   # writes an exact version (saveExact)
+pnpm licenses:check                         # each file in an assets/ folder has an entry in its licenses.json
+pnpm fonts:subset <folder>                  # make the subset fonts of packages/fonts from the static Inter TTF files
 ```
 
-`pnpm turbo test` also runs the repo tests in `tests/` (for example, the `allowBuilds` check). Run them through pnpm: they use the pnpm that runs them.
+`pnpm turbo test` also runs the repo tests in `tests/` (for example, the `allowBuilds` check, the license check of the assets and the glyph coverage of the fonts). Run them through pnpm: they use the pnpm that runs them.
 
 A dependency with an install script must be in `allowBuilds` of `pnpm-workspace.yaml`, or `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS`. To add an entry, a review by the maintainer is necessary ([ADR-0001](docs/adr/0001-monorepo-turborepo.md)).
 

@@ -1,0 +1,17 @@
+{
+  "Inter-Regular.ttf": {
+    "spdx": "OFL-1.1",
+    "origin": "Inter 4.1, https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip (sha256 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e), file extras/ttf/Inter-Regular.ttf, subset with `pnpm fonts:subset`",
+    "license": "OFL.txt"
+  },
+  "Inter-Bold.ttf": {
+    "spdx": "OFL-1.1",
+    "origin": "Inter 4.1, https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip (sha256 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e), file extras/ttf/Inter-Bold.ttf, subset with `pnpm fonts:subset`",
+    "license": "OFL.txt"
+  },
+  "OFL.txt": {
+    "spdx": "OFL-1.1",
+    "origin": "Inter 4.1, https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip, file LICENSE.txt, unchanged",
+    "license": "OFL.txt"
+  }
+}

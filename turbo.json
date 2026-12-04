@@ -14,13 +14,22 @@
       "dependsOn": ["^build"]
     },
     "//#typecheck": {
-      "inputs": ["tests/**", "tools/**", "tsconfig.json", "tsconfig.base.json", "vitest.config.ts", "eslint.config.js"]
+      "dependsOn": ["@magicdashboard/types#build"],
+      "inputs": [
+        "tests/**", "tools/**", "tsconfig.json", "tsconfig.base.json", "vitest.config.ts", "eslint.config.js",
+        "packages/fonts/src/**", "packages/display/src/**"
+      ]
     },
     "//#lint": {
       "inputs": ["tests/**", "tools/**", "vitest.config.ts", "eslint.config.js"]
     },
     "//#test": {
-      "inputs": ["tests/**", "tools/**", "vitest.config.ts", "eslint.config.js", "pnpm-workspace.yaml", "apps/*/package.json", "packages/*/package.json"]
+      "dependsOn": ["@magicdashboard/types#build"],
+      "inputs": [
+        "tests/**", "tools/**", "vitest.config.ts", "eslint.config.js", "pnpm-workspace.yaml", "apps/*/package.json", "packages/*/package.json",
+        "packages/fonts/**", "!packages/fonts/dist/**", "!packages/fonts/node_modules/**", "!packages/fonts/.turbo/**",
+        "packages/display/src/**", "apps/**/assets/**", "packages/**/assets/**"
+      ]
     }
   }
 }
