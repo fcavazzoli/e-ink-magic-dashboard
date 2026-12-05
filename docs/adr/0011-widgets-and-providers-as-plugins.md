@@ -297,11 +297,113 @@ What `render` receives:
 
 ### Provider
 
-The provider snippets show the shape. Their signatures (`defineProviderManifest`, `apiKey`, `defineProvider`, `ProviderError`, the `http` that the provider receives) are an **output** of the provider SDK card. That card adds them to this ADR, already compiled. `sdk/manifest` and `sdk/provider` re-export `z`, as `sdk/widget` does.
+`sdk/manifest` and `sdk/provider` re-export `z`, as `sdk/widget` does. Card 1.9 made the signatures below. They are taken from the compiled `.d.ts` files of `packages/sdk/dist` (reformatted, comments removed, some types written inline). The example at the end compiles: `packages/sdk/src/provider/types.test.ts` has the same code (with the `normalize` step written in the function), and `pnpm turbo typecheck` checks it.
+
+```ts
+// @magicdashboard/sdk/manifest — no network code, no provider runtime (the editor imports it)
+export type AnyCapability = Capability<z.ZodObject, z.ZodType>;
+export type ProviderAuth =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'apiKey'; readonly in: 'header' | 'query'; readonly name: string; readonly optional: boolean }
+  | { readonly kind: 'bearer'; readonly optional: boolean };
+export type ProviderQuota = { readonly perMinute?: number; readonly perMonth?: number };
+export type ProviderManifest<Cfg extends z.ZodObject = z.ZodObject> = {
+  readonly id: ProviderId;
+  readonly name: { readonly es: string; readonly en: string };
+  readonly auth: ProviderAuth;
+  readonly configSchema: Cfg;
+  readonly hosts: readonly string[];          // the only hosts that the `http` can request (HTTPS)
+  readonly quota: ProviderQuota;
+  readonly provides: readonly AnyCapability[];
+};
+export declare const noAuth: () => ProviderAuth;
+export declare const apiKey: (opts: { in: 'header' | 'query'; name: string; optional?: boolean }) => ProviderAuth;
+export declare const bearer: (opts?: { optional?: boolean }) => ProviderAuth;
+export declare const defineProviderManifest: <Cfg extends z.ZodObject>(m: ProviderManifestInput<Cfg>) => ProviderManifest<Cfg>;
+// Mock providers: the editor lists them from here (card 1.31)
+export declare const mockVariants: readonly ['full', 'minimal', 'error', 'slow'];
+export type MockVariant = (typeof mockVariants)[number];
+export declare const mockProviderId: (capabilityId: string, variant?: MockVariant) => ProviderId;
+export declare const mockManifest: (capability: AnyCapability, variant: MockVariant) => ProviderManifest<z.ZodObject<{}>>;
+export declare const mockManifests: (capabilities: readonly AnyCapability[]) => ProviderManifest<z.ZodObject<{}>>[];
+
+// @magicdashboard/sdk/provider — server only
+export declare class ProviderError extends Error {
+  readonly name = 'ProviderError';
+  readonly code: SlotErrorCode;
+  readonly status: number | undefined;
+  readonly retryAfterMs: number | undefined;
+  constructor(code: SlotErrorCode, message: string, options?: { status?: number; retryAfterMs?: number; cause?: unknown });
+  static fromStatus(status: number, options?: { retryAfterMs?: number; cause?: unknown }): ProviderError;
+}
+export declare const codeForStatus: (status: number) => SlotErrorCode;  // 401/403 auth, 429 rate_limited, 5xx upstream, else unknown
+export declare const toSlotError: (error: unknown) => SlotError;        // ProviderError → its code; anything else → unknown
+export declare const slotError: (code: SlotErrorCode, status?: number) => SlotError;  // the fixed text of the code
+
+export type AbortSignalLike = {
+  readonly aborted: boolean;
+  readonly reason: unknown;
+  addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void;
+  removeEventListener(type: 'abort', listener: () => void): void;
+};
+export type HttpRequest = {
+  method?: 'GET' | 'POST';
+  query?: Readonly<Record<string, string | number | boolean>>;
+  headers?: Readonly<Record<string, string>>;
+  body?: string;
+};
+export type HttpResponse = {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;  // names in lowercase
+  text(): Promise<string>;
+  json(): Promise<unknown>;
+};
+// What the composition root injects (card 1.17 implements it): an absolute https: URL, a response
+// for any status; a network failure throws ProviderError('network', ...).
+export type HttpClient = { request(url: string, init: HttpRequest & { signal: AbortSignalLike }): Promise<HttpResponse> };
+// What the provider receives: only a 2xx response; another status throws mapError(res) ?? ProviderError.fromStatus(status).
+export type Http = {
+  get(url: string, init?: Omit<HttpRequest, 'method' | 'body'>): Promise<HttpResponse>;
+  request(url: string, init?: HttpRequest): Promise<HttpResponse>;
+};
+export type MapError = (response: HttpResponse) => ProviderError | undefined;
+
+export type FetchContext<Q, Cfg> = { query: Q; config: Cfg; http: Http; signal: AbortSignalLike };
+export type FetchHandler<Cfg = Record<string, unknown>> = (ctx: FetchContext<Record<string, unknown>, Cfg>) => Promise<unknown>;
+export type ProviderDefinition<Cfg extends z.ZodObject> = {
+  fetch: Readonly<Record<string, FetchHandler<z.output<Cfg>>>>;  // one function for each capability of provides
+  mapError?: MapError;
+  testConnection?: (ctx: { config: z.output<Cfg>; http: Http; signal: AbortSignalLike }) => Promise<void>;
+};
+export type Provider<Cfg extends z.ZodObject = z.ZodObject> = ProviderDefinition<Cfg> & { readonly manifest: ProviderManifest<Cfg> };
+export type AnyProvider = Provider<z.ZodObject>;
+export declare const defineProvider: <Cfg extends z.ZodObject>(manifest: ProviderManifest<Cfg>, definition: ProviderDefinition<Cfg>) => Provider<Cfg>;
+export declare const fetcher: <C extends AnyCapability, Cfg = Record<string, unknown>>(
+  capability: C,
+  fn: (ctx: FetchContext<z.output<C['query']>, Cfg>) => Promise<z.input<C['data']>>,
+) => FetchHandler<Cfg>;
+
+export type Timers = { after(ms: number, callback: () => void): () => void };  // returns a cancel function
+export declare const systemTimers: () => Timers;
+export declare const PROVIDER_TIMEOUT_MS = 10000;
+export type ProviderResult<T> = { ok: true; data: T } | { ok: false; error: SlotError };
+export declare const runProvider: <D extends z.ZodType>(
+  provider: AnyProvider,
+  capability: Capability<z.ZodObject, D>,
+  options: { query: unknown; config: unknown; http: HttpClient; timers: Timers; timeoutMs?: number },
+) => Promise<ProviderResult<z.output<D>>>;
+export declare const SLOW_MOCK_DELAY_MS = 5000;
+export declare const mockProvider: (capability: AnyCapability, variant: MockVariant, options: { timers: Timers }) => AnyProvider;
+export declare const mockProviders: (capabilities: readonly AnyCapability[], options: { timers: Timers }) => AnyProvider[];
+```
+
+In the compiled files, `FetchHandler` and `testConnection` use a method type, so that a provider with a specific configuration is assignable to `AnyProvider`. The ids of the capabilities are not literal types (`CapabilityId`), so a plain function in `fetch` receives `query: Record<string, unknown>`. `fetcher(capability, fn)` gives `fn` the query type and the data type of the capability. `defineProvider` throws a `RangeError` when the module loads if `fetch` and `provides` do not have the same capabilities.
+
+The runner (`runProvider`) never throws. It validates the query (with the defaults of the schema) and the configuration, calls the fetch function, validates the data against the capability schema and gives a `SlotError` for each failure. The message of a `SlotError` is a fixed text of the SDK with the HTTP status, never the text of the provider or of the service: that text can contain a URL with a credential (AGENTS.md rule 9).
 
 ```ts
 // packages/providers/src/coingecko/manifest.ts — no network code
-import { defineProviderManifest, apiKey } from '@magicdashboard/sdk/manifest';
+import { defineProviderManifest, apiKey, z } from '@magicdashboard/sdk/manifest';
 import { marketQuote } from '@magicdashboard/capabilities';
 
 export const manifest = defineProviderManifest({
@@ -315,12 +417,26 @@ export const manifest = defineProviderManifest({
 });
 
 // packages/providers/src/coingecko/index.ts — server only
+import { defineProvider, fetcher, ProviderError } from '@magicdashboard/sdk/provider';
+
 export default defineProvider(manifest, {
   fetch: {
-    [marketQuote.id]: async ({ query, http, config }) => normalize(await http.get('/simple/price', { ... })),
+    [marketQuote.id]: fetcher(marketQuote, async ({ query, http }) => {
+      const res = await http.get('https://api.coingecko.com/api/v3/simple/price', {
+        query: { ids: query.symbol.toLowerCase(), vs_currencies: query.currency.toLowerCase() },
+      });
+      return normalize(await res.json());
+    }),
   },
-  mapError: (res) => (res.status === 429 ? rateLimited(res.headers['retry-after']) : undefined),
-  testConnection: async ({ http }) => { ... },
+  mapError: (res) => {
+    if (res.status !== 429) return undefined;
+    // Retry-After in seconds. An HTTP-date or no header → 60 s.
+    const seconds = Number(res.headers['retry-after']);
+    return ProviderError.fromStatus(429, { retryAfterMs: Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : 60_000 });
+  },
+  testConnection: async ({ http }) => {
+    await http.get('https://api.coingecko.com/api/v3/ping');
+  },
 });
 ```
 
@@ -329,7 +445,7 @@ export default defineProvider(manifest, {
 | What | How | Pattern | When |
 |---|---|---|---|
 | **Fetch skeleton** | auth → retries → `http` → **validate against the schema** → map errors → snapshot. The provider only requests and normalizes. | Template Method | Phase 1 |
-| **Timeout and retries** | `cockatiel` (or `p-retry`) with `AbortSignal.timeout`. A 429 obeys `Retry-After`. Other 4xx errors and schema errors get no retry. With `oauth2`, a 401 starts **one** token refresh before it becomes an auth error. | Decorator | Phase 1 (minimum), Phase 2 (full) |
+| **Timeout and retries** | `cockatiel` (or `p-retry`) with `AbortSignal.timeout`. Phase 1 (card 1.9): one attempt, timeout of 10 s through the injected `Timers` port, not `AbortSignal.timeout` ([ADR-0018](0018-phase-1-implementation-defaults.md), Proposed). A 429 obeys `Retry-After`. Other 4xx errors and schema errors get no retry. With `oauth2`, a 401 starts **one** token refresh before it becomes an auth error. | Decorator | Phase 1 (minimum), Phase 2 (full) |
 | **Quota** | Token bucket for each `(provider, connection)` from `quota`, with a persisted monthly counter. If the budget is not sufficient, the scheduler makes the intervals longer and the editor shows a warning. | Decorator | Phase 2 (before the first real provider) |
 | **Restricted network** | `http` gets only to the `hosts` of the manifest, through HTTPS. It validates each redirect again. It blocks private, loopback and link-local IPs after DNS resolution. It has size limits. It injects credentials and redacts them from logs and errors. | Proxy | Phase 1 |
 | **Auth** | `apiKey({ in, name })`, `bearer()`, and `oauth2` on `oauth4webapi` (Phase 4). Token refresh one at a time for each connection. The provider receives the applied credential, not the vault. | Strategy | 1 / 4 |

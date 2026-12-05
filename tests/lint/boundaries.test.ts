@@ -46,6 +46,16 @@ const rows: Row[] = [
     ],
   },
   {
+    row: '`sdk/manifest` → `zod`, `types`, `capabilities` (never the provider runtime)',
+    file: 'packages/sdk/src/manifest/fixture.ts',
+    allowed: importOf('@magicdashboard/capabilities'),
+    prohibited: [
+      // The editor imports `sdk/manifest`: a relative import of `sdk/provider` also fails.
+      { code: importOf('../provider/errors.js'), rule: boundary },
+      { code: importOf('@magicdashboard/sdk/provider'), rule: boundary },
+    ],
+  },
+  {
     row: '`widgets/src/<id>/` → `sdk/widget`, `capabilities`, `types`, its own files',
     file: 'packages/widgets/src/price/index.tsx',
     allowed: importOf('@magicdashboard/sdk/widget') + importOf('./format.js').replaceAll('value', 'other'),

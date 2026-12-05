@@ -11,6 +11,14 @@
     "./widget": {
       "types": "./dist/widget/index.d.ts",
       "default": "./dist/widget/index.js"
+    },
+    "./provider": {
+      "types": "./dist/provider/index.d.ts",
+      "default": "./dist/provider/index.js"
+    },
+    "./manifest": {
+      "types": "./dist/manifest/index.d.ts",
+      "default": "./dist/manifest/index.js"
     }
   },
   "scripts": {
