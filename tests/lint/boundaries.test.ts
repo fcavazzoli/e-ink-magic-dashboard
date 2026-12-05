@@ -245,6 +245,9 @@ describe('external modules: only the closed list of architecture §4', () => {
     ['packages/sdk/src/widget/fixture.ts', 'react'],
     ['packages/fonts/src/fixture.ts', 'zod'],
     ['packages/types/src/fixture.ts', 'vitest'],
+    ['packages/renderer/src/fixture.ts', 'sharp'],
+    ['packages/renderer/src/fixture.ts', 'node:http'],
+    ['packages/renderer/src/fixture.ts', 'vitest'],
   ])('%s cannot import %s', async (file, specifier) => {
     expect(await failingRules(file, importOf(specifier))).toEqual([imports]);
   });
@@ -257,8 +260,13 @@ describe('external modules: only the closed list of architecture §4', () => {
     ['packages/types/src/fixture.test.ts', 'vitest'],
     ['packages/widgets/src/price/price.test.tsx', 'vitest'],
     ['packages/providers/src/github/github.test.ts', 'vitest'],
-    // Rows that do not list their npm packages (Satori, a web framework) are not checked here.
+    // `renderer`: the closed list of ADR-0018 (ADR-0003 libraries, font file reading).
     ['packages/renderer/src/fixture.ts', 'satori'],
+    ['packages/renderer/src/fixture.ts', '@resvg/resvg-js'],
+    ['packages/renderer/src/fixture.ts', 'fast-png'],
+    ['packages/renderer/src/fixture.ts', 'node:fs/promises'],
+    ['packages/renderer/src/fixture.ts', 'node:module'],
+    ['packages/renderer/src/fixture.test.ts', 'vitest'],
   ])('%s can import %s', async (file, specifier) => {
     expect(await failingRules(file, importOf(specifier))).toEqual([]);
   });

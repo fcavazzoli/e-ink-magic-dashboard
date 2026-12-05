@@ -130,7 +130,7 @@ Source: [ADR-0015](adr/0015-types-package-and-dependencies.md). The graph has no
 | `providers/src/<id>/manifest.ts` | `sdk/manifest`, `capabilities`, `types`. **Never** network code. |
 | `providers/src/<id>/` (runtime) | `sdk/provider`, `sdk/manifest`, `capabilities`, `types`, its own files. **Never** global `fetch`: only the `http` that it receives. |
 | `core` | `types`, `capabilities`, `sdk/widget` (only the `WidgetRegistry` type) |
-| `renderer` | `types`, `fonts`, `sdk/widget` |
+| `renderer` | `types`, `fonts`, `sdk/widget`; npm and Node: `satori`, `@resvg/resvg-js`, `fast-png`, `node:fs/promises`, `node:module` **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md)) |
 | `display` (`.`) | `types` |
 | `display/adapters` | `types`, `display` |
 | `plugin-testing` | `types`, `capabilities`, `sdk`, `renderer`, `display` (`.`), `fonts` |

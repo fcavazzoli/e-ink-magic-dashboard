@@ -1,7 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { marketQuote } from '@magicdashboard/capabilities';
 import type { Ctx, SlotState, Theme } from '@magicdashboard/types';
-import { defineWidget, renderWidget, slot, StaleBadge, z, type Assets, type WidgetRegistry } from './index.js';
+import {
+  defineWidget,
+  NotAvailableTile,
+  renderWidget,
+  slot,
+  StaleBadge,
+  withUnsyncedIndicator,
+  z,
+  type Assets,
+  type WidgetRegistry,
+} from './index.js';
 
 type Quote = z.output<typeof marketQuote.data>;
 
@@ -203,6 +213,19 @@ describe('renderWidget, unsynced clock', () => {
   it('with a synced clock returns the tree of render as it is', () => {
     const tree = renderWidget(priceWidget(() => 'widget'), props({ quote: ok }));
     expect(tree).toBe('widget');
+  });
+});
+
+describe('NotAvailableTile', () => {
+  it('says that the widget is not available, in the language of the locale, in a theme color', () => {
+    expect(textsOf(NotAvailableTile({ size, theme, ctx: synced }))).toEqual(['Not available']);
+    expect(textsOf(NotAvailableTile({ size, theme, ctx: { ...synced, locale: 'es-AR' } }))).toEqual(['No disponible']);
+    expect(stylesOf(NotAvailableTile({ size, theme, ctx: synced }))).toContain(theme.colors.muted);
+  });
+
+  it('gets the unsynced indicator through withUnsyncedIndicator', () => {
+    const tree = withUnsyncedIndicator(NotAvailableTile({ size, theme, ctx: unsynced }), { size, theme, ctx: unsynced });
+    expect(textsOf(tree)).toEqual(['Not available', 'Time not synced']);
   });
 });
 

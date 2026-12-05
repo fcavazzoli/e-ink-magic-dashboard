@@ -17,6 +17,7 @@ const texts = {
     loading: 'Cargando…',
     stale: 'Desactualizado',
     unsynced: 'Hora no sincronizada',
+    notAvailable: 'No disponible',
     errors: {
       auth: 'Error de autenticación',
       rate_limited: 'Límite de solicitudes',
@@ -32,6 +33,7 @@ const texts = {
     loading: 'Loading…',
     stale: 'Stale',
     unsynced: 'Time not synced',
+    notAvailable: 'Not available',
     errors: {
       auth: 'Authentication error',
       rate_limited: 'Rate limited',
@@ -71,6 +73,13 @@ export const UnboundTile = (props: TileProps): WidgetElement =>
 /** Tile of a required slot that was never fetched. */
 export const LoadingTile = (props: TileProps): WidgetElement =>
   tile(props, props.theme.colors.muted, texts[languageOf(props.ctx)].loading);
+
+/**
+ * Tile of a widget instance that the renderer cannot draw: its `widgetType` is not in the
+ * registry [PROPOSED, ADR-0018].
+ */
+export const NotAvailableTile = (props: TileProps): WidgetElement =>
+  tile(props, props.theme.colors.muted, texts[languageOf(props.ctx)].notAvailable);
 
 /**
  * Tile of a required slot that failed and has no value. It shows a fixed text for the error

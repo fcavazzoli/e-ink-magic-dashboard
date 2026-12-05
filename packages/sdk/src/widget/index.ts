@@ -20,6 +20,6 @@ export type {
 } from './define.js';
 export type { JsxElement, StyleValue, WidgetChild, WidgetElement } from './element.js';
 export { fmt } from './fmt.js';
-export { renderWidget } from './render.js';
+export { renderWidget, withUnsyncedIndicator } from './render.js';
 export { toSlotState } from './slot-state.js';
-export { ErrorTile, LoadingTile, StaleBadge, UnboundTile, UnsyncedIndicator } from './tiles.js';
+export { ErrorTile, LoadingTile, NotAvailableTile, StaleBadge, UnboundTile, UnsyncedIndicator } from './tiles.js';

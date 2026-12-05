@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./resvg": {
+      "types": "./dist/resvg/index.d.ts",
+      "default": "./dist/resvg/index.js"
     }
   },
   "scripts": {
@@ -14,5 +18,16 @@
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@magicdashboard/fonts": "workspace:*",
+    "@magicdashboard/sdk": "workspace:*",
+    "@magicdashboard/types": "workspace:*",
+    "@resvg/resvg-js": "2.6.2",
+    "fast-png": "8.0.0",
+    "satori": "0.64.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7"
   }
 }

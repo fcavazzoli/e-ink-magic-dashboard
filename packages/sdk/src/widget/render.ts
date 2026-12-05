@@ -1,6 +1,6 @@
 import type { z } from 'zod';
-import type { SlotError, SlotState } from '@magicdashboard/types';
-import type { AnySlot, RenderProps, WidgetDefinition, WidgetInput } from './define.js';
+import type { Ctx, SlotError, SlotState, Theme } from '@magicdashboard/types';
+import type { AnySlot, RenderProps, Size, WidgetDefinition, WidgetInput } from './define.js';
 import type { JsxElement } from './element.js';
 import { ErrorTile, LoadingTile, UnboundTile, UnsyncedIndicator } from './tiles.js';
 
@@ -48,6 +48,25 @@ const blockingOf = (value: SlotState<unknown> | SlotState<unknown>[]): Blocking 
 };
 
 /**
+ * Adds the fixed "time not synced" indicator in the bottom-right corner of a tile when
+ * `ctx.now = null`; with a synced clock it returns `content` with no change. `renderWidget`
+ * uses it, and the renderer uses it for the tiles that it draws itself (error and "not
+ * available") [PROPOSED, ADR-0018].
+ */
+export const withUnsyncedIndicator = (content: JsxElement, { size, theme, ctx }: { size: Size; theme: Theme; ctx: Ctx }): JsxElement => {
+  if (ctx.now !== null) return content;
+  // The content comes first, so the indicator is drawn on top of it.
+  return {
+    type: 'div',
+    props: {
+      style: { display: 'flex', position: 'relative', width: size.w, height: size.h },
+      children: [content, UnsyncedIndicator({ theme, ctx })],
+    },
+    key: null,
+  };
+};
+
+/**
  * Draws a widget. If a required slot is `unbound`, `loading` or `error`, it draws the standard
  * tile of that state and does not call `def.render`. An optional slot reaches `render` in any
  * state (`unbound` when `data` has no entry for it); a many slot reaches it as a list of at
@@ -75,14 +94,5 @@ export const renderWidget = <S extends Record<string, AnySlot>, Cfg extends z.Zo
   else if (blocking.status === 'loading') content = LoadingTile({ size, theme, ctx });
   else content = UnboundTile({ size, theme, ctx });
 
-  if (ctx.now !== null) return content;
-  // The content comes first, so the indicator is drawn on top of it.
-  return {
-    type: 'div',
-    props: {
-      style: { display: 'flex', position: 'relative', width: size.w, height: size.h },
-      children: [content, UnsyncedIndicator({ theme, ctx })],
-    },
-    key: null,
-  };
+  return withUnsyncedIndicator(content, { size, theme, ctx });
 };

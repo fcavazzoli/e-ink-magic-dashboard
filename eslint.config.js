@@ -74,6 +74,11 @@ const manifestImports =
 const leafImports = (name, allowed) =>
   `\`${name}\` imports no npm package or Node API other than ${allowed} (docs/architecture.md §4).`;
 
+// The external modules of `renderer` [PROPOSED, ADR-0018]: Satori, the default rasterizer, the
+// PNG encoder (ADR-0003) and the Node APIs that read the font files of `packages/fonts`.
+const rendererModules = ['satori', '@resvg/resvg-js', 'fast-png', 'node:fs/promises', 'node:module'];
+const rendererImports = leafImports('renderer', rendererModules.map((name) => `\`${name}\``).join(', '));
+
 const ownFiles = {
   paths: [],
   patterns: [
@@ -281,6 +286,16 @@ export default defineConfig(
   {
     files: [testsIn('packages/capabilities/src')],
     rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod', 'vitest'], leafImports('capabilities', '`zod`'))) },
+  },
+  // `renderer`: the npm packages of ADR-0003 and the Node APIs that read the font files
+  // [PROPOSED, ADR-0018]. Its tests can also import `vitest`.
+  {
+    files: [sourcesIn('packages/renderer/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(rendererModules, rendererImports)) },
+  },
+  {
+    files: [testsIn('packages/renderer/src')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal([...rendererModules, 'vitest'], rendererImports)) },
   },
   {
     files: [sourcesIn('packages/sdk/src')],
