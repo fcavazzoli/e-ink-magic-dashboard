@@ -81,7 +81,10 @@ pnpm turbo test --filter @magicdashboard/core   # one package only
 pnpm add --filter @magicdashboard/<pkg> <dep>   # writes an exact version (saveExact)
 pnpm licenses:check                         # each file in an assets/ folder has an entry in its licenses.json
 pnpm fonts:subset <folder>                  # make the subset fonts of packages/fonts from the static Inter TTF files
+pnpm render <dashboard.json> --now <iso>    # 800×480 PNG of a dashboard with mock data (example: apps/server/scripts/examples/price.json)
 ```
+
+`pnpm render` builds the packages that it needs, runs the mock providers and writes `<dashboard file name>.png` in the current folder (`--out <file.png>` to change it). Options: `--profile file` (the only profile now: `hat-e` is deferred), `--locale` (default `en-US`) and `--time-zone` (default `UTC`). It never reads the machine time and never touches a display.
 
 `pnpm turbo test` also runs the repo tests in `tests/` (for example, the `allowBuilds` check, the license check of the assets and the glyph coverage of the fonts). Run them through pnpm: they use the pnpm that runs them.
 
@@ -92,7 +95,6 @@ These commands are planned. They are **not available yet**:
 ```bash
 pnpm turbo dev                 # server + editor in development mode (cards 1.24, 1.28)
 pnpm turbo gen widget|provider|capability   # make and register a plugin (card 1.36)
-pnpm render <dashboard.json>   # 800×480 PNG of a dashboard (card 1.13)
 pnpm preview <widget>          # PNGs of a widget with its examples (card 1.36)
 pnpm --filter @magicdashboard/widgets test <id>  # plugin-testing kit for a widget (card 1.35)
 pnpm golden:update             # make the golden images again (container, card 1.35)

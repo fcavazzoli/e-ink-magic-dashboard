@@ -16,6 +16,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@magicdashboard/types": "workspace:*"
+    "@magicdashboard/types": "workspace:*",
+    "fast-png": "8.0.0"
   }
 }

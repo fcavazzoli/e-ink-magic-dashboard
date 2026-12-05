@@ -16,7 +16,13 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@magicdashboard/types": "workspace:*"
+    "@magicdashboard/capabilities": "workspace:*",
+    "@magicdashboard/core": "workspace:*",
+    "@magicdashboard/display": "workspace:*",
+    "@magicdashboard/renderer": "workspace:*",
+    "@magicdashboard/sdk": "workspace:*",
+    "@magicdashboard/types": "workspace:*",
+    "@magicdashboard/widgets": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "22.20.7"

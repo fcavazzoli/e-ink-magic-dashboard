@@ -12,7 +12,8 @@
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "test": "vitest run",
     "fonts:subset": "node tools/fonts/subset.ts",
-    "licenses:check": "node tools/licenses/check.ts"
+    "licenses:check": "node tools/licenses/check.ts",
+    "render": "turbo run build --filter=@magicdashboard/server^... --output-logs=errors-only && node apps/server/scripts/render.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -327,6 +327,19 @@ export default defineConfig(
     files: [testsIn('packages/renderer/src')],
     rules: { 'no-restricted-imports': restrictedImports(onlyExternal([...rendererModules, 'vitest'], rendererImports)) },
   },
+  // `display` (`.`): pure, it also runs in the browser (editor). Only `fast-png`, for the
+  // `encode` of the file profile [PROPOSED, ADR-0018, card 1.13]: no Node API. Its tests can
+  // also import `vitest`. The adapters (`src/adapters/`, server only) are not in this list.
+  {
+    files: [sourcesIn('packages/display/src')],
+    ignores: [sourcesIn('packages/display/src/adapters')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['fast-png'], leafImports('display', '`fast-png`'))) },
+  },
+  {
+    files: [testsIn('packages/display/src')],
+    ignores: [sourcesIn('packages/display/src/adapters')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['fast-png', 'vitest'], leafImports('display', '`fast-png`'))) },
+  },
   // `core`: from `sdk/widget`, only types and the pure `toSlotState` (`resolveSlots`). Not the
   // render code of the SDK: `core` validates and resolves, the renderer draws [PROPOSED,
   // ADR-0018, card 1.12]. Its tests (and their fixtures in `src/test-support.ts`) can also

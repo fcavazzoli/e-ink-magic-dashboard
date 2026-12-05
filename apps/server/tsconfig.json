@@ -1,9 +1,14 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "src",
     "outDir": "dist",
-    "types": ["node"]
+    "types": ["node"],
+    // The `pnpm render` CLI in scripts/ runs with the type stripping of Node 22 (no build),
+    // so its relative imports end in `.ts`. Only the typecheck reads this file with scripts/;
+    // the build (tsconfig.build.json) compiles only src/.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true
   },
-  "include": ["src"]
+  "include": ["src", "scripts"]
 }

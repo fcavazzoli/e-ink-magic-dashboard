@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "example-price",
+  "name": "Example: price with mock data",
+  "canvas": { "width": 800, "height": 480, "background": "bg" },
+  "widgets": [
+    {
+      "instanceId": "btc",
+      "widgetType": "price",
+      "widgetVersion": 1,
+      "layout": { "x": 40, "y": 40, "w": 480, "h": 240, "zIndex": 0 },
+      "config": { "changeWindow": "24h" },
+      "bindings": { "quote": { "providerId": "mock:market.quote", "query": { "symbol": "BTC", "currency": "USD" } } }
+    },
+    {
+      "instanceId": "btc-minimal",
+      "widgetType": "price",
+      "widgetVersion": 1,
+      "layout": { "x": 540, "y": 40, "w": 220, "h": 120, "zIndex": 0 },
+      "config": { "changeWindow": "7d" },
+      "bindings": { "quote": { "providerId": "mock:market.quote:minimal", "query": { "symbol": "BTC" } } }
+    }
+  ],
+  "updatedAt": "2026-12-04T12:00:00Z"
+}

@@ -197,6 +197,10 @@ describe('the `pnpm render` CLI (apps/server/scripts)', () => {
 
   it('never imports the display adapters', async () => {
     expect(await failingRules('apps/server/scripts/render.ts', importOf('@magicdashboard/display/adapters'))).toEqual([boundary]);
+    // The resolver does not read `exports`: the rule holds also when `display` exports `./adapters`.
+    expect(await failingRules('apps/server/scripts/render-cli.ts', importOf('../../../packages/display/src/adapters/file/index.js'))).toEqual([
+      boundary,
+    ]);
   });
 });
 
@@ -257,6 +261,9 @@ describe('external modules: only the closed list of architecture §4', () => {
     ['packages/renderer/src/fixture.ts', 'sharp'],
     ['packages/renderer/src/fixture.ts', 'node:http'],
     ['packages/renderer/src/fixture.ts', 'vitest'],
+    // `display` (`.`) runs in the browser: no Node API, only `fast-png` (ADR-0018, card 1.13).
+    ['packages/display/src/fixture.ts', 'node:fs'],
+    ['packages/display/src/fixture.ts', 'satori'],
   ])('%s cannot import %s', async (file, specifier) => {
     expect(await failingRules(file, importOf(specifier))).toEqual([imports]);
   });
@@ -276,6 +283,8 @@ describe('external modules: only the closed list of architecture §4', () => {
     ['packages/renderer/src/fixture.ts', 'node:fs/promises'],
     ['packages/renderer/src/fixture.ts', 'node:module'],
     ['packages/renderer/src/fixture.test.ts', 'vitest'],
+    ['packages/display/src/fixture.ts', 'fast-png'],
+    ['packages/display/src/fixture.test.ts', 'vitest'],
   ])('%s can import %s', async (file, specifier) => {
     expect(await failingRules(file, importOf(specifier))).toEqual([]);
   });

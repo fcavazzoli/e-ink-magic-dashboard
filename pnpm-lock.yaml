@@ -55,9 +55,27 @@ importers:
 
   apps/server:
     dependencies:
+      '@magicdashboard/capabilities':
+        specifier: workspace:*
+        version: link:../../packages/capabilities
+      '@magicdashboard/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@magicdashboard/display':
+        specifier: workspace:*
+        version: link:../../packages/display
+      '@magicdashboard/renderer':
+        specifier: workspace:*
+        version: link:../../packages/renderer
+      '@magicdashboard/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@magicdashboard/types':
         specifier: workspace:*
         version: link:../../packages/types
+      '@magicdashboard/widgets':
+        specifier: workspace:*
+        version: link:../../packages/widgets
     devDependencies:
       '@types/node':
         specifier: 22.20.7
@@ -89,6 +107,9 @@ importers:
       '@magicdashboard/types':
         specifier: workspace:*
         version: link:../types
+      fast-png:
+        specifier: 8.0.0
+        version: 8.0.0
 
   packages/fonts: {}
 
