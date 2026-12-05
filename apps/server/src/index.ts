@@ -26,3 +26,18 @@ export type { HttpFailure } from './http/errors.js';
 export { createHttpClient } from './http/http-client.js';
 export { createSystemResolver } from './http/resolver.js';
 export type { ResolvedAddress, Resolver } from './http/resolver.js';
+// The JSON store (card 1.14): repositories behind interfaces, atomic writes, the migration runner.
+export { BACKUP_FOLDER, BACKUP_PENDING_MARKER, CURRENT_STORE_FORMAT_VERSION, STORE_FILES, openJsonStore } from './store/json-store.js';
+export type { OpenJsonStoreOptions, OpenJsonStoreResult, RawStoreFiles, StoreFormatMigrations } from './store/json-store.js';
+export { CURRENT_DASHBOARD_SCHEMA_VERSION } from './store/migrate-dashboard.js';
+export type { StoreFile, StoreFs } from './store/atomic-file.js';
+export { StoreError } from './store/store-error.js';
+export type {
+  DashboardRepository,
+  DeviceSettings,
+  DeviceSettingsRepository,
+  LastRefresh,
+  LastRefreshRepository,
+  SnapshotRepository,
+  Store,
+} from './store/repositories.js';

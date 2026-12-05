@@ -4,9 +4,11 @@
 - **Date:** 2026-12-04
 - **Related:** RFP §6.4, §13, §14; INV-002, INV-003, INV-013, INV-014, INV-019; [ADR-0010](0010-os-platform-and-node.md), [ADR-0013](0013-release-and-updates.md); [review](../review-2026-12-04.md)
 
+> **Note (2026-12-05): the Database part is superseded.** tano (the owner) decided that the store uses **JSON files, not SQLite**. Reason: `better-sqlite3` v13 has no armv7 prebuild, and card 1.2 (CI, which must compile it) is not done; JSON files are the simplest store. Card 1.14 builds it in `apps/server`: one JSON file for each store in `dataDir`, repositories behind interfaces (so the store can change later), atomic writes (temporary file → `fsync` → `rename` → `fsync` of the folder), Zod validation on read, a `formatVersion` in `meta.json` in place of `PRAGMA user_version`, and a copy of the files to `dataDir/backup/` before a migration in place of `VACUUM INTO`. The details are defaults in [ADR-0018](0018-phase-1-implementation-defaults.md) (rows "JSON store …"), all **[PROPOSED]**. The section "Database" below stays as a record. The section "Secrets" does not change, and the vault stays blocked until [ADR-0006](0006-authentication-and-pairing.md) is accepted (AGENTS.md rule 14).
+
 ## Decision
 
-### Database
+### Database (superseded, see the note above)
 
 - **SQLite with `better-sqlite3`** (Node 22 has `node:sqlite` only as experimental, [ADR-0010](0010-os-platform-and-node.md)). The queries are behind repositories in `apps/server`.
 - **Compilation for the Pi (mandatory):** `better-sqlite3` v13 does not publish a `linux-arm` (armv7) prebuild. The last version with one was v12.12.0. Thus, CI compiles the native modules for the release artifact inside a QEMU `arm32v7` container with Debian trixie armhf (`arm32v7/debian:trixie`, the same glibc as Raspberry Pi OS Trixie; there is no official Raspberry Pi OS image) **[PROPOSED]** ([ADR-0013](0013-release-and-updates.md), [ADR-0018](0018-phase-1-implementation-defaults.md)). This is not an optional fallback: it is the only path. The Pi never compiles.

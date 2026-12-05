@@ -17,7 +17,7 @@ To change a decision, make a new ADR that supersedes the old one. Mark the old A
 | [0001](0001-monorepo-turborepo.md) | Monorepo with Turborepo, TypeScript, pnpm, Vitest and pinned dependencies | Accepted (Turborepo, project rule; scope `@magicdashboard`, tano, 2026-12-04) / Proposed (TypeScript, pnpm, Vitest, `allowBuilds`) | — |
 | [0002](0002-package-structure.md) | Package structure | Superseded by [ADR-0011](0011-widgets-and-providers-as-plugins.md) (2026-12-04) | — |
 | [0003](0003-render-engine-and-process.md) | Render engine and process versus module | Partly accepted (JSX with Satori, render per tile, contract). Proposed: default rasterizer (`@resvg/resvg-js` behind a port), PNG with `fast-png`, and benchmark thresholds. Pending: final choice after the benchmark on the Pi 2 at the end of Phase 1 (rasterizer and separate process) | 7 |
-| [0004](0004-persistence-and-secrets.md) | SQLite (`better-sqlite3`), durability and encryption of secrets | Proposed (the policy for backup and key recovery is still pending, RFP §18.15) | 15 (partial) |
+| [0004](0004-persistence-and-secrets.md) | SQLite (`better-sqlite3`), durability and encryption of secrets (Database part superseded on 2026-12-05: JSON files, card 1.14) | Proposed (the policy for backup and key recovery is still pending, RFP §18.15) | 15 (partial) |
 | [0005](0005-refresh-coordinator.md) | Refresh coordinator, event bus and commands | Accepted (tano, 2026-12-04). Proposed: coalescing window, retries and backoff | 13 (partial) |
 | [0006](0006-authentication-and-pairing.md) | Administration authentication, pairing and TLS on the LAN | Pending | 10, 11 |
 | [0007](0007-onboarding-wifi.md) | Onboarding and Wi-Fi change, privileged helper | Pending | 3, 16 |

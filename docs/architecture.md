@@ -45,7 +45,7 @@ flowchart LR
 
   subgraph Pi["Raspberry Pi — apps/server (one Node process)"]
     API[HTTP API]
-    Repo[(SQLite)]
+    Repo[(JSON files)]
     Vault[Secrets vault]
     Sched[On-demand scheduler]
     subgraph SDK["Provider runtime (SDK)"]
@@ -344,7 +344,7 @@ The Pi 2 has no RTC. Until `time.synced`:
 4. **Quota** per `(provider, connection)` with a token bucket and a persisted monthly counter ([ADR-0011](adr/0011-widgets-and-providers-as-plugins.md), Decision 4).
 5. Only one request in flight per key. A sequence number prevents a late response from overwriting a newer snapshot.
 6. The SDK executes the skeleton: auth → retries with timeout → `http` with allowlist → validation against the schema → error mapping.
-7. Each successful request updates `fetchedAt` (a small write). The system writes the full data again **only if its hash changed**. It publishes `snapshot.updated` if the hash changed **or** if the snapshot goes from stale back to fresh. If the request fails, the system keeps the last valid value and saves `lastError`. A timer publishes `snapshot.stale` when the age is more than the smallest `maxAgeMs` of the widgets that use the key. The `stale` state of each slot is calculated at render time (§5).
+7. Each successful request updates `fetchedAt` (in memory; since card 1.14 the snapshot file is written only when the data hash or the error code changes, [ADR-0018](adr/0018-phase-1-implementation-defaults.md) **[PROPOSED]**). The system writes the full data again **only if its hash changed**. It publishes `snapshot.updated` if the hash changed **or** if the snapshot goes from stale back to fresh. If the request fails, the system keeps the last valid value and saves `lastError`. A timer publishes `snapshot.stale` when the age is more than the smallest `maxAgeMs` of the widgets that use the key. The `stale` state of each slot is calculated at render time (§5).
 8. If the data contains an `imageRef`, the server downloads the image with the `http` of the provider that supplied it (its `hosts`, same rules). It makes the image smaller to the maximum tile size and caches it by hash (LRU with a limit). At render time, `assets.resolve` returns a data URI that is already loaded: Satori never downloads anything.
 
 **Start-up:** the system does not request keys that have a snapshot that is still fresh. It spreads the other requests with jitter. The first data refresh waits for a short window, so that the cooldown is not used for old data.
@@ -369,7 +369,7 @@ API, buttons (if present) or system tasks → dispatcher → validates `confirme
 
 ### Editing
 
-Editor → `PUT /api/dashboards/:id` → validation → SQLite (`schemaVersion`) → `dashboard.changed`. The editor draws the widgets in the DOM with the same JSX (Satori CSS reset and the same fonts from `packages/fonts`). The server makes the exact preview and the quantized preview (`POST /api/dashboards/:id/preview?profile=hat-e`). This endpoint uses only the pure part of the profile and never touches the display. Undo/redo is a history of immutable documents in the editor.
+Editor → `PUT /api/dashboards/:id` → validation → JSON store (`schemaVersion`) → `dashboard.changed`. The editor draws the widgets in the DOM with the same JSX (Satori CSS reset and the same fonts from `packages/fonts`). The server makes the exact preview and the quantized preview (`POST /api/dashboards/:id/preview?profile=hat-e`). This endpoint uses only the pure part of the profile and never touches the display. Undo/redo is a history of immutable documents in the editor.
 
 Endpoints that the editor needs in Phase 1, in addition to the CRUD: `GET /api/display/state` (coordinator state and next refresh, in wall-clock time), `GET /api/data/:instanceId` (`SlotState` of each slot), `POST /api/commands` (only non-destructive commands until [ADR-0006](adr/0006-authentication-and-pairing.md)) `GET /api/providers` (manifests and mocks) and `GET /api/assets/:hash` (images from the cache and files from the `assets/` of the widgets, same origin, for the CSP). The editor forms validate with an rjsf validator that wraps the Zod schema (`safeParse`), with no `new Function`, so that the strict CSP stays intact **[PROPOSED]**.
 
@@ -404,7 +404,7 @@ Full threat model: `docs/security/threat-model.md` (Phase 1 card, before the API
 - Displays: `DisplayProfile` ([ADR-0012](adr/0012-display-profile.md)); E6 format ([ADR-0009](adr/0009-e6-format-hat-e.md)); LCD through `/dev/fb0`.
 - Raspberry Pi OS Trixie and Node 22 on the Pi 2 ([ADR-0010](adr/0010-os-platform-and-node.md)), with limits on `--max-old-space-size` and systemd `MemoryMax`; zram instead of swap on the SD card.
 - **Releases and updates:** armv7 artifact built in CI (native modules compile in a QEMU `arm32v7` container with Trixie), installation with symlink, backup before migration, automatic rollback ([ADR-0013](adr/0013-release-and-updates.md)).
-- **SD card:** SQLite in WAL with `synchronous=NORMAL`; atomic writes with `fsync` of file and directory; snapshot write only if it changed; periodic pruning of `RefreshHistory` and `AuditEvent`; image cache with LRU; journald with a limit.
+- **SD card:** the store is JSON files in `dataDir` (owner decision, 2026-12-05, card 1.14; [ADR-0004](adr/0004-persistence-and-secrets.md) note); atomic writes with `fsync` of file and directory; snapshot file write only if the durable part changed (the data hash or the code of `lastError`; `observedAt`, `fetchedAt`, `lastAttemptAt` and `seq` stay in memory until the next write) **[PROPOSED]**; periodic pruning of `RefreshHistory` and `AuditEvent`; image cache with LRU; journald with a limit.
 - **systemd:** `Restart=on-failure`, `WatchdogSec` (the server sends a ping), orderly shutdown that puts the panel to sleep.
 - **Observability (RFP §14):** `/api/health` with separate status for server, network, providers and display; metrics for render, refresh, SPI/BUSY failures, RAM/CPU, last update per slot and auth errors; logs with job id and render id.
 
