@@ -82,7 +82,24 @@ importers:
 
   packages/fonts: {}
 
-  packages/plugin-testing: {}
+  packages/plugin-testing:
+    dependencies:
+      '@magicdashboard/display':
+        specifier: workspace:*
+        version: link:../display
+      '@magicdashboard/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      '@magicdashboard/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@magicdashboard/types':
+        specifier: workspace:*
+        version: link:../types
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
 
   packages/providers: {}
 
@@ -129,7 +146,21 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/widgets: {}
+  packages/widgets:
+    dependencies:
+      '@magicdashboard/capabilities':
+        specifier: workspace:*
+        version: link:../capabilities
+      '@magicdashboard/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@magicdashboard/types':
+        specifier: workspace:*
+        version: link:../types
+    devDependencies:
+      '@magicdashboard/plugin-testing':
+        specifier: workspace:*
+        version: link:../plugin-testing
 
 packages:
 

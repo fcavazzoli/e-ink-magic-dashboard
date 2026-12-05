@@ -10,3 +10,5 @@ export { encodePng } from './png.js';
 export type { Rasterize } from './rasterize.js';
 export { DisallowedTreeError, renderDashboard, renderTile } from './render.js';
 export type { DashboardSlots, InstanceSlots, RenderOptions } from './render.js';
+export { expand, walkTexts } from './tree.js';
+export type { ExpandedNode, HostElement } from './tree.js';
