@@ -175,3 +175,44 @@ describe('custom rule: the `src` of a widget image comes from `assets` (magicdas
     expect(await failingRules('apps/editor/src/preview.tsx', code)).toEqual([]);
   });
 });
+
+describe('the loopback client of the provider http is only for tests (card 1.17)', () => {
+  const loopbackImport = "import { createLoopbackHttpClient } from '../http/loopback.js';\nexport const make = createLoopbackHttpClient;\n";
+  const modeImport = "import { makeHttpClient } from '../http/client.js';\nexport const make = makeHttpClient;\n";
+
+  it.each([
+    ['apps/server/src/scheduler/scheduler.ts', loopbackImport],
+    ['apps/server/src/scheduler/scheduler.ts', modeImport],
+    ['apps/server/scripts/record.ts', loopbackImport.replace('../http/', '../src/http/')],
+  ])('fails in %s', async (file, code) => {
+    expect(await failingRules(file, code)).toContain('no-restricted-imports');
+  });
+
+  it.each([
+    ['apps/server/src/scheduler/scheduler.test.ts', loopbackImport],
+    ['apps/server/src/http/http-client.ts', modeImport.replace('../http/', './')],
+    [
+      'apps/server/src/scheduler/scheduler.ts',
+      "import { HTTP_TIMEOUT_MS } from '../http/client.js';\nexport const ms = HTTP_TIMEOUT_MS;\n",
+    ],
+  ])('passes in %s', async (file, code) => {
+    expect(await failingRules(file, code)).not.toContain('no-restricted-imports');
+  });
+
+  it.each([
+    ['apps/server/src/scheduler/scheduler.ts', "export const load = () => import('../http/loopback.js');\n"],
+    ['apps/server/src/scheduler/scheduler.ts', "export const load = () => import('../http/client.js');\n"],
+    ['apps/server/src/scheduler/scheduler.ts', "const name = '../http/loopback.js';\nexport const load = () => import(name);\n"],
+    ['apps/server/src/clock/system-clock.ts', "export const load = () => import('../http/loopback.js');\n"],
+    ['apps/server/scripts/record.ts', "export const load = () => import('../src/http/loopback.js');\n"],
+  ])('an import() fails in %s', async (file, code) => {
+    expect(await failingRules(file, code)).toContain('no-restricted-syntax');
+  });
+
+  it.each([
+    ['apps/server/src/scheduler/scheduler.test.ts', "export const load = () => import('../http/loopback.js');\n"],
+    ['apps/server/src/scheduler/scheduler.ts', "export const load = () => import('../http/http-client.js');\n"],
+  ])('an import() passes in %s', async (file, code) => {
+    expect(await failingRules(file, code)).not.toContain('no-restricted-syntax');
+  });
+});

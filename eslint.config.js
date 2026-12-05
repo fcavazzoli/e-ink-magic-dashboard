@@ -137,6 +137,21 @@ const dynamicImport = [
   },
 ];
 
+// The loopback client and the internal factory of the provider `http` are only for tests
+// (card 1.17). A static import is checked by `no-restricted-imports`; this checks `import()`.
+// An `import()` with a computed module name cannot be checked, so it fails too [PROPOSED, ADR-0018].
+// `\x2f` is `/`: the selector parser does not accept a `/` in a regular expression.
+const serverHttpDynamicImport = [
+  {
+    selector: "ImportExpression[source.value=/(^|\\x2f)http\\x2f(loopback|client)([.][cm]?[jt]s)?$/]",
+    message: 'No `import()` of the loopback client or of the internal factory of the provider `http` (card 1.17, ADR-0018). Use `createHttpClient`.',
+  },
+  {
+    selector: "ImportExpression:not([source.type='Literal'])",
+    message: 'Use a module name as a string in `import()`, so that the lint can check it (card 1.17, ADR-0018).',
+  },
+];
+
 const networkGlobals = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'];
 const fetchMessage = 'No global network access. A provider uses only the `http` that it receives (ADR-0011).';
 
@@ -388,5 +403,42 @@ export default defineConfig(
   {
     files: [testsIn('packages/sdk/src')],
     rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod', 'vitest'], leafImports('sdk', '`zod`'))) },
+  },
+
+  // The provider `http` [PROPOSED, ADR-0018, card 1.17]: only tests use the loopback client,
+  // and only `src/http/` makes a client with a mode. The rest of the server (and its scripts)
+  // uses `createHttpClient`, which has no option that permits loopback addresses.
+  // `no-restricted-imports` does not see `import()`: `no-restricted-syntax` checks it.
+  {
+    files: [sourcesIn('apps/server')],
+    ignores: [testsIn('apps/server'), 'apps/server/src/http/**', clockImplementation],
+    rules: { 'no-restricted-syntax': ['error', ...currentTime, ...serverHttpDynamicImport] },
+  },
+  {
+    files: [clockImplementation],
+    ignores: [testsIn('apps/server')],
+    rules: { 'no-restricted-syntax': ['error', ...serverHttpDynamicImport] },
+  },
+  {
+    files: [sourcesIn('apps/server')],
+    ignores: [testsIn('apps/server'), 'apps/server/src/http/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)http/loopback(\\.[cm]?[jt]s)?$',
+              message: 'The loopback client of the provider `http` is only for tests (card 1.17, ADR-0018). Use `createHttpClient`.',
+            },
+            {
+              regex: '(^|/)http/client(\\.[cm]?[jt]s)?$',
+              importNames: ['makeHttpClient'],
+              message: 'Make the provider `http` with `createHttpClient` (card 1.17, ADR-0018).',
+            },
+          ],
+        },
+      ],
+    },
   },
 );
