@@ -88,7 +88,17 @@ importers:
 
   packages/renderer: {}
 
-  packages/sdk: {}
+  packages/sdk:
+    dependencies:
+      '@magicdashboard/capabilities':
+        specifier: workspace:*
+        version: link:../capabilities
+      '@magicdashboard/types':
+        specifier: workspace:*
+        version: link:../types
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/types:
     dependencies:

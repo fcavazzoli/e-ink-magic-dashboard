@@ -179,34 +179,41 @@ export const marketQuote = defineCapability({
 ### Widget
 
 ```ts
-// packages/sdk/src/widget.ts — entry point sdk/widget (types, capabilities)
-import { z } from 'zod';
+// packages/sdk/src/widget/define.ts — entry point sdk/widget (compiled in card 1.8; index.ts re-exports z)
+import type { z } from 'zod';
 import type { Capability } from '@magicdashboard/capabilities';
 import type { Ctx, ImageRef, SlotState, Theme } from '@magicdashboard/types';
 
-export { z }; // widgets import z from here (architecture §4)
-
 type JsxElement = unknown; // Satori accepts any React-like tree
+type AnyCapability = Capability<z.ZodObject, z.ZodType>;
 
-export type Slot<C extends Capability<z.ZodObject, z.ZodType>, Many extends boolean> = {
-  capability: C; many: Many; max?: number; optional: boolean;
+// The literal types of `many` and `optional` decide what `render` receives
+export type Slot<C extends AnyCapability, Many extends boolean, Optional extends boolean> = {
+  readonly capability: C; readonly many: Many; readonly optional: Optional; readonly max?: number;
 };
-// Overloads: the literal value of `many` decides if the widget receives a SlotState or a list
-export function slot<C extends Capability<z.ZodObject, z.ZodType>>(capability: C, opts?: { optional?: boolean }): Slot<C, false>;
-export function slot<C extends Capability<z.ZodObject, z.ZodType>>(capability: C, opts: { many: true; max: number; optional?: boolean }): Slot<C, true>;
-export function slot(capability: Capability<z.ZodObject, z.ZodType>, opts: { many?: boolean; max?: number; optional?: boolean } = {}) {
-  return { capability, many: opts.many ?? false, optional: opts.optional ?? false, ...(opts.max === undefined ? {} : { max: opts.max }) };
-}
+type AnySlot = Slot<AnyCapability, boolean, boolean>;
+// Overloads with no generic for `optional`: a generic would be inferred as `boolean` from the context of defineWidget
+export function slot<C extends AnyCapability>(capability: C, opts?: { many?: false; optional?: false }): Slot<C, false, false>;
+export function slot<C extends AnyCapability>(capability: C, opts: { many?: false; optional: true }): Slot<C, false, true>;
+export function slot<C extends AnyCapability>(capability: C, opts: { many: true; max: number; optional?: false }): Slot<C, true, false>;
+export function slot<C extends AnyCapability>(capability: C, opts: { many: true; max: number; optional: true }): Slot<C, true, true>;
 
-type SlotValue<S> = S extends Slot<infer C, infer Many>
-  ? [Many] extends [true] ? SlotState<z.output<C['data']>>[] : SlotState<z.output<C['data']>>
+// A required single slot reaches render only as ok or stale; an optional slot in any state; a many slot as a list
+export type ReadySlotState<T> = Extract<SlotState<T>, { status: 'ok' | 'stale' }>;
+export type SlotValue<S> = S extends Slot<infer C, infer Many, infer Optional>
+  ? boolean extends Many ? SlotState<z.output<C['data']>> | SlotState<z.output<C['data']>>[]
+  : [Many] extends [true] ? SlotState<z.output<C['data']>>[]
+  : [Optional] extends [false] ? ReadySlotState<z.output<C['data']>> : SlotState<z.output<C['data']>>
   : never;
 
 // assets returns an opaque src: a data URI on the server (preloaded, synchronous for Satori), a blob/same-origin URL in the editor
 export type Assets = { resolve(ref: ImageRef): string | null; local(file: string): string };
 
 export type Size = { w: number; h: number };
-export type WidgetDefinition<S extends Record<string, Slot<Capability<z.ZodObject, z.ZodType>, boolean>>, Cfg extends z.ZodObject> = {
+export type RenderProps<S extends Record<string, AnySlot>, Cfg extends z.ZodObject> = {
+  data: { [K in keyof S]: SlotValue<S[K]> }; config: z.output<Cfg>; size: Size; theme: Theme; assets: Assets; ctx: Ctx;
+};
+export type WidgetDefinition<S extends Record<string, AnySlot>, Cfg extends z.ZodObject> = {
   id: string;
   version: number;
   name: { es: string; en: string };
@@ -215,22 +222,16 @@ export type WidgetDefinition<S extends Record<string, Slot<Capability<z.ZodObjec
   size: { min: Size; default: Size; max: Size };
   freshness: { maxAgeMs: number };
   migrations?: Record<number, (old: { config: unknown; bindings: unknown }) => { config: unknown; bindings: unknown }>;
-  render: (props: {
-    data: { [K in keyof S]: SlotValue<S[K]> };
-    config: z.output<Cfg>;
-    size: Size;
-    theme: Theme;
-    assets: Assets;
-    ctx: Ctx;
-  }) => JsxElement;
+  render(props: RenderProps<S, Cfg>): JsxElement; // method syntax: a specific widget is assignable to AnyWidget
 };
-export const defineWidget = <S extends Record<string, Slot<Capability<z.ZodObject, z.ZodType>, boolean>>, Cfg extends z.ZodObject>(
-  w: WidgetDefinition<S, Cfg>,
-) => w;
+export const defineWidget = <S extends Record<string, AnySlot>, Cfg extends z.ZodObject>(w: WidgetDefinition<S, Cfg>) => w;
 
 // Registry that is injected into core (validation) and into the renderer
-export type AnyWidget = WidgetDefinition<Record<string, Slot<Capability<z.ZodObject, z.ZodType>, boolean>>, z.ZodObject>;
+export type AnyWidget = WidgetDefinition<Record<string, AnySlot>, z.ZodObject>;
 export type WidgetRegistry = { get(widgetType: string): AnyWidget | undefined; list(): readonly AnyWidget[] };
+
+// Also in sdk/widget (card 1.8): renderWidget(def, props) (props as RenderProps, but each slot in any state),
+// toSlotState, fmt, StaleBadge and the standard tiles (UnboundTile, LoadingTile, ErrorTile, UnsyncedIndicator).
 ```
 
 ```tsx

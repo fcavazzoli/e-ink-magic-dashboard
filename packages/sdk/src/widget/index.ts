@@ -1,0 +1,25 @@
+// @magicdashboard/sdk/widget: the entry point for widget authors (ADR-0011). Types, the
+// widget factory, the SlotState rules, the standard tiles and the format helpers. No runtime
+// of the server: the renderer and the editor call `renderWidget`.
+export { z } from 'zod';
+export { defineWidget, slot } from './define.js';
+export type {
+  AnyCapability,
+  AnySlot,
+  AnyWidget,
+  Assets,
+  ReadySlotState,
+  RenderProps,
+  Size,
+  Slot,
+  SlotInput,
+  SlotValue,
+  WidgetDefinition,
+  WidgetInput,
+  WidgetRegistry,
+} from './define.js';
+export type { JsxElement, StyleValue, WidgetChild, WidgetElement } from './element.js';
+export { fmt } from './fmt.js';
+export { renderWidget } from './render.js';
+export { toSlotState } from './slot-state.js';
+export { ErrorTile, LoadingTile, StaleBadge, UnboundTile, UnsyncedIndicator } from './tiles.js';
