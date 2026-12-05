@@ -22,7 +22,8 @@
     "@magicdashboard/renderer": "workspace:*",
     "@magicdashboard/sdk": "workspace:*",
     "@magicdashboard/types": "workspace:*",
-    "@magicdashboard/widgets": "workspace:*"
+    "@magicdashboard/widgets": "workspace:*",
+    "pino": "10.4.0"
   },
   "devDependencies": {
     "@types/node": "22.20.7"
