@@ -79,6 +79,12 @@ const leafImports = (name, allowed) =>
 const rendererModules = ['satori', '@resvg/resvg-js', 'fast-png', 'node:fs/promises', 'node:module'];
 const rendererImports = leafImports('renderer', rendererModules.map((name) => `\`${name}\``).join(', '));
 
+// The external modules of `display/adapters` (server only) [PROPOSED, ADR-0018, card 1.13b]:
+// the file adapter writes with `node:fs/promises` and makes paths with `node:path`. Its tests
+// can also make a temporary folder (`node:os`), decode the PNG (`fast-png`) and use `vitest`.
+const displayAdapterModules = ['node:fs/promises', 'node:path'];
+const displayAdapterImports = leafImports('display/adapters', displayAdapterModules.map((name) => `\`${name}\``).join(', '));
+
 const ownFiles = {
   paths: [],
   patterns: [
@@ -329,7 +335,7 @@ export default defineConfig(
   },
   // `display` (`.`): pure, it also runs in the browser (editor). Only `fast-png`, for the
   // `encode` of the file profile [PROPOSED, ADR-0018, card 1.13]: no Node API. Its tests can
-  // also import `vitest`. The adapters (`src/adapters/`, server only) are not in this list.
+  // also import `vitest`. The adapters (`src/adapters/`, server only) have their own list below.
   {
     files: [sourcesIn('packages/display/src')],
     ignores: [sourcesIn('packages/display/src/adapters')],
@@ -339,6 +345,20 @@ export default defineConfig(
     files: [testsIn('packages/display/src')],
     ignores: [sourcesIn('packages/display/src/adapters')],
     rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['fast-png', 'vitest'], leafImports('display', '`fast-png`'))) },
+  },
+  // `display/adapters` (server only): the closed list above. The GPIO and SPI adapters will
+  // add to it with their own card.
+  {
+    files: [sourcesIn('packages/display/src/adapters')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(displayAdapterModules, displayAdapterImports)) },
+  },
+  {
+    files: [testsIn('packages/display/src/adapters')],
+    rules: {
+      'no-restricted-imports': restrictedImports(
+        onlyExternal([...displayAdapterModules, 'node:os', 'fast-png', 'vitest'], displayAdapterImports),
+      ),
+    },
   },
   // `core`: from `sdk/widget`, only types and the pure `toSlotState` (`resolveSlots`). Not the
   // render code of the SDK: `core` validates and resolves, the renderer draws [PROPOSED,

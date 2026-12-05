@@ -132,7 +132,7 @@ Source: [ADR-0015](adr/0015-types-package-and-dependencies.md). The graph has no
 | `core` | `types`, `capabilities`, `sdk/widget` (only types, such as `WidgetRegistry`, and the pure function `toSlotState` through the bare specifier **[PROPOSED]**, [ADR-0018](adr/0018-phase-1-implementation-defaults.md)). No npm package or Node API. |
 | `renderer` | `types`, `fonts`, `sdk/widget`; npm and Node: `satori`, `@resvg/resvg-js`, `fast-png`, `node:fs/promises`, `node:module` **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md)) |
 | `display` (`.`) | `types`; npm: `fast-png` (the PNG `encode` of the file profile) **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md)). No Node API: it also runs in the browser |
-| `display/adapters` | `types`, `display` |
+| `display/adapters` | `types`, `display`; Node: `node:fs/promises`, `node:path` (the file adapter) **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md)). Server only |
 | `plugin-testing` | `types`, `capabilities`, `sdk`, `renderer`, `display` (`.`), `fonts` |
 | `*.test.ts` in `widgets/src/<id>/` and `providers/src/<id>/` | the same as its folder + `plugin-testing` (development dependency) |
 | `server` | all `packages/*` except `plugin-testing` |

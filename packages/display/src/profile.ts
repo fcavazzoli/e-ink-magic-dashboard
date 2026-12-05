@@ -2,7 +2,7 @@ import type { DisplayCapabilities, Frame, IndexedFrame, PaletteEntry, PresentReq
 
 // The display contract of ADR-0012 (entry ".", pure: it works in the browser). A profile is
 // the family of pure parts that must match for one display; only the coordinator has the
-// adapter (INV-015). The adapters are in "./adapters" (card 1.13b and later).
+// adapter (INV-015). The adapters are in "./adapters" (the file adapter: card 1.13b).
 
 /** The port of a physical (or simulated) display. Only the coordinator uses it. */
 export interface DisplayAdapter {

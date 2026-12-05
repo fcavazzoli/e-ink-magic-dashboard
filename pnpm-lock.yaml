@@ -110,6 +110,10 @@ importers:
       fast-png:
         specifier: 8.0.0
         version: 8.0.0
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
 
   packages/fonts: {}
 

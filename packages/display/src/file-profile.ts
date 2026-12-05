@@ -13,7 +13,7 @@ export const encodeFramePng = (frame: Frame): Uint8Array =>
 
 /**
  * The PNG file profile (ADR-0012): free RGB, no quantization, no cooldown. The file adapter
- * (card 1.13b) writes the bytes of `encode`. Its refresh policy is [PROPOSED, ADR-0012].
+ * ("./adapters", `fileDevice`) writes the bytes of `encode`. Its refresh policy is [PROPOSED, ADR-0012].
  */
 export const fileProfile: DisplayProfile<Frame> = {
   id: 'file',

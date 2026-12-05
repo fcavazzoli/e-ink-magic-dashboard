@@ -264,6 +264,14 @@ describe('external modules: only the closed list of architecture §4', () => {
     // `display` (`.`) runs in the browser: no Node API, only `fast-png` (ADR-0018, card 1.13).
     ['packages/display/src/fixture.ts', 'node:fs'],
     ['packages/display/src/fixture.ts', 'satori'],
+    ['packages/display/src/fixture.ts', 'node:fs/promises'],
+    // `display/adapters` (server only): the closed list of ADR-0018 (card 1.13b).
+    ['packages/display/src/adapters/file/index.ts', 'node:child_process'],
+    ['packages/display/src/adapters/file/index.ts', 'node:http'],
+    ['packages/display/src/adapters/file/index.ts', 'sharp'],
+    ['packages/display/src/adapters/file/index.ts', 'node:os'],
+    ['packages/display/src/adapters/file/index.ts', 'vitest'],
+    ['packages/display/src/adapters/file/file.test.ts', 'node:child_process'],
   ])('%s cannot import %s', async (file, specifier) => {
     expect(await failingRules(file, importOf(specifier))).toEqual([imports]);
   });
@@ -285,6 +293,11 @@ describe('external modules: only the closed list of architecture §4', () => {
     ['packages/renderer/src/fixture.test.ts', 'vitest'],
     ['packages/display/src/fixture.ts', 'fast-png'],
     ['packages/display/src/fixture.test.ts', 'vitest'],
+    ['packages/display/src/adapters/file/index.ts', 'node:fs/promises'],
+    ['packages/display/src/adapters/file/index.ts', 'node:path'],
+    ['packages/display/src/adapters/file/file.test.ts', 'node:os'],
+    ['packages/display/src/adapters/file/file.test.ts', 'fast-png'],
+    ['packages/display/src/adapters/file/file.test.ts', 'vitest'],
   ])('%s can import %s', async (file, specifier) => {
     expect(await failingRules(file, importOf(specifier))).toEqual([]);
   });
