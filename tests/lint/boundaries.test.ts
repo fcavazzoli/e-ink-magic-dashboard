@@ -15,6 +15,7 @@ interface Row {
 
 const boundary = 'boundaries/dependencies';
 const imports = 'no-restricted-imports';
+const tsImports = '@typescript-eslint/no-restricted-imports';
 
 const rows: Row[] = [
   {
@@ -90,11 +91,19 @@ const rows: Row[] = [
     ],
   },
   {
-    row: '`core` → `types`, `capabilities`, `sdk/widget` (only the `WidgetRegistry` type)',
+    row: '`core` → `types`, `capabilities`, `sdk/widget` (the types and `toSlotState`)',
     file: 'packages/core/src/fixture.ts',
-    allowed: typeImportOf('@magicdashboard/sdk/widget') + importOf('@magicdashboard/capabilities'),
+    allowed:
+      typeImportOf('@magicdashboard/sdk/widget') +
+      "import { toSlotState } from '@magicdashboard/sdk/widget';\nexport const slotState = toSlotState;\n" +
+      importOf('@magicdashboard/capabilities'),
     prohibited: [
-      { code: importOf('@magicdashboard/sdk/widget'), rule: boundary },
+      { code: "import { renderWidget } from '@magicdashboard/sdk/widget';\nexport const render = renderWidget;\n", rule: tsImports },
+      { code: importOf('../../sdk/src/widget/render.js'), rule: boundary },
+      { code: "export const load = () => import('@magicdashboard/sdk/widget');\n", rule: 'no-restricted-syntax' },
+      { code: importOf('zod'), rule: imports },
+      { code: importOf('@magicdashboard/sdk/provider'), rule: boundary },
+      { code: importOf('@magicdashboard/sdk/manifest'), rule: boundary },
       { code: importOf('@magicdashboard/widgets'), rule: boundary },
       { code: importOf('@magicdashboard/renderer'), rule: boundary },
     ],

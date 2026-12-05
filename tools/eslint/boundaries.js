@@ -144,9 +144,17 @@ export const dependencies = {
       allow: { to: to('plugin-testing') },
     },
 
-    // `core`: `sdk/widget` only for the `WidgetRegistry` type.
+    // `core`: `sdk/widget` for types (such as `WidgetRegistry`) and, only through the bare
+    // specifier, for the pure `toSlotState` that `resolveSlots` uses [PROPOSED, ADR-0018,
+    // card 1.12]. A value import through a relative path into `packages/sdk/src/widget/`
+    // fails here. `@typescript-eslint/no-restricted-imports` of eslint.config.js limits the
+    // names that `core` can import through the bare specifier.
     policy('core', to(['types', 'capabilities'])),
     { from: { element: { type: 'core' } }, allow: { to: to('sdk-widget'), dependency: { kind: 'type' } } },
+    {
+      from: { element: { type: 'core' } },
+      allow: { to: to('sdk-widget'), dependency: { source: '@magicdashboard/sdk/widget' } },
+    },
 
     policy('renderer', to(['types', 'fonts', 'sdk-widget'])),
     policy('display', to('types')),

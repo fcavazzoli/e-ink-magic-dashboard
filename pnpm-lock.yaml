@@ -72,7 +72,17 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      '@magicdashboard/capabilities':
+        specifier: workspace:*
+        version: link:../capabilities
+      '@magicdashboard/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@magicdashboard/types':
+        specifier: workspace:*
+        version: link:../types
 
   packages/display:
     dependencies:

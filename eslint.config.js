@@ -157,6 +157,36 @@ const widgetMessage =
 // (`new Intl.DateTimeFormat().format()` gives the current time) [PROPOSED, ADR-0018].
 const widgetGlobals = ['Date', 'Intl', 'Temporal', 'performance', 'crypto', 'process', 'require', 'module', ...networkGlobals];
 
+/**
+ * The values that `core` can import from `@magicdashboard/sdk/widget`. Type imports are
+ * always allowed (the `WidgetRegistry` type and the slot types).
+ * @param {string[]} values
+ * @returns {import('eslint').Linter.RuleEntry}
+ */
+const coreSdkImports = (values) => [
+  'error',
+  {
+    paths: [
+      {
+        name: '@magicdashboard/sdk/widget',
+        allowImportNames: values,
+        allowTypeImports: true,
+        message: `\`core\` imports from \`sdk/widget\` only types and ${values.map((value) => `\`${value}\``).join(', ')} (docs/architecture.md §4, ADR-0018).`,
+      },
+    ],
+  },
+];
+
+// `core` has no `import()` or `import x = require(...)`: the lint checks the names that it
+// imports from `sdk/widget` only in static `import` statements.
+const coreDynamicImport = [
+  { selector: 'ImportExpression', message: 'No `import()` in `core`: use a static import, so that the lint can check it.' },
+  {
+    selector: "TSImportEqualsDeclaration[moduleReference.type='TSExternalModuleReference']",
+    message: 'No `import x = require(...)` in `core`: use a static import, so that the lint can check it.',
+  },
+];
+
 // --- Config -----------------------------------------------------------------------------
 
 export default defineConfig(
@@ -296,6 +326,27 @@ export default defineConfig(
   {
     files: [testsIn('packages/renderer/src')],
     rules: { 'no-restricted-imports': restrictedImports(onlyExternal([...rendererModules, 'vitest'], rendererImports)) },
+  },
+  // `core`: from `sdk/widget`, only types and the pure `toSlotState` (`resolveSlots`). Not the
+  // render code of the SDK: `core` validates and resolves, the renderer draws [PROPOSED,
+  // ADR-0018, card 1.12]. Its tests (and their fixtures in `src/test-support.ts`) can also
+  // make test widgets with `defineWidget`, `slot` and `z`.
+  // `core` is a leaf for npm: no npm package or Node API. Its tests can also import `vitest`.
+  // No `import()`: `no-restricted-imports` does not see it.
+  {
+    files: [sourcesIn('packages/core/src')],
+    rules: {
+      'no-restricted-syntax': ['error', ...currentTime, ...coreDynamicImport],
+      'no-restricted-imports': restrictedImports(onlyExternal([], leafImports('core', 'nothing'))),
+      '@typescript-eslint/no-restricted-imports': coreSdkImports(['toSlotState']),
+    },
+  },
+  {
+    files: [testsIn('packages/core/src'), 'packages/core/src/test-support.ts'],
+    rules: {
+      'no-restricted-imports': restrictedImports(onlyExternal(['vitest'], leafImports('core', 'nothing'))),
+      '@typescript-eslint/no-restricted-imports': coreSdkImports(['toSlotState', 'defineWidget', 'slot', 'z']),
+    },
   },
   {
     files: [sourcesIn('packages/sdk/src')],

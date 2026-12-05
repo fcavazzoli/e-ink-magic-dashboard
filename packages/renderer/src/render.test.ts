@@ -124,6 +124,14 @@ describe('renderDashboard', () => {
     expect(count(frame, box, rgb(theme.colors.negative))).toBe(0);
   });
 
+  it('draws the "not available" tile, not the widget, for a widgetVersion newer than the registry', async () => {
+    const box = { x: 0, y: 0, w: 200, h: 80 };
+    const registry = registryOf(block('versioned', 'accent'));
+    const frame = await renderDashboard(dashboard([instance('versioned', box, { widgetVersion: 2 })]), noSlots, options(registry));
+    expect(count(frame, box, rgb(theme.colors.accent))).toBe(0);
+    expect(count(frame, box, rgb(theme.colors.muted))).toBeGreaterThan(0);
+  });
+
   it('composes two widgets that overlap by zIndex, not by their order in the dashboard', async () => {
     const registry = registryOf(block('low', 'accent'), block('high', 'positive'));
     const high = instance('high', { x: 50, y: 50, w: 100, h: 100, zIndex: 2 });

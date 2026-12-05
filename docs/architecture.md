@@ -129,7 +129,7 @@ Source: [ADR-0015](adr/0015-types-package-and-dependencies.md). The graph has no
 | `widgets/src/<id>/` | `sdk/widget` (re-exports `z`), `capabilities`, `types`, its own files. **Never** other widgets, Node APIs, network, `Date` or `dangerouslySetInnerHTML`. |
 | `providers/src/<id>/manifest.ts` | `sdk/manifest`, `capabilities`, `types`. **Never** network code. |
 | `providers/src/<id>/` (runtime) | `sdk/provider`, `sdk/manifest`, `capabilities`, `types`, its own files. **Never** global `fetch`: only the `http` that it receives. |
-| `core` | `types`, `capabilities`, `sdk/widget` (only the `WidgetRegistry` type) |
+| `core` | `types`, `capabilities`, `sdk/widget` (only types, such as `WidgetRegistry`, and the pure function `toSlotState` through the bare specifier **[PROPOSED]**, [ADR-0018](adr/0018-phase-1-implementation-defaults.md)). No npm package or Node API. |
 | `renderer` | `types`, `fonts`, `sdk/widget`; npm and Node: `satori`, `@resvg/resvg-js`, `fast-png`, `node:fs/promises`, `node:module` **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md)) |
 | `display` (`.`) | `types` |
 | `display/adapters` | `types`, `display` |

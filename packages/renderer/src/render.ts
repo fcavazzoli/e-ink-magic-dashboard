@@ -135,7 +135,8 @@ const ownTile = (content: JsxElement, size: Size, options: RenderOptions): reado
 
 /**
  * Draws one widget instance to an RGBA tile of its box. A `widgetType` that is not in the
- * registry gives the "not available" tile. The `config` is parsed with the schema of the
+ * registry, or a `widgetVersion` newer than the widget of the registry, gives the "not
+ * available" tile. The `config` is parsed with the schema of the
  * widget, so `render` receives its output (defaults included) [PROPOSED, ADR-0018]. It throws
  * when the box is larger than the canvas, when the config does not parse, when the widget throws, when the tree is outside the
  * allowlist (`DisallowedTreeError`) or when Satori or the rasterizer fail: `renderDashboard`
@@ -145,7 +146,9 @@ export const renderTile = async (instance: WidgetInstance, data: InstanceSlots, 
   const size = sizeOf(instance);
   const { theme, ctx } = options;
   const def = options.registry.get(instance.widgetType);
-  if (def === undefined) return tileOf(instance, await draw(ownTile(NotAvailableTile({ size, theme, ctx }), size, options), size, options));
+  // A saved `widgetVersion` newer than the code is also "not available" (ADR-0011, card 1.12):
+  // the old code must not draw data of a newer version.
+  if (def === undefined || instance.widgetVersion > def.version) return tileOf(instance, await draw(ownTile(NotAvailableTile({ size, theme, ctx }), size, options), size, options));
   const { assets, srcs } = recordingAssets(options.assetsFor(instance));
   const config = def.config.parse(instance.config);
   const tree = expand(renderWidget(def, { data: data as never, config, size, theme, assets, ctx }));
