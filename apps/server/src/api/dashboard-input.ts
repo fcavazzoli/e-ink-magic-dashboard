@@ -17,6 +17,18 @@ const fieldIssues = (error: z.ZodError): FieldIssue[] =>
   }));
 
 /**
+ * The `updatedAt` of a new version of a dashboard: the wall time, but always at least 1 ms after
+ * the `updatedAt` of the saved version. The editor uses `updatedAt` as the token of a version
+ * (card 1.33), and the wall clock of the Pi can move back (no hardware clock), so two versions
+ * must never get the same value [PROPOSED, ADR-0018, row "Editor data states"].
+ */
+export const nextUpdatedAt = (wallNow: Date, saved: Pick<Dashboard, 'updatedAt'> | null): string => {
+  if (saved === null) return wallNow.toISOString();
+  const after = Date.parse(saved.updatedAt) + 1;
+  return new Date(Math.max(wallNow.getTime(), after)).toISOString();
+};
+
+/**
  * Makes the dashboard of a write body: parses the body, fills the ids and `updatedAt`, parses
  * the result with `dashboardSchema` (a repeated `instanceId` fails there) and applies the rules
  * of `validateDashboardWrite` against the saved version (`null` for a new dashboard).

@@ -1,18 +1,32 @@
 import { registry } from '@magicdashboard/widgets';
 import type { Dashboard } from '@magicdashboard/types';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 
-import { useResource } from '../api/api-context';
+import { useRecheck, useResource } from '../api/api-context';
+import { isTransient } from '../api/recheck';
 import { ResourceStatus } from '../api/resource-status';
 import { browserRenderContext } from '../clock';
 import { Canvas } from '../canvas/canvas';
-import { DashboardEditorProvider } from '../canvas/editor-context';
+import { serverDataOf, waitsForServer, type DashboardDataResponse } from '../canvas/data-states';
+import { DashboardEditorProvider, useDashboardEditor } from '../canvas/editor-context';
 import { Inspector } from '../canvas/inspector';
 import { Toolbar } from '../canvas/toolbar';
 import { UnsavedChangesGuard } from '../canvas/unsaved-changes';
 import { PreviewPanel } from '../preview/preview-panel';
 import type { ProvidersResponse } from '../providers/provider-options';
+
+/**
+ * Requests the data states again while a saved binding of the active dashboard is `loading` on
+ * the server: the server tells no event when the first request of a key fails (card 1.33).
+ */
+function DataRecheck({ path, answer, failed }: { path: string; answer: unknown; failed: boolean }) {
+  const { state } = useDashboardEditor();
+  // A request that failed with an error that can go away (no response, 429, 5xx) is requested
+  // again in the same way. A 404 (for example a dashboard that a different client deleted) is not.
+  useRecheck(path, failed || waitsForServer(state.dataViews.values()), answer);
+  return null;
+}
 
 /**
  * One dashboard in the editor (card 1.29): the toolbar, the canvas, the fields of the selected
@@ -25,6 +39,13 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
   const [ctx] = useState(browserRenderContext);
   // The providers that the server has installed, for the provider selector of each slot (card 1.31).
   const providers = useResource<ProvidersResponse>('/api/providers');
+  // The data states of the saved instances (card 1.33), requested again after each
+  // `snapshot.updated` or `snapshot.stale` (coalesced) and each change of the dashboard.
+  const dataPath = `/api/dashboards/${encodeURIComponent(dashboard.id)}/data`;
+  const data = useResource<DashboardDataResponse>(dataPath);
+  // The old answer stays while a new one loads (`stale`); after an error the canvas uses the local states.
+  const answer = data.status === 'ok' ? data.data : null;
+  const server = useMemo(() => serverDataOf(answer), [answer]);
   return (
     <DashboardEditorProvider
       dashboard={dashboard}
@@ -32,7 +53,9 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
       ctx={ctx}
       providers={providers.status === 'ok' ? providers.data.providers : null}
       providersError={providers.status === 'error'}
+      server={server}
     >
+      <DataRecheck path={dataPath} answer={data} failed={data.status === 'error' && isTransient(data.error)} />
       <Toolbar />
       <UnsavedChangesGuard />
       <div className="editor-body">

@@ -122,7 +122,7 @@ const savedIds = (server: Server) => server.store.dashboards.list().map((dashboa
 const create = async (server: Server, body: unknown = newBoard()) => {
   const response = await call(server, 'POST', '/api/dashboards', body);
   expect(response.statusCode).toBe(201);
-  return response.json() as { id: string; widgets: { instanceId: string }[] };
+  return response.json() as { id: string; updatedAt: string; widgets: { instanceId: string }[] };
 };
 
 describe('GET /api/health', () => {
@@ -151,6 +151,16 @@ describe('dashboards', () => {
     expect(list.dashboards.map((dashboard) => dashboard.id)).toEqual([WELCOME_DASHBOARD_ID, created.id]);
     expect(list.order).toEqual([WELCOME_DASHBOARD_ID, created.id]);
     expect((await call(h.server, 'GET', `/api/dashboards/${created.id}`)).json()).toEqual(created);
+  });
+
+  it('each save gives a new updatedAt, also in the same millisecond or after the wall clock moved back', async () => {
+    const h = await make();
+    const created = await create(h.server);
+    const first = (await call(h.server, 'PUT', `/api/dashboards/${created.id}`, newBoard('First'))).json() as { updatedAt: string };
+    h.clock.advanceWall(-60 * 60 * S);
+    const second = (await call(h.server, 'PUT', `/api/dashboards/${created.id}`, newBoard('Second'))).json() as { updatedAt: string };
+    expect(new Set([created.updatedAt, first.updatedAt, second.updatedAt]).size).toBe(3);
+    expect(Date.parse(second.updatedAt)).toBeGreaterThan(Date.parse(first.updatedAt));
   });
 
   it('an invalid payload gets 400 and nothing is persisted', async () => {
@@ -386,6 +396,76 @@ describe('read routes', () => {
     expect((await call(h.server, 'GET', `/api/data/${instanceB}`)).statusCode).toBe(404);
     const other = await call(h.server, 'GET', `/api/data/${instanceB}?dashboardId=${b.id}`);
     expect(other.json()).toMatchObject({ dashboardId: b.id, slots: { quote: { status: 'loading' } } });
+  });
+
+  it('GET /api/dashboards/:id/data gives the SlotState of each instance in one request: ok, error with its code, loading, unbound', async () => {
+    const h = await make();
+    const quote = (providerId: string | null) => ({
+      widgetType: 'price',
+      widgetVersion: 1,
+      layout: { x: 0, y: 0, w: 320, h: 160, zIndex: 0 },
+      config: {},
+      bindings: { quote: providerId === null ? null : { providerId, query: { symbol: 'BTC' } } },
+    });
+    const board = await create(h.server, {
+      name: 'States',
+      canvas: { width: 800, height: 480, background: 'bg' },
+      widgets: [quote('mock:market.quote'), quote('mock:market.quote:error'), quote('mock:market.quote:slow'), quote(null)],
+    });
+    const statuses = async () => {
+      const response = await call(h.server, 'GET', `/api/dashboards/${board.id}/data`);
+      expect(response.statusCode).toBe(200);
+      const body = response.json() as { dashboardId: string; updatedAt: string; active: boolean; instances: { instanceId: string; status: string; slots: Record<string, unknown> }[] };
+      expect(body.dashboardId).toBe(board.id);
+      expect(body).toHaveProperty('updatedAt', board.updatedAt);
+      expect(body.instances.map((instance) => instance.instanceId)).toEqual(board.widgets.map((widget) => widget.instanceId));
+      return { active: body.active, slots: body.instances.map((instance) => instance.slots['quote']) };
+    };
+
+    // Not active: the scheduler requests nothing for it.
+    expect(await statuses()).toMatchObject({ active: false, slots: [{ status: 'loading' }, { status: 'loading' }, { status: 'loading' }, { status: 'unbound' }] });
+
+    expect((await call(h.server, 'POST', `/api/dashboards/${board.id}/activate`, {})).statusCode).toBe(200);
+    // `flush` waits for the requests in flight, and the slow mock waits for the fake timers: only ticks here.
+    const ticks = async () => {
+      for (let round = 0; round < 20; round += 1) await tick();
+    };
+    await ticks();
+    h.timers.advance(S);
+    await ticks();
+    expect(await statuses()).toMatchObject({
+      active: true,
+      slots: [{ status: 'ok' }, { status: 'error', error: { code: 'upstream' } }, { status: 'loading' }, { status: 'unbound' }],
+    });
+
+    // The slow mock answers after 5 s.
+    h.timers.advance(5 * S);
+    await flush(h.server);
+    expect((await statuses()).slots[2]).toMatchObject({ status: 'ok' });
+
+    expect((await call(h.server, 'GET', '/api/dashboards/nope/data')).statusCode).toBe(404);
+  });
+
+  it('GET /api/dashboards/:id/data gives stale (with no lastError) when the value is older than the maxAgeMs of the widget', async () => {
+    const h = await make();
+    const board = await create(h.server);
+    await call(h.server, 'POST', `/api/dashboards/${board.id}/activate`, {});
+    await flush(h.server);
+    h.timers.advance(S);
+    await flush(h.server);
+    const slot = async () => ((await call(h.server, 'GET', `/api/dashboards/${board.id}/data`)).json() as { instances: { slots: { quote: unknown } }[] }).instances[0]!.slots.quote;
+    expect(await slot()).toMatchObject({ status: 'ok' });
+
+    // A different dashboard is active: nothing requests the key again. The price widget has a
+    // `maxAgeMs` of 15 min, so after 16 min of the fake clock its value is stale.
+    await call(h.server, 'POST', `/api/dashboards/${WELCOME_DASHBOARD_ID}/activate`, {});
+    await flush(h.server);
+    h.clock.advanceWall(16 * 60 * S);
+    h.timers.advance(16 * 60 * S);
+    await flush(h.server);
+    const stale = await slot();
+    expect(stale).toMatchObject({ status: 'stale', observedAt: WALL });
+    expect(stale).not.toHaveProperty('lastError');
   });
 
   it('GET /api/display/state gives the state, the next refresh in wall-clock time and schedule.warnings', async () => {

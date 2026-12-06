@@ -6,6 +6,7 @@ import { formOf } from '../forms/form-schema';
 import { SchemaFormView } from '../forms/schema-form-view';
 import { providerOptionsFor } from '../providers/provider-options';
 import { ProviderSelect } from '../providers/provider-select';
+import { reasonOf, statusName, type SlotSource, type SlotView } from './data-states';
 import { MAX_LAYER, MIN_LAYER, type DraftInstance } from './document';
 import { useDashboardEditor } from './editor-context';
 
@@ -115,11 +116,18 @@ function ConfigSection({ instance, widget }: { instance: DraftInstance; widget: 
  * user can edit the query before a provider is selected. An unbound slot stays unbound.
  */
 function DataSection({ instance, widget }: { instance: DraftInstance; widget: AnyWidget }) {
+  const { state } = useDashboardEditor();
   const slots = Object.entries(widget.data);
   if (slots.length === 0) return null;
+  const summary = state.dataViews.get(instance.key)?.summary ?? null;
   return (
     <section className="form-section" aria-label="Data">
       <h3>Data</h3>
+      {summary?.status === 'not-available' ? (
+        <p className="data-state data-state-not-available">
+          Not available · {summary.reason}: the server does not draw this widget, so the device shows the “not available” tile.
+        </p>
+      ) : null}
       {slots.map(([name, slot]) => {
         const binding = instance.bindings[name];
         const bindings: { item: DraftBinding; index: number | null }[] =
@@ -129,7 +137,7 @@ function DataSection({ instance, widget }: { instance: DraftInstance; widget: An
             <h4>
               {name} <span className="muted">({slot.capability.id})</span>
             </h4>
-            {bindings.length === 0 ? <p className="muted">No provider.</p> : null}
+            {bindings.length === 0 ? <p className="muted">No provider: the slot is unbound.</p> : null}
             {bindings.map(({ item, index }) => (
               <BindingFields key={index ?? 'one'} instance={instance} slot={name} index={index} binding={item} capabilityId={slot.capability.id} schema={slot.capability.query} />
             ))}
@@ -137,6 +145,51 @@ function DataSection({ instance, widget }: { instance: DraftInstance; widget: An
         );
       })}
     </section>
+  );
+}
+
+const isMock = (providerId: string) => providerId.startsWith('mock:');
+
+/** Why the canvas shows a local state for a binding, and what the user can do. `null` for a state of the server. */
+const sourceNote = (source: SlotSource, providerId: string | null): string | null => {
+  const mock = providerId !== null && isMock(providerId);
+  switch (source) {
+    case 'server':
+      return null;
+    case 'unsaved':
+      return mock
+        ? 'Not saved: the canvas shows the example data of the mock. Save the dashboard to see the state on the server.'
+        : 'Not saved: save the dashboard so that the server requests this data.';
+    case 'inactive':
+      return `This dashboard is not active: the server requests data only for the active dashboard.${mock ? ' The canvas shows the example data of the mock.' : ''}`;
+    case 'no-server-state':
+      return 'The editor has no state from the server for this data now.';
+  }
+};
+
+/** The text of a state: its name, and for `error` and `stale` the reason (the code of the error, or `expired`). */
+const stateText = (view: SlotView): string => {
+  const { state } = view;
+  const reason = reasonOf(state);
+  if (state.status === 'error') return `Error · ${reason}: ${state.error.message}`;
+  if (state.status === 'stale') {
+    const detail = state.lastError === undefined ? 'the data is older than the widget allows' : `the last request failed: ${state.lastError.message}`;
+    return `Stale · ${reason} (${detail})`;
+  }
+  if (state.status === 'loading') return 'Loading: the server has no data for this binding yet.';
+  if (state.status === 'unbound') return 'Unbound: no provider gives this data now.';
+  return statusName(state);
+};
+
+/** The state of the data of one binding (card 1.33), with its reason and its source. */
+function DataState({ view, providerId, label }: { view: SlotView; providerId: string | null; label: string }) {
+  const note = sourceNote(view.source, providerId);
+  return (
+    // A group, not a live region: each new answer of the server draws this text again.
+    <div className={`data-state data-state-${view.state.status}`} role="group" aria-label={label} data-source={view.source}>
+      <p className="data-state-text">{stateText(view)}</p>
+      {note === null ? <p className="muted">State on the server.</p> : <p className="muted">{note}</p>}
+    </div>
   );
 }
 
@@ -161,8 +214,11 @@ function BindingFields({
   // of slot "a" are two keys), and the ids of the fields come from useId.
   const formKey = JSON.stringify(['query', key, slot, index]);
   const idPrefix = `query${useId()}`;
+  const slotView = state.dataViews.get(key)?.slots[slot];
+  const view = Array.isArray(slotView) ? (slotView as readonly SlotView[])[index ?? 0] : (slotView as SlotView | undefined);
   return (
     <div className="binding">
+      {view === undefined ? null : <DataState view={view} providerId={binding.providerId} label={`Data state of ${index === null ? slot : `${slot} ${index + 1}`}`} />}
       <ProviderSelect
         options={providerOptionsFor(capabilityId, meta.providers, binding.providerId)}
         value={binding.providerId}

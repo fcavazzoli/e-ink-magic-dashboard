@@ -13,9 +13,20 @@ export type EditorServices = {
   readonly client: ApiClient;
   readonly resources: ResourceStore;
   readonly connection: Connection;
+  /** The timers of the browser (tests give a fake). */
+  readonly timers: StreamTimers;
   /** Opens the SSE stream; the result closes it. */
   start(): () => void;
 };
+
+/**
+ * The wait that collects the `snapshot.updated` and `snapshot.stale` messages before the editor
+ * requests the data again [PROPOSED, ADR-0018, row "Editor data states"]: the scheduler can
+ * record many keys in a short time, and each data path is requested only one time for them.
+ */
+export const SNAPSHOT_COALESCE_MS = 500;
+
+const isSnapshotMessage = (type: string): boolean => type === 'snapshot.updated' || type === 'snapshot.stale';
 
 const toApiError = (error: unknown): ApiError =>
   error instanceof ApiError ? error : new ApiError(0, 'unknown', 'The editor could not read the answer of the server.');
@@ -36,10 +47,22 @@ export function createEditorServices(deps: {
   // requests: their responses are new, so it requests again only the failed paths. Each later
   // `state` message is a reconnection, after which anything can have changed: all paths.
   let firstState = true;
+  let snapshotTimer: { handle: unknown } | undefined;
   const onMessage = (message: StreamMessage) => {
     if (message.type === 'state' && firstState) {
       firstState = false;
       resources.invalidate((path) => resources.get(path).status === 'error');
+      return;
+    }
+    if (isSnapshotMessage(message.type)) {
+      if (snapshotTimer !== undefined) return;
+      const timer = {
+        handle: deps.timers.setTimeout(() => {
+          if (snapshotTimer === timer) snapshotTimer = undefined;
+          resources.invalidate(pathsChangedBy('snapshot.updated'));
+        }, SNAPSHOT_COALESCE_MS),
+      };
+      snapshotTimer = timer;
       return;
     }
     resources.invalidate(pathsChangedBy(message.type));
@@ -48,6 +71,7 @@ export function createEditorServices(deps: {
   return {
     client,
     resources,
+    timers: deps.timers,
     connection: {
       status: () => stream?.status() ?? 'connecting',
       subscribe: (listener) => {
@@ -69,6 +93,8 @@ export function createEditorServices(deps: {
       return () => {
         unsubscribe();
         current.close();
+        if (snapshotTimer !== undefined) deps.timers.clearTimeout(snapshotTimer.handle);
+        snapshotTimer = undefined;
         if (stream === current) stream = undefined;
         notify();
       };

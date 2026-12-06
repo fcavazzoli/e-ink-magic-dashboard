@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { EventSourceLike } from './event-stream';
-import { createEditorServices } from './services';
+import type { EventSourceLike, StreamTimers } from './event-stream';
+import { fakeTimers } from './fake-timers.test-helper';
+import { SNAPSHOT_COALESCE_MS, createEditorServices } from './services';
 
 class FakeEventSource implements EventSourceLike {
   readyState = 0;
@@ -27,7 +28,7 @@ class FakeEventSource implements EventSourceLike {
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-const harness = (answer: (path: string) => Response) => {
+const harness = (answer: (path: string) => Response, timers: StreamTimers = { setTimeout: () => undefined, clearTimeout: () => undefined }) => {
   const requested: string[] = [];
   const sources: FakeEventSource[] = [];
   const services = createEditorServices({
@@ -41,7 +42,7 @@ const harness = (answer: (path: string) => Response) => {
       sources.push(source);
       return source;
     },
-    timers: { setTimeout: () => undefined, clearTimeout: () => undefined },
+    timers,
   });
   return { services, requested, sources };
 };
@@ -84,5 +85,28 @@ describe('editor services', () => {
     sources[0]?.open();
     sources[0]?.send({ type: 'state', activeDashboardId: null, coordinator: 'IDLE' });
     expect(requested).toEqual(['/api/dashboards']);
+  });
+
+  it('snapshot messages in a short time request the data of the dashboard one time, after the coalescing wait', async () => {
+    const timers = fakeTimers();
+    const { services, requested, sources } = harness(() => json({}), timers);
+    const dataPath = '/api/dashboards/d-1/data';
+    services.resources.subscribe(dataPath, () => undefined);
+    services.resources.subscribe('/api/dashboards', () => undefined);
+    services.start();
+    sources[0]?.open();
+    sources[0]?.send({ type: 'state', activeDashboardId: null, coordinator: 'IDLE' });
+    await settle();
+    requested.length = 0;
+    sources[0]?.send({ type: 'snapshot.updated', key: 'a' });
+    sources[0]?.send({ type: 'snapshot.stale', key: 'b' });
+    sources[0]?.send({ type: 'snapshot.updated', key: 'c' });
+    expect(requested).toEqual([]);
+    timers.advance(SNAPSHOT_COALESCE_MS);
+    expect(requested).toEqual([dataPath]);
+    // A later message starts a new wait.
+    sources[0]?.send({ type: 'snapshot.updated', key: 'a' });
+    timers.advance(SNAPSHOT_COALESCE_MS);
+    expect(requested).toEqual([dataPath, dataPath]);
   });
 });

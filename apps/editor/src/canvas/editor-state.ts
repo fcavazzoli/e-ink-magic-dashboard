@@ -13,6 +13,8 @@ export type EditorState = {
   readonly history: History<EditorDocument>;
   /** The document that the server has: the editor compares it with the present one. */
   readonly saved: EditorDocument;
+  /** The `updatedAt` of the dashboard of the last save or load: the data of the server is for this version (card 1.33). */
+  readonly savedUpdatedAt: string;
   readonly selected: string | null;
   readonly nextKey: number;
 };
@@ -37,7 +39,7 @@ export type EditorAction =
 
 export const initialEditorState = (dashboard: Dashboard): EditorState => {
   const document = fromDashboard(dashboard);
-  return { history: startHistory(document), saved: document, selected: null, nextKey: 1 };
+  return { history: startHistory(document), saved: document, savedUpdatedAt: dashboard.updatedAt, selected: null, nextKey: 1 };
 };
 
 const keyExists = (document: EditorDocument, key: string | null): boolean => key !== null && document.widgets.some((instance) => instance.key === key);
@@ -94,7 +96,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const saved = fromDashboard(action.dashboard);
       const index = document.widgets.findIndex((instance) => instance.key === state.selected);
       const selected = index === -1 ? null : (saved.widgets[index]?.key ?? null);
-      return { history: startHistory(saved), saved, selected, nextKey: state.nextKey };
+      return { history: startHistory(saved), saved, savedUpdatedAt: action.dashboard.updatedAt, selected, nextKey: state.nextKey };
     }
   }
 }

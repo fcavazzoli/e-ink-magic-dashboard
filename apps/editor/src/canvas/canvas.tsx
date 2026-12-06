@@ -12,6 +12,7 @@ import { fileTheme } from '@magicdashboard/display';
 import type { AnyWidget } from '@magicdashboard/sdk/widget';
 import { useState } from 'react';
 
+import { summaryLabel } from './data-states';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, movedLayout, resizedLayout, type DraftInstance, type Layout } from './document';
 import { useDashboardEditor } from './editor-context';
 import { WidgetTile } from './widget-tile';
@@ -59,11 +60,14 @@ function WidgetBox({ instance, drag }: { instance: DraftInstance; drag: Drag | n
   const layout = shownLayout(instance, widget, drag);
   const selected = state.selected === instance.key;
   const label = widgetName(instance, widget);
+  const view = state.dataViews.get(instance.key);
+  const summary = view?.summary ?? null;
   return (
     <div
       className={selected ? 'widget-frame widget-frame-selected' : 'widget-frame'}
       data-testid="widget-frame"
       data-widget-type={instance.widgetType}
+      data-data-state={summary?.status ?? 'ok'}
       style={{ left: layout.x, top: layout.y, width: layout.w, height: layout.h, zIndex: layout.zIndex }}
     >
       <div
@@ -75,12 +79,18 @@ function WidgetBox({ instance, drag }: { instance: DraftInstance; drag: Drag | n
         aria-pressed={selected}
         onClick={() => actions.dispatch({ type: 'select', key: instance.key })}
       >
-        {widget === undefined ? (
+        {widget === undefined || view === undefined ? (
           <div className="widget-missing">This editor does not have the widget “{instance.widgetType}”.</div>
         ) : (
-          <WidgetTile instance={instance} widget={widget} w={layout.w} h={layout.h} ctx={meta.ctx} />
+          <WidgetTile instance={instance} widget={widget} data={view.data} w={layout.w} h={layout.h} ctx={meta.ctx} />
         )}
       </div>
+      {/* Editor marks outside the widget drawing (card 1.33): the state of the data of the widget. */}
+      {summary === null ? null : (
+        <span className={`data-state-badge data-state-${summary.status}`} data-testid="data-state">
+          {summaryLabel(summary)}
+        </span>
+      )}
       {selected && widget !== undefined ? <ResizeHandle instance={instance} label={label} disabled={!state.editable} /> : null}
     </div>
   );

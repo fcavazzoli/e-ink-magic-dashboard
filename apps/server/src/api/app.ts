@@ -22,7 +22,7 @@ import type { SnapshotStore } from '../snapshots/snapshot-store.js';
 import type { WelcomeKeeper } from '../system/welcome-dashboard.js';
 import type { Store } from '../store/repositories.js';
 import { providerCatalogEntry, widgetCatalogEntry } from './catalog.js';
-import { buildDashboard } from './dashboard-input.js';
+import { buildDashboard, nextUpdatedAt } from './dashboard-input.js';
 import { toFastifyLogger } from './fastify-logger.js';
 import { EDITOR_CSP, editorResponse, type EditorFiles } from './editor-files.js';
 import { createRateLimiter, type RateLimiter } from './rate-limit.js';
@@ -253,7 +253,7 @@ export function createApi(options: ApiOptions): Api {
   };
 
   const write = async (reply: FastifyReply, body: unknown, id: DashboardId, saved: Dashboard | null, status: number) => {
-    const built = buildDashboard(body, { id, saved, updatedAt: clock.wallNow().toISOString(), newId, registry });
+    const built = buildDashboard(body, { id, saved, updatedAt: nextUpdatedAt(clock.wallNow(), saved), newId, registry });
     if (!built.ok) return send(reply, 400, errorBody('invalid_dashboard', 'the dashboard is not valid', built.issues));
     await store.dashboards.put(built.dashboard);
     // The settings service puts a new dashboard at the end of the order: an `activate` after the
@@ -335,6 +335,23 @@ export function createApi(options: ApiOptions): Api {
 
   app.get('/api/providers', async () => ({ providers: options.providers.providers.map(providerCatalogEntry) }));
 
+  /**
+   * The data of the instances of one dashboard: for each one, `status: 'available'` and the
+   * `SlotState` of each slot (`resolveSlots` with the render context of now), or
+   * `status: 'not-available'` with its `reason` and `slots: null`.
+   */
+  const instancesData = (dashboard: Dashboard, instances: readonly WidgetInstance[]) => {
+    const catalog: ProviderCatalog = options.providers.catalog;
+    const ctx = renderContextOf(clock, settings.get());
+    const snapshots = new Map(options.snapshots.list().map((snapshot) => [snapshot.key, snapshot]));
+    const resolved = resolveSlots({ ...dashboard, widgets: [...instances] }, snapshots, { registry, providers: catalog, ctx });
+    return instances.map((instance) => {
+      const view = readInstance(instance, { registry, providers: catalog });
+      if (view.status === 'not-available') return { instanceId: instance.instanceId, status: 'not-available' as const, reason: view.reason, slots: null };
+      return { instanceId: instance.instanceId, status: 'available' as const, slots: resolved.get(instance.instanceId) ?? {} };
+    });
+  };
+
   app.get('/api/data/:instanceId', async (request, reply) => {
     const params = instanceParams.safeParse(request.params);
     const query = dataQuery.safeParse(request.query);
@@ -343,13 +360,17 @@ export function createApi(options: ApiOptions): Api {
     const dashboard = dashboardId === null || dashboardId === undefined ? undefined : store.dashboards.get(dashboardId as DashboardId);
     const instance = dashboard?.widgets.find((widget) => widget.instanceId === params.data.instanceId);
     if (dashboard === undefined || instance === undefined) return send(reply, 404, errorBody('not_found', 'no such widget instance'));
-    const catalog: ProviderCatalog = options.providers.catalog;
-    const ctx = renderContextOf(clock, settings.get());
-    const view = readInstance(instance, { registry, providers: catalog });
-    if (view.status === 'not-available') return { dashboardId: dashboard.id, instanceId: instance.instanceId, status: 'not-available', reason: view.reason, slots: null };
-    const snapshots = new Map(options.snapshots.list().map((snapshot) => [snapshot.key, snapshot]));
-    const slots = resolveSlots({ ...dashboard, widgets: [instance] }, snapshots, { registry, providers: catalog, ctx }).get(instance.instanceId) ?? {};
-    return { dashboardId: dashboard.id, instanceId: instance.instanceId, status: 'available', slots };
+    const [data] = instancesData(dashboard, [instance]);
+    return { dashboardId: dashboard.id, ...data };
+  });
+
+  // The data of all the instances of a dashboard in one request (card 1.33) [PROPOSED, ADR-0018,
+  // row "Editor data states"]: the editor asks this route, not one request for each widget, so a
+  // dashboard of 50 widgets costs one request of the 60 of each minute.
+  app.get('/api/dashboards/:id/data', async (request, reply) => {
+    const dashboard = dashboardOf(request.params);
+    if (dashboard === undefined) return send(reply, 404, errorBody('not_found', 'no such dashboard'));
+    return { dashboardId: dashboard.id, updatedAt: dashboard.updatedAt, active: settings.get().activeDashboardId === dashboard.id, instances: instancesData(dashboard, dashboard.widgets) };
   });
 
   app.get('/api/display/state', async () => ({

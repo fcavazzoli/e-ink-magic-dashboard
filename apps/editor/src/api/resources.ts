@@ -99,6 +99,9 @@ export function createResourceStore(options: { load: (path: string) => Promise<u
   };
 }
 
+/** `GET /api/dashboards/:id/data`: the data states of the instances of one dashboard (card 1.33). */
+const dashboardDataPath = /^\/api\/dashboards\/[^/]+\/data$/;
+
 /**
  * The paths to request again for one message of the SSE stream [PROPOSED, ADR-0018]. A `state`
  * message comes first on each connection: after a reconnection (a server restart), anything can
@@ -121,7 +124,7 @@ export function pathsChangedBy(type: string): (path: string) => boolean {
       return (path) => path.startsWith('/api/display/state');
     case 'snapshot.updated':
     case 'snapshot.stale':
-      return (path) => path.startsWith('/api/data/');
+      return (path) => path.startsWith('/api/data/') || dashboardDataPath.test(path);
     case 'connection.changed':
       return (path) => path.startsWith('/api/providers');
     default:

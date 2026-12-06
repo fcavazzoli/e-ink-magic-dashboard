@@ -5,7 +5,8 @@ import { createContext, use, useCallback, useMemo, useReducer, useState, type Re
 import type { ApiError } from '../api/api-client';
 import { useApiClient } from '../api/api-context';
 import type { ProviderEntry } from '../providers/provider-options';
-import { toWriteBody, type EditorDocument } from './document';
+import { instanceDataView, serverDataFor, type InstanceDataView, type ServerData } from './data-states';
+import { toWriteBody, type DraftInstance, type EditorDocument } from './document';
 import { editorReducer, initialEditorState, isDirty, type EditorAction } from './editor-state';
 import { canRedo, canUndo } from './history';
 
@@ -36,6 +37,11 @@ export type DashboardEditorContextValue = {
      * and think that the typed value is saved.
      */
     readonly invalidForm: boolean;
+    /**
+     * The data of each instance (by `key`) and the state of each of its bindings (card 1.33): from
+     * the server for a saved binding, else local (`data-states.ts`).
+     */
+    readonly dataViews: ReadonlyMap<string, InstanceDataView>;
   };
   readonly actions: {
     readonly dispatch: (action: EditorAction) => void;
@@ -64,6 +70,41 @@ const selectOnly =
     if (action.type === 'select') dispatch(action);
   };
 
+type CachedView = {
+  readonly saved: DraftInstance | undefined;
+  readonly server: ServerData;
+  readonly view: InstanceDataView;
+};
+
+/**
+ * The data views of the document. A view is made again only when its instance, its saved
+ * instance or the server data changes, so the memoized tile of an instance that did not change
+ * does not draw again (for example during a drag of a different widget).
+ *
+ * The cache is a `WeakMap` by instance object, made one time. A write to it during the render
+ * is a pure memoization: the same inputs always give the same view, so a render that React
+ * repeats or discards gives the same result, and an old instance object goes with the garbage.
+ */
+function useDataViews(document: EditorDocument, saved: EditorDocument, server: ServerData, registry: WidgetRegistry, ctx: Ctx): ReadonlyMap<string, InstanceDataView> {
+  const [cache] = useState(() => new WeakMap<DraftInstance, CachedView>());
+  return useMemo(() => {
+    const savedByKey = new Map(saved.widgets.map((instance) => [instance.key, instance]));
+    const views = new Map<string, InstanceDataView>();
+    for (const instance of document.widgets) {
+      const widget = registry.get(instance.widgetType);
+      if (widget === undefined) continue;
+      const savedInstance = savedByKey.get(instance.key);
+      let entry = cache.get(instance);
+      if (entry === undefined || entry.saved !== savedInstance || entry.server !== server) {
+        entry = { saved: savedInstance, server, view: instanceDataView(instance, savedInstance, widget, server, ctx) };
+        cache.set(instance, entry);
+      }
+      views.set(instance.key, entry.view);
+    }
+    return views;
+  }, [cache, document, saved, server, registry, ctx]);
+}
+
 const DashboardEditorContext = createContext<DashboardEditorContextValue | null>(null);
 
 export function useDashboardEditor(): DashboardEditorContextValue {
@@ -78,6 +119,7 @@ export function DashboardEditorProvider({
   ctx,
   providers,
   providersError,
+  server,
   children,
 }: {
   dashboard: Dashboard;
@@ -85,6 +127,8 @@ export function DashboardEditorProvider({
   ctx: Ctx;
   providers: readonly ProviderEntry[] | null;
   providersError: boolean;
+  /** The data of the server for this dashboard (`GET /api/dashboards/:id/data`, card 1.33). */
+  server: ServerData;
   children: ReactNode;
 }) {
   const client = useApiClient();
@@ -92,6 +136,9 @@ export function DashboardEditorProvider({
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ status: 'idle' });
   const [invalidForms, setInvalidForms] = useState<ReadonlySet<string>>(() => new Set());
   const document = state.history.present;
+  // The answer of the server counts only for the version of the last save or load.
+  const current = serverDataFor(server, state.savedUpdatedAt);
+  const dataViews = useDataViews(document, state.saved, current, registry, ctx);
 
   const save = useCallback(async () => {
     setSaveStatus({ status: 'saving' });
@@ -126,13 +173,14 @@ export function DashboardEditorProvider({
         save: saveStatus,
         editable,
         invalidForm: invalidForms.size > 0,
+        dataViews,
       },
       // The controls are disabled while the server saves; this also stops a change from a
       // keyboard shortcut in that time.
       actions: { dispatch: editable ? dispatch : selectOnly(dispatch), save, setFormValidity },
       meta: { dashboardId: dashboard.id, registry, ctx, widgetOf: (widgetType) => registry.get(widgetType), providers, providersError },
     };
-  }, [document, state, saveStatus, invalidForms, save, setFormValidity, dashboard.id, registry, ctx, providers, providersError]);
+  }, [document, state, saveStatus, invalidForms, dataViews, save, setFormValidity, dashboard.id, registry, ctx, providers, providersError]);
 
   return <DashboardEditorContext value={value}>{children}</DashboardEditorContext>;
 }

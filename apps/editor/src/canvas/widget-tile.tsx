@@ -5,7 +5,7 @@ import type { Ctx, Theme } from '@magicdashboard/types';
 import { memo, useMemo, type ReactNode } from 'react';
 
 import type { DraftInstance } from './document';
-import { slotDataOf } from './slot-data';
+import type { SlotData } from './slot-data';
 import { toReactNode } from './widget-node';
 
 /**
@@ -31,10 +31,10 @@ const noSources: ReadonlySet<string> = new Set();
  * is inside the `try` too: a nested component that fails gets the error tile, not a crash of the
  * editor route.
  */
-const nodeOf = (instance: DraftInstance, widget: AnyWidget, size: Size, ctx: Ctx): ReactNode => {
+const nodeOf = (instance: DraftInstance, widget: AnyWidget, data: SlotData, size: Size, ctx: Ctx): ReactNode => {
   try {
     const config = widget.config.parse(instance.config);
-    return toReactNode(renderWidget(widget, { data: slotDataOf(instance, widget, ctx), config, size, theme, assets, ctx }), noSources);
+    return toReactNode(renderWidget(widget, { data, config, size, theme, assets, ctx }), noSources);
   } catch {
     // As the renderer of the server: a widget that fails gets the error tile, not a blank box.
     return toReactNode(ErrorTile({ size, theme, ctx, error: { code: 'unknown', message: 'The widget cannot draw this configuration.' } }), noSources);
@@ -42,12 +42,28 @@ const nodeOf = (instance: DraftInstance, widget: AnyWidget, size: Size, ctx: Ctx
 };
 
 /**
- * One widget, drawn in the DOM with the same function as on the server (ADR-0011). The tile root
+ * One widget, drawn in the DOM with the same function as on the server (ADR-0011), with the
+ * slot data of its data view (card 1.33): `renderWidget` applies the rules of a required slot,
+ * so the widget gets only `ok` or `stale` there, and the SDK tiles show the other states. The tile root
  * is the root of the renderer: flex, the body font of the theme and the `fg` color; the class
  * `widget-tile` applies the Satori CSS reset to the tree (`styles.css`).
  */
-export const WidgetTile = memo(function WidgetTile({ instance, widget, w, h, ctx }: { instance: DraftInstance; widget: AnyWidget; w: number; h: number; ctx: Ctx }) {
-  const node = useMemo(() => nodeOf(instance, widget, { w, h }, ctx), [instance, widget, w, h, ctx]);
+export const WidgetTile = memo(function WidgetTile({
+  instance,
+  widget,
+  data,
+  w,
+  h,
+  ctx,
+}: {
+  instance: DraftInstance;
+  widget: AnyWidget;
+  data: SlotData;
+  w: number;
+  h: number;
+  ctx: Ctx;
+}) {
+  const node = useMemo(() => nodeOf(instance, widget, data, { w, h }, ctx), [instance, widget, data, w, h, ctx]);
   return (
     <div
       className="widget-tile"

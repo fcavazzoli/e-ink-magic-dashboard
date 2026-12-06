@@ -1,6 +1,7 @@
-import { createContext, use, useCallback, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, use, useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 
 import type { ConnectionStatus } from './event-stream';
+import { createRecheck, type Recheck } from './recheck';
 import type { ResourceState } from './resources';
 import type { EditorServices } from './services';
 
@@ -38,4 +39,25 @@ export function useApiClient(): EditorServices['client'] {
 export function useConnectionStatus(): ConnectionStatus {
   const { connection } = useServices();
   return useSyncExternalStore(connection.subscribe, connection.status);
+}
+
+/**
+ * Requests `path` again while `waiting` is true, after a wait that grows (`createRecheck`): for a
+ * state that the server does not tell with an event. `answer` is the answer on the screen: each
+ * new answer counts as the end of one wait.
+ */
+export function useRecheck(path: string, waiting: boolean, answer: unknown): void {
+  const { resources, timers } = useServices();
+  const recheck = useRef<Recheck | null>(null);
+  useEffect(() => {
+    const current = createRecheck({ timers, request: () => resources.invalidate((candidate) => candidate === path) });
+    recheck.current = current;
+    return () => {
+      current.stop();
+      if (recheck.current === current) recheck.current = null;
+    };
+  }, [resources, timers, path]);
+  useEffect(() => {
+    recheck.current?.update(waiting);
+  }, [waiting, answer]);
 }
