@@ -34,6 +34,7 @@ import { createScheduler, type Scheduler } from './scheduler/scheduler.js';
 import { createDeviceSettingsService, readSystemTimeZone, type DeviceSettingsService } from './settings/device-settings-service.js';
 import { createSnapshotStore, type SnapshotStore } from './snapshots/snapshot-store.js';
 import { createStatusScreen, type StatusScreen } from './system/status-screen.js';
+import { createWelcomeKeeper, putWelcomeDashboardIfEmpty, type WelcomeKeeper } from './system/welcome-dashboard.js';
 import { openJsonStore, type StoreFormatMigrations } from './store/json-store.js';
 import type { Store } from './store/repositories.js';
 
@@ -88,6 +89,7 @@ export type CreateServerOptions = {
   /**
    * Runs after the store is open and migrated (under the lock) and before the settings service
    * reads the dashboards. `pnpm dev:server` saves its example dashboard here [PROPOSED, ADR-0018].
+   * The welcome dashboard (card 1.27) is made after the seed, only if the store is still empty.
    */
   seed?: (store: Store) => Promise<void>;
   /** Only for tests: the store format and its migrations (a migration that fails). */
@@ -119,6 +121,8 @@ export type Server = {
   readonly providers: ProviderSet;
   /** The temporary status dashboard of `device.showStatus` (card 1.26). */
   readonly statusScreen: StatusScreen;
+  /** Makes the welcome dashboard again when the last dashboard is deleted (card 1.27). */
+  readonly welcome: WelcomeKeeper;
   readonly device: DisplayDevice<Frame>;
   /** The PNG of the file profile. */
   readonly framePath: string;
@@ -127,7 +131,8 @@ export type Server = {
   /** The address of the HTTP server after `start()` (with the real port when `config.port` is 0), else `null`. */
   address(): { host: string; port: number } | null;
   /**
-   * Activates the first dashboard of the order if no dashboard is active, then starts the
+   * Activates the first dashboard of the order if no dashboard is active (with an empty store,
+   * the welcome dashboard that `createServer` made), then starts the
    * coordinator, the scheduler and the buttons, and last the HTTP server listens. If the
    * coordinator, the scheduler or the HTTP server cannot start, the server stops (and releases
    * the lock) and the promise rejects. If the buttons cannot start, the server logs a warning
@@ -152,10 +157,12 @@ export type Server = {
  *    migrate the same `dataDir`;
  * 3. the JSON store: the backup → migrate runner of card 1.14. A migration that fails leaves the
  *    files equal to the backup, the lock is released and `createServer` rejects: nothing starts;
- * 4. the image cache, the snapshot store, the scheduler (whose `maxAgeMsOf` the snapshot store
- *    reads through a late binding), the device settings, the command dispatcher (the settings
- *    service dispatches through a late binding) and the coordinator with the file device.
- * 5. the HTTP API (card 1.25), which listens only in `start()`.
+ * 4. the seed, then the welcome dashboard if the store is still empty (card 1.27);
+ * 5. the image cache, the snapshot store, the scheduler (whose `maxAgeMsOf` the snapshot store
+ *    reads through a late binding), the device settings, the welcome keeper (after the settings),
+ *    the command dispatcher (the settings service dispatches through a late binding) and the
+ *    coordinator with the file device.
+ * 6. the HTTP API (card 1.25), which listens only in `start()`.
  * It installs no signal handler: the entry (`run.ts`) calls `stop()` at SIGTERM.
  */
 export async function createServer(options: CreateServerOptions): Promise<Server> {
@@ -175,6 +182,9 @@ export async function createServer(options: CreateServerOptions): Promise<Server
     const { store, migrated } = await openJsonStore({ dataDir: config.dataDir, widgets: registry, ...(options.storeFormat === undefined ? {} : { format: options.storeFormat }) });
     if (migrated) logger.info('store migrated (backup in dataDir/backup)');
     if (options.seed !== undefined) await options.seed(store);
+    // First boot (card 1.27): with no dashboard after the seed, the welcome dashboard. The settings
+    // service reads it below, and `start()` activates it through `dashboard.activate`.
+    if (await putWelcomeDashboardIfEmpty({ dashboards: store.dashboards, registry, clock })) logger.info('the store has no dashboard: the welcome dashboard was made');
 
     const bus = createEventBus({ onSubscriberError: createSubscriberErrorReporter(logger) });
     const network = options.network ?? createDevelopmentNetworkStatus();
@@ -213,6 +223,8 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       return late.dispatcher(input, source);
     };
     const settings = createDeviceSettingsService({ repository: store.deviceSettings, dashboards: store.dashboards, bus, dispatch, systemTimeZone: readSystemTimeZone });
+    // After the settings service: its reaction to `dashboard.changed` must start first.
+    const welcome = createWelcomeKeeper({ dashboards: store.dashboards, registry, clock, bus, settings, dispatch, logger });
     // The temporary status dashboard: only the coordinator and the scheduler see it (through the
     // readers below); the API, the store and the settings never do.
     const statusScreen = createStatusScreen({ bus, timers, activeDashboardId: () => settings.get().activeDashboardId });
@@ -277,6 +289,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       bus,
       store,
       settings,
+      welcome,
       dispatch,
       snapshots,
       scheduler,
@@ -319,6 +332,10 @@ export async function createServer(options: CreateServerOptions): Promise<Server
         await step('coordinator', () => coordinator.stop());
         await step('requests in flight', () => scheduler.settled());
         await step('snapshots', () => snapshots.stop());
+        await step('welcome', async () => {
+          welcome.stop();
+          await welcome.settled();
+        });
         await step('settings', async () => {
           settings.stop();
           await settings.settled();
@@ -409,6 +426,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       registry,
       providers,
       statusScreen,
+      welcome,
       device,
       framePath: join(config.dataDir, FRAME_FILE),
       api: api.app,

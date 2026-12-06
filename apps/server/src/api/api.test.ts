@@ -16,10 +16,13 @@ import { createFakeTimers, type FakeTimers } from '../clock/fake-timers.js';
 import type { ServerConfig } from '../config/server-config.js';
 import { openImageCache } from '../images/image-cache.js';
 import { FRAME_FILE, createServer, type Server } from '../server.js';
+import { WELCOME_DASHBOARD_ID } from '../system/welcome-dashboard.js';
 import { API_BODY_LIMIT } from './app.js';
 import { API_RATE_LIMIT, API_RATE_WINDOW_MS } from './rate-limit.js';
 
 // The HTTP API of card 1.25, through `createServer` with a fake clock and `inject` (no port).
+// The store starts empty, so the server makes the welcome dashboard (card 1.27): it is the first
+// dashboard of each test.
 
 const S = 1000;
 const WALL = '2026-12-05T10:00:00.000Z';
@@ -111,6 +114,9 @@ const call = (server: Server, method: NonNullable<InjectOptions['method']>, url:
     ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
   });
 
+/** The ids of the saved dashboards. */
+const savedIds = (server: Server) => server.store.dashboards.list().map((dashboard) => dashboard.id as string);
+
 const create = async (server: Server, body: unknown = newBoard()) => {
   const response = await call(server, 'POST', '/api/dashboards', body);
   expect(response.statusCode).toBe(201);
@@ -139,8 +145,8 @@ describe('dashboards', () => {
     expect(created).toMatchObject({ schemaVersion: 1, updatedAt: WALL });
 
     const list = (await call(h.server, 'GET', '/api/dashboards')).json() as { dashboards: { id: string }[]; order: string[] };
-    expect(list.dashboards.map((dashboard) => dashboard.id)).toEqual([created.id]);
-    expect(list.order).toEqual([created.id]);
+    expect(list.dashboards.map((dashboard) => dashboard.id)).toEqual([WELCOME_DASHBOARD_ID, created.id]);
+    expect(list.order).toEqual([WELCOME_DASHBOARD_ID, created.id]);
     expect((await call(h.server, 'GET', `/api/dashboards/${created.id}`)).json()).toEqual(created);
   });
 
@@ -150,9 +156,9 @@ describe('dashboards', () => {
     const response = await call(h.server, 'POST', '/api/dashboards', bad);
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ code: 'invalid_dashboard', issues: [{ path: ['canvas', 'width'] }] });
-    expect(h.server.store.dashboards.list()).toEqual([]);
-    const file = JSON.parse(await nodeFs.readFile(join(dataDir, 'dashboards.json'), 'utf8').catch(() => '{"dashboards":[]}')) as { dashboards: unknown[] };
-    expect(file.dashboards).toEqual([]);
+    expect(savedIds(h.server)).toEqual([WELCOME_DASHBOARD_ID]);
+    const file = JSON.parse(await nodeFs.readFile(join(dataDir, 'dashboards.json'), 'utf8')) as { dashboards: { id: string }[] };
+    expect(file.dashboards.map((dashboard) => dashboard.id)).toEqual([WELCOME_DASHBOARD_ID]);
   });
 
   it('a widget that the registry rejects (size too large) gets 400 with the field, and nothing changes', async () => {
@@ -200,7 +206,7 @@ describe('dashboards', () => {
     expect((await call(h.server, 'DELETE', `/api/dashboards/${created.id}`)).statusCode).toBe(204);
     expect((await call(h.server, 'DELETE', `/api/dashboards/${created.id}`)).statusCode).toBe(404);
     expect((await call(h.server, 'GET', `/api/dashboards/${created.id}`)).statusCode).toBe(404);
-    expect(h.server.settings.get().dashboardOrder).toEqual([]);
+    expect(h.server.settings.get().dashboardOrder).toEqual([WELCOME_DASHBOARD_ID]);
   });
 
   it('after a PUT the bus (and so the SSE) gets dashboard.changed with the id', async () => {
@@ -232,12 +238,13 @@ describe('dashboards', () => {
     const h = await make();
     const a = await create(h.server, newBoard('A'));
     const b = await create(h.server, newBoard('B'));
-    const response = await call(h.server, 'PUT', '/api/settings/order', { order: [b.id, a.id] });
+    const order = [b.id, WELCOME_DASHBOARD_ID, a.id];
+    const response = await call(h.server, 'PUT', '/api/settings/order', { order });
     expect(response.statusCode).toBe(200);
-    expect(h.server.settings.get().dashboardOrder).toEqual([b.id, a.id]);
-    expect(((await call(h.server, 'GET', '/api/dashboards')).json() as { dashboards: { id: string }[] }).dashboards.map((d) => d.id)).toEqual([b.id, a.id]);
-    expect((await call(h.server, 'PUT', '/api/settings/order', { order: [a.id] })).statusCode).toBe(400);
-    expect(h.server.settings.get().dashboardOrder).toEqual([b.id, a.id]);
+    expect(h.server.settings.get().dashboardOrder).toEqual(order);
+    expect(((await call(h.server, 'GET', '/api/dashboards')).json() as { dashboards: { id: string }[] }).dashboards.map((d) => d.id)).toEqual(order);
+    expect((await call(h.server, 'PUT', '/api/settings/order', { order: [a.id, b.id] })).statusCode).toBe(400);
+    expect(h.server.settings.get().dashboardOrder).toEqual(order);
   });
 });
 
@@ -248,14 +255,14 @@ describe('request checks', () => {
     expect(response.statusCode).toBe(403);
     expect(response.json()).toMatchObject({ code: 'forbidden_origin' });
     expect((await call(h.server, 'POST', '/api/dashboards', newBoard(), { origin: 'null' })).statusCode).toBe(403);
-    expect(h.server.store.dashboards.list()).toEqual([]);
+    expect(savedIds(h.server)).toEqual([WELCOME_DASHBOARD_ID]);
   });
 
   it('a Host that is not allowed gets 403 (also on a GET: DNS rebinding)', async () => {
     const h = await make();
     expect((await call(h.server, 'POST', '/api/dashboards', newBoard(), { host: 'evil.example:8080' })).statusCode).toBe(403);
     expect((await call(h.server, 'GET', '/api/dashboards', undefined, { host: 'rebind.example' })).statusCode).toBe(403);
-    expect(h.server.store.dashboards.list()).toEqual([]);
+    expect(savedIds(h.server)).toEqual([WELCOME_DASHBOARD_ID]);
   });
 
   it('a request with no Origin (curl) on an allowed Host is accepted', async () => {
@@ -274,7 +281,7 @@ describe('request checks', () => {
     expect(plain.statusCode).toBe(415);
     const none = await h.server.api.inject({ method: 'POST', url: '/api/commands', headers: { host: HOST } });
     expect(none.statusCode).toBe(415);
-    expect(h.server.store.dashboards.list()).toEqual([]);
+    expect(savedIds(h.server)).toEqual([WELCOME_DASHBOARD_ID]);
   });
 
   it('application/json with parameters or in another case is accepted by the check and by the parser', async () => {
@@ -291,7 +298,7 @@ describe('request checks', () => {
     const response = await call(h.server, 'POST', '/api/dashboards', big);
     expect(response.statusCode).toBe(413);
     expect(response.json()).toMatchObject({ code: 'body_too_large' });
-    expect(h.server.store.dashboards.list()).toEqual([]);
+    expect(savedIds(h.server)).toEqual([WELCOME_DASHBOARD_ID]);
   });
 
   it('JSON that does not parse gets 400', async () => {

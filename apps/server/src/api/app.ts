@@ -10,6 +10,7 @@ import { fastify, LogController, type FastifyInstance, type FastifyReply, type F
 import { z } from 'zod';
 
 import type { EventBus, Unsubscribe } from '../bus/event-bus.js';
+import { publishDelivered } from '../bus/publish-delivered.js';
 import { HAT_E_DEFERRED_MESSAGE } from '../config/server-config.js';
 import { renderContextOf, type RefreshCoordinator } from '../coordinator/coordinator.js';
 import type { ImageCache } from '../images/image-cache.js';
@@ -18,6 +19,7 @@ import type { ProviderSet } from '../providers/provider-set.js';
 import type { Scheduler } from '../scheduler/scheduler.js';
 import type { DeviceSettingsService } from '../settings/device-settings-service.js';
 import type { SnapshotStore } from '../snapshots/snapshot-store.js';
+import type { WelcomeKeeper } from '../system/welcome-dashboard.js';
 import type { Store } from '../store/repositories.js';
 import { providerCatalogEntry, widgetCatalogEntry } from './catalog.js';
 import { buildDashboard } from './dashboard-input.js';
@@ -66,6 +68,8 @@ export type ApiOptions = {
   bus: EventBus;
   store: Pick<Store, 'dashboards'>;
   settings: Pick<DeviceSettingsService, 'get' | 'setDashboardOrder' | 'settled'>;
+  /** The welcome keeper (card 1.27): a delete of the last dashboard waits for the new welcome dashboard. */
+  welcome: Pick<WelcomeKeeper, 'settled'>;
   dispatch: CommandDispatcher;
   snapshots: Pick<SnapshotStore, 'list'>;
   scheduler: Pick<Scheduler, 'warnings'>;
@@ -220,6 +224,13 @@ export function createApi(options: ApiOptions): Api {
     return { dashboards: orderedDashboards(), activeDashboardId: current.activeDashboardId, order: current.dashboardOrder };
   });
 
+  /** Publishes the event, waits for its delivery, then for the reactions of the welcome keeper and of the settings. */
+  const publishAndSettle = async (event: DomainEvent): Promise<void> => {
+    await publishDelivered(bus, event);
+    await options.welcome.settled();
+    await settings.settled();
+  };
+
   const dashboardOf = (params: unknown): Dashboard | undefined => {
     const parsed = idParams.safeParse(params);
     return parsed.success ? store.dashboards.get(parsed.data.id as DashboardId) : undefined;
@@ -229,10 +240,9 @@ export function createApi(options: ApiOptions): Api {
     const built = buildDashboard(body, { id, saved, updatedAt: clock.wallNow().toISOString(), newId, registry });
     if (!built.ok) return send(reply, 400, errorBody('invalid_dashboard', 'the dashboard is not valid', built.issues));
     await store.dashboards.put(built.dashboard);
-    bus.publish({ type: 'dashboard.changed', id });
     // The settings service puts a new dashboard at the end of the order: an `activate` after the
     // response finds it.
-    await settings.settled();
+    await publishAndSettle({ type: 'dashboard.changed', id });
     return reply.code(status).send(built.dashboard);
   };
 
@@ -252,8 +262,9 @@ export function createApi(options: ApiOptions): Api {
   app.delete('/api/dashboards/:id', async (request, reply) => {
     const saved = dashboardOf(request.params);
     if (saved === undefined || !(await store.dashboards.delete(saved.id))) return send(reply, 404, errorBody('not_found', 'no such dashboard'));
-    bus.publish({ type: 'dashboard.deleted', id: saved.id });
-    await settings.settled();
+    // After the delete of the last dashboard, the response comes when the welcome dashboard is
+    // saved, in the order and active (card 1.27).
+    await publishAndSettle({ type: 'dashboard.deleted', id: saved.id });
     return reply.code(204).send();
   });
 

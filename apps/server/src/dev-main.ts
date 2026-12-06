@@ -15,8 +15,10 @@ import type { Store } from './store/repositories.js';
 //   `MAGICDASHBOARD_CONFIG`, or `.dev-data/` in the repo root (not in git).
 // - With an empty store, the example dashboard with mock data
 //   (`apps/server/scripts/examples/price.json`) is saved first [PROPOSED, ADR-0018]. This is
-//   only for development: the welcome dashboard is card 1.27. The seed runs inside
-//   `createServer`, after the config check, the lock and the migration.
+//   only for development. The seed runs inside `createServer`, after the config check, the lock
+//   and the migration, and before the welcome dashboard (card 1.27): the server makes the welcome
+//   dashboard only if the store is still empty, so `pnpm dev:server` starts with the example.
+//   When the last dashboard is deleted, the welcome dashboard comes (the seed runs only at start-up).
 // - The PNG of each refresh is `<dataDir>/frame.png`. Stop with Ctrl+C (SIGINT) or SIGTERM.
 // - The lines for the person go to stderr: stdout has only the NDJSON log lines.
 // - The HTTP API (card 1.25) listens on `bindHost`:`port` (default http://127.0.0.1:8080, see

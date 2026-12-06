@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os';
 import { createServer as createNetServer } from 'node:net';
 import { join } from 'node:path';
 
+import { expand, findMissingGlyphs, findOffThemeColors, walkTexts } from '@magicdashboard/renderer';
+import { renderWidget } from '@magicdashboard/sdk/widget';
 import { registry } from '@magicdashboard/widgets';
+import { decode } from 'fast-png';
 import type { Dashboard, DashboardId, DomainEvent } from '@magicdashboard/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -14,9 +17,11 @@ import type { ServerConfig } from './config/server-config.js';
 import { SPI_LOCK_FILE } from './lock/spi-lock.js';
 import { runServer, type StopSignal } from './run.js';
 import { FRAME_FILE, createServer, type CreateServerOptions, type Server } from './server.js';
-import { SYSTEM_PROVIDER_ID } from './providers/system-provider.js';
+import { renderContextOf } from './coordinator/coordinator.js';
+import { SYSTEM_PROVIDER_ID, adminUrlOf } from './providers/system-provider.js';
 import { STORE_FILES, openJsonStore } from './store/json-store.js';
 import { STATUS_DASHBOARD_ID } from './system/status-screen.js';
+import { WELCOME_DASHBOARD_ID, WELCOME_INSTANCE_ID } from './system/welcome-dashboard.js';
 import { StoreError } from './store/store-error.js';
 
 const S = 1000;
@@ -359,23 +364,54 @@ describe('device.showStatus and the system provider (card 1.26)', () => {
     await server.stop();
   });
 
-  it('with no dashboard (first boot), it shows the status, and a refresh leaves no active dashboard, the settings unchanged and no error', async () => {
+  it('at first boot (only the welcome dashboard), it shows the status, and a refresh goes back to the welcome dashboard with the settings unchanged and no error', async () => {
     const h = harness();
     const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, systemHost: host });
     await server.start();
-    await flush(server);
+    await run(server, h.timers, 15 * S);
+    expect(rendered(h)).toEqual([WELCOME_DASHBOARD_ID]);
     const settingsBefore = server.settings.get();
     await server.dispatch({ type: 'device.showStatus' }, 'api');
     await run(server, h.timers, 15 * S);
-    expect(rendered(h)).toEqual([STATUS_DASHBOARD_ID]);
+    expect(rendered(h)).toEqual([WELCOME_DASHBOARD_ID, STATUS_DASHBOARD_ID]);
 
     await server.dispatch({ type: 'display.refresh' }, 'api');
     await run(server, h.timers, 15 * S);
-    expect(rendered(h)).toEqual([STATUS_DASHBOARD_ID]);
+    expect(rendered(h)).toEqual([WELCOME_DASHBOARD_ID, STATUS_DASHBOARD_ID, WELCOME_DASHBOARD_ID]);
+    expect(server.statusScreen.activeId()).toBeNull();
+    expect(server.settings.get()).toEqual(settingsBefore);
+    expect(h.logs().filter((line) => typeof line['level'] === 'number' && (line['level'] as number) >= 40)).toEqual([]);
+    await server.stop();
+  });
+
+  it('with no active dashboard, it shows the status, and a refresh leaves no active dashboard, the coordinator IDLE, the settings unchanged and no error', async () => {
+    await seed(board('a'));
+    const h = harness();
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, systemHost: host });
+    await server.start();
+    await run(server, h.timers, 15 * S);
+    // Not a normal state (the server keeps one dashboard active), but a failed command can leave it.
+    await server.settings.setActiveDashboard(null);
+    const settingsBefore = server.settings.get();
+    const dashboardsBefore = server.store.dashboards.list();
+    const issued: DomainEvent[] = [];
+    server.bus.subscribe('command.issued', (event) => void issued.push(event));
+    await server.dispatch({ type: 'device.showStatus' }, 'api');
+    await run(server, h.timers, 15 * S);
+    expect(rendered(h)).toEqual(['a', STATUS_DASHBOARD_ID]);
+
+    await server.dispatch({ type: 'display.refresh' }, 'api');
+    await run(server, h.timers, 15 * S);
+    await server.welcome.settled();
+    expect(rendered(h)).toEqual(['a', STATUS_DASHBOARD_ID]);
     expect(server.statusScreen.activeId()).toBeNull();
     expect(server.coordinator.state().name).toBe('IDLE');
     expect(server.settings.get()).toEqual(settingsBefore);
-    expect(h.logs().filter((line) => typeof line['level'] === 'number' && (line['level'] as number) >= 40)).toEqual([]);
+    expect(server.store.dashboards.list()).toEqual(dashboardsBefore);
+    // Only the two commands of the test: the welcome keeper activated nothing.
+    expect(issued.map((event) => event.type === 'command.issued' && event.command.type)).toEqual(['device.showStatus', 'display.refresh']);
+    // No warning or error, apart from the image cache warning of the mock `price` data of `a`.
+    expect(h.logs().filter((line) => typeof line['level'] === 'number' && (line['level'] as number) >= 40 && !String(line['msg']).startsWith('image cache:'))).toEqual([]);
     await server.stop();
   });
 
@@ -418,6 +454,196 @@ describe('device.showStatus and the system provider (card 1.26)', () => {
     expect(rendered(h).at(-1)).toBe(STATUS_DASHBOARD_ID);
     // The mock provider of `a` needs the network: no request offline.
     expect(server.snapshots.list().map((snapshot) => snapshot.providerId)).toEqual([SYSTEM_PROVIDER_ID]);
+    await server.stop();
+  });
+});
+
+describe('welcome dashboard (card 1.27)', () => {
+  const host = { hostname: () => 'magicdashboard', networkInterfaces: () => ({}) };
+  const rendered = (h: Harness) => h.logs().filter((line) => line['msg'] === 'render started').map((line) => line['dashboardId']);
+  /** The warnings and errors, without the image cache warning of the mock `price` data (its image host is not in the mock manifest). */
+  const warnings = (h: Harness) =>
+    h.logs().filter((line) => typeof line['level'] === 'number' && (line['level'] as number) >= 40 && !String(line['msg']).startsWith('image cache:'));
+  const get = (server: Server, url: string) => server.api.inject({ method: 'GET', url, headers: { host: 'localhost' } });
+  const remove = (server: Server, id: string) => server.api.inject({ method: 'DELETE', url: `/api/dashboards/${id}`, headers: { host: 'localhost', origin: 'http://localhost' } });
+  const listed = async (server: Server) => (await get(server, '/api/dashboards')).json<{ dashboards: Dashboard[]; activeDashboardId: string | null; order: string[] }>();
+  /** Lets the welcome keeper, then the settings and the dispatcher, end. */
+  const settle = async (server: Server) => {
+    for (let round = 0; round < 3; round += 1) {
+      await flush(server);
+      await server.welcome.settled();
+    }
+  };
+  const hex = (rgb: ArrayLike<number>) => `#${Array.from(rgb, (value) => value.toString(16).padStart(2, '0')).join('')}`;
+
+  it('with an empty store at start-up, the server makes and activates it; the API gives device.info with adminUrl, and the frame shows the URL as text', async () => {
+    const h = harness();
+    const config = configOf();
+    const server = await createServer({ ...h.options, config, clock: h.clock, systemHost: host });
+    await server.start();
+    await run(server, h.timers, 15 * S);
+
+    const body = await listed(server);
+    expect(body.dashboards.map((dashboard) => dashboard.id)).toEqual([WELCOME_DASHBOARD_ID]);
+    expect(body.activeDashboardId).toBe(WELCOME_DASHBOARD_ID);
+    expect(body.dashboards[0]?.widgets).toMatchObject([{ instanceId: WELCOME_INSTANCE_ID, widgetType: 'welcome', bindings: { device: { providerId: SYSTEM_PROVIDER_ID, query: {} } } }]);
+
+    const data = await get(server, `/api/data/${WELCOME_INSTANCE_ID}`);
+    expect(data.statusCode).toBe(200);
+    const slots = data.json<{ status: string; slots: Record<string, { status: string; value: { adminUrl: string } }> }>();
+    expect(slots.status).toBe('available');
+    expect(slots.slots['device']).toMatchObject({ status: 'ok', value: { adminUrl: adminUrlOf(config), hostname: 'magicdashboard' } });
+    expect(adminUrlOf(config)).toBe('http://localhost:0/');
+
+    // The renderer checks on the data of the API: the URL as text, no missing glyph, only theme colors.
+    const widget = server.registry.get('welcome');
+    if (widget === undefined) throw new Error('no welcome widget');
+    const theme = server.device.profile.theme;
+    const tree = expand(
+      renderWidget(widget, {
+        data: slots.slots as never,
+        config: {},
+        size: widget.size.default,
+        theme,
+        assets: { resolve: () => '', local: () => '' },
+        ctx: renderContextOf(server.clock, server.settings.get()),
+      }),
+    );
+    const texts: string[] = [];
+    walkTexts(tree, (text) => texts.push(text));
+    expect(texts).toContain(adminUrlOf(config));
+    expect(findMissingGlyphs(tree)).toEqual([]);
+    expect(findOffThemeColors(tree, theme)).toEqual([]);
+
+    // The real frame of the coordinator: the welcome dashboard, 800×480, with the address in `accent`.
+    expect(rendered(h)).toEqual([WELCOME_DASHBOARD_ID]);
+    const png = decode(await nodeFs.readFile(join(dataDir, FRAME_FILE)));
+    expect([png.width, png.height]).toEqual([800, 480]);
+    const colors = new Set<string>();
+    for (let index = 0; index < png.data.length; index += png.channels) colors.add(hex(png.data.subarray(index, index + 3)));
+    expect(colors).toContain(theme.colors.bg);
+    expect(colors).toContain(theme.colors.accent);
+    expect(warnings(h)).toEqual([]);
+    await server.stop();
+  });
+
+  it('a second start-up does not make a second welcome dashboard', async () => {
+    const first = harness();
+    const server = await createServer({ ...first.options, config: configOf(), clock: first.clock, systemHost: host });
+    await server.start();
+    await settle(server);
+    const saved = server.store.dashboards.get(WELCOME_DASHBOARD_ID);
+    await server.stop();
+
+    const second = harness();
+    const again = await createServer({ ...second.options, config: configOf(), clock: second.clock, systemHost: host });
+    await again.start();
+    await settle(again);
+    expect(again.store.dashboards.list()).toEqual([saved]);
+    expect(again.settings.get()).toMatchObject({ activeDashboardId: WELCOME_DASHBOARD_ID, dashboardOrder: [WELCOME_DASHBOARD_ID] });
+    expect(second.logs().some((line) => typeof line['msg'] === 'string' && line['msg'].includes('welcome dashboard was made'))).toBe(false);
+    await again.stop();
+  });
+
+  it('the seed of pnpm dev:server comes first: with a seeded dashboard there is no welcome dashboard', async () => {
+    const h = harness();
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, systemHost: host, seed: (store) => store.dashboards.put(board('seeded')) });
+    await server.start();
+    await settle(server);
+    expect(server.store.dashboards.list().map((dashboard) => dashboard.id)).toEqual(['seeded']);
+    await server.stop();
+  });
+
+  it('after the last dashboard is deleted, the welcome dashboard becomes active and shows without a restart', async () => {
+    await seed(board('a'));
+    const h = harness();
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, systemHost: host });
+    const issued: DomainEvent[] = [];
+    server.bus.subscribe('command.issued', (event) => void issued.push(event));
+    await server.start();
+    await run(server, h.timers, 15 * S);
+    expect(rendered(h)).toEqual(['a']);
+    expect(server.store.dashboards.get(WELCOME_DASHBOARD_ID)).toBeUndefined();
+
+    // The response comes after the welcome dashboard is saved, in the order and active: no wait.
+    expect((await remove(server, 'a')).statusCode).toBe(204);
+    const body = await listed(server);
+    expect(body.dashboards.map((dashboard) => dashboard.id)).toEqual([WELCOME_DASHBOARD_ID]);
+    expect(body.order).toEqual([WELCOME_DASHBOARD_ID]);
+    expect(body.activeDashboardId).toBe(WELCOME_DASHBOARD_ID);
+    // The activation is the command of the system (AGENTS.md rule 8).
+    expect(issued.at(-1)).toEqual({ type: 'command.issued', command: { type: 'dashboard.activate', id: WELCOME_DASHBOARD_ID }, source: 'system' });
+    const activate = await server.api.inject({ method: 'POST', url: `/api/dashboards/${WELCOME_DASHBOARD_ID}/activate`, headers: { host: 'localhost', origin: 'http://localhost', 'content-type': 'application/json' } });
+    expect(activate.statusCode).toBe(200);
+
+    await run(server, h.timers, 15 * S);
+    expect(rendered(h)).toEqual(['a', WELCOME_DASHBOARD_ID]);
+    expect((await get(server, `/api/data/${WELCOME_INSTANCE_ID}`)).json()).toMatchObject({ slots: { device: { status: 'ok' } } });
+    expect(warnings(h)).toEqual([]);
+    await server.stop();
+  });
+
+  it('the delete of the welcome dashboard when it is the last one makes it again one time (no loop)', async () => {
+    const h = harness();
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, systemHost: host });
+    await server.start();
+    await settle(server);
+    const events: DomainEvent[] = [];
+    for (const type of ['dashboard.changed', 'dashboard.deleted', 'dashboard.activated'] as const) server.bus.subscribe(type, (event) => void events.push(event));
+
+    expect((await remove(server, WELCOME_DASHBOARD_ID)).statusCode).toBe(204);
+    await settle(server);
+    await run(server, h.timers, 60 * S);
+    expect(events).toEqual([
+      { type: 'dashboard.deleted', id: WELCOME_DASHBOARD_ID },
+      { type: 'dashboard.changed', id: WELCOME_DASHBOARD_ID },
+      { type: 'dashboard.activated', id: WELCOME_DASHBOARD_ID },
+    ]);
+    expect(server.store.dashboards.list().map((dashboard) => dashboard.id)).toEqual([WELCOME_DASHBOARD_ID]);
+    expect(server.settings.get()).toMatchObject({ activeDashboardId: WELCOME_DASHBOARD_ID, dashboardOrder: [WELCOME_DASHBOARD_ID] });
+    await server.stop();
+  });
+
+  it('an edit of the welcome dashboard with no active dashboard activates nothing', async () => {
+    const h = harness();
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, systemHost: host });
+    await server.start();
+    await settle(server);
+    await server.store.dashboards.put(board('b'));
+    server.bus.publish({ type: 'dashboard.changed', id: 'b' as DashboardId });
+    await settle(server);
+    await server.settings.setActiveDashboard(null);
+    const issued: DomainEvent[] = [];
+    server.bus.subscribe('command.issued', (event) => void issued.push(event));
+
+    const saved = server.store.dashboards.get(WELCOME_DASHBOARD_ID);
+    const put = await server.api.inject({
+      method: 'PUT',
+      url: `/api/dashboards/${WELCOME_DASHBOARD_ID}`,
+      headers: { host: 'localhost', origin: 'http://localhost', 'content-type': 'application/json' },
+      payload: { ...saved, name: 'Hello' },
+    });
+    expect(put.statusCode).toBe(200);
+    await settle(server);
+    expect(server.store.dashboards.get(WELCOME_DASHBOARD_ID)?.name).toBe('Hello');
+    expect(server.settings.get().activeDashboardId).toBeNull();
+    expect(issued).toEqual([]);
+    await server.stop();
+  });
+
+  it('the delete of the welcome dashboard when another dashboard remains keeps it deleted', async () => {
+    const h = harness();
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, systemHost: host });
+    await server.start();
+    await settle(server);
+    await server.store.dashboards.put(board('b'));
+    server.bus.publish({ type: 'dashboard.changed', id: 'b' as DashboardId });
+    await settle(server);
+
+    expect((await remove(server, WELCOME_DASHBOARD_ID)).statusCode).toBe(204);
+    await settle(server);
+    expect(server.store.dashboards.list().map((dashboard) => dashboard.id)).toEqual(['b']);
+    expect(server.settings.get()).toMatchObject({ activeDashboardId: 'b', dashboardOrder: ['b'] });
     await server.stop();
   });
 });

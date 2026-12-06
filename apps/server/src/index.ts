@@ -79,6 +79,9 @@ export { SYSTEM_PROVIDER_ID, adminUrlOf, createSystemProvider, lanAddresses, rea
 export type { SystemHost, SystemProviderOptions } from './providers/system-provider.js';
 export { STATUS_DASHBOARD_ID, STATUS_SCREEN_MS, createStatusScreen, statusDashboard } from './system/status-screen.js';
 export type { StatusScreen, StatusScreenOptions } from './system/status-screen.js';
+// The welcome dashboard when there is no dashboard (card 1.27).
+export { WELCOME_DASHBOARD_ID, WELCOME_INSTANCE_ID, createWelcomeKeeper, putWelcomeDashboardIfEmpty, welcomeDashboard } from './system/welcome-dashboard.js';
+export type { WelcomeDashboardOptions, WelcomeKeeper, WelcomeKeeperOptions } from './system/welcome-dashboard.js';
 export { FRAME_FILE, createServer } from './server.js';
 export type { CreateServerOptions, Server } from './server.js';
 export { STOP_SIGNALS, runServer } from './run.js';
