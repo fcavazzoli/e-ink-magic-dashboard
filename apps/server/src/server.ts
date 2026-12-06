@@ -6,12 +6,15 @@ import { fileDevice } from '@magicdashboard/display/adapters';
 import { loadFonts } from '@magicdashboard/renderer';
 import { resvgRasterize } from '@magicdashboard/renderer/resvg';
 import { mockProviders, systemTimers, type AnyProvider, type Timers } from '@magicdashboard/sdk/provider';
-import type { WidgetRegistry } from '@magicdashboard/sdk/widget';
-import type { Clock, Command, Frame } from '@magicdashboard/types';
+import type { Assets, WidgetRegistry } from '@magicdashboard/sdk/widget';
+import type { Clock, Command, Frame, WidgetInstance } from '@magicdashboard/types';
+import type { FastifyInstance } from 'fastify';
 import { registry as defaultRegistry } from '@magicdashboard/widgets';
 
 import type { ButtonEvent, ButtonInput } from './buttons/button-input.js';
 import { createNoButtonInput } from './buttons/button-input.js';
+import { createApi, type Api, type HealthStatus } from './api/app.js';
+import { defaultWidgetsSourceDir, loadWidgetAssets } from './api/widget-assets.js';
 import { createEventBus, type EventBus } from './bus/event-bus.js';
 import { createCommandHandlers } from './commands/command-handlers.js';
 import { createServerDispatcher } from './commands/server-dispatcher.js';
@@ -76,11 +79,16 @@ export type CreateServerOptions = {
   seed?: (store: Store) => Promise<void>;
   /** Only for tests: the store format and its migrations (a migration that fails). */
   storeFormat?: { current: number; migrations: StoreFormatMigrations };
+  /**
+   * The folder with one folder for each widget, whose `assets/` files `GET /api/assets/:hash`
+   * serves. Default: the `src` folder of `@magicdashboard/widgets` [PROPOSED, ADR-0018].
+   */
+  widgetsDir?: string;
 };
 
 /**
- * The parts that card 1.25 (the HTTP API) reads. `createServer` itself does not serve HTTP:
- * `config.port`, `config.bindHost` and `config.allowedHosts` are for card 1.25.
+ * The parts of the server. `api` is the HTTP API of card 1.25 (Fastify): `start()` makes it listen
+ * on `config.bindHost`:`config.port`, and tests can call `api.inject()` without a port.
  */
 export type Server = {
   readonly config: ServerConfig;
@@ -99,15 +107,21 @@ export type Server = {
   readonly device: DisplayDevice<Frame>;
   /** The PNG of the file profile. */
   readonly framePath: string;
+  /** The HTTP API (card 1.25). It listens after `start()`; `inject()` works before. */
+  readonly api: FastifyInstance;
+  /** The address of the HTTP server after `start()` (with the real port when `config.port` is 0), else `null`. */
+  address(): { host: string; port: number } | null;
   /**
    * Activates the first dashboard of the order if no dashboard is active, then starts the
-   * coordinator, the scheduler and the buttons. If the coordinator or the scheduler cannot
-   * start, the server stops (and releases the lock) and the promise rejects. If the buttons
-   * cannot start, the server logs a warning and runs without them (they are optional).
+   * coordinator, the scheduler and the buttons, and last the HTTP server listens. If the
+   * coordinator, the scheduler or the HTTP server cannot start, the server stops (and releases
+   * the lock) and the promise rejects. If the buttons cannot start, the server logs a warning
+   * and runs without them (they are optional). `GET /api/health` gives 200 only after `start()`.
    */
   start(): Promise<void>;
   /**
-   * The clean stop (SIGTERM): the buttons and the scheduler stop, the coordinator ends the
+   * The clean stop (SIGTERM): the HTTP server closes first (the SSE streams end, the requests in
+   * progress end), then the buttons and the scheduler stop, the coordinator ends the
    * operation in progress and puts the display to sleep, the image cache writes its index, and
    * the lock is released last. Each step runs also when an earlier step fails; then the promise
    * rejects with the first error, after the lock release. A second call gives the same promise.
@@ -126,6 +140,7 @@ export type Server = {
  * 4. the image cache, the snapshot store, the scheduler (whose `maxAgeMsOf` the snapshot store
  *    reads through a late binding), the device settings, the command dispatcher (the settings
  *    service dispatches through a late binding) and the coordinator with the file device.
+ * 5. the HTTP API (card 1.25), which listens only in `start()`.
  * It installs no signal handler: the entry (`run.ts`) calls `stop()` at SIGTERM.
  */
 export async function createServer(options: CreateServerOptions): Promise<Server> {
@@ -177,6 +192,15 @@ export async function createServer(options: CreateServerOptions): Promise<Server
     const settings = createDeviceSettingsService({ repository: store.deviceSettings, dashboards: store.dashboards, bus, dispatch, systemTimeZone: readSystemTimeZone });
     late.dispatcher = createServerDispatcher({ handlers: createCommandHandlers({ settings, bus }), bus, logger });
 
+    // One list for the coordinator and the preview: Satori keeps its parsed fonts for the identity of the list.
+    const fonts = await loadFonts();
+    const assetsFor = (instance: WidgetInstance): Assets => ({
+      resolve: images.resolverFor(instance),
+      local: (file) => {
+        throw new Error(`the local asset "${file}" of a widget is not served yet`);
+      },
+    });
+
     const device = fileDevice({ path: join(config.dataDir, FRAME_FILE), simulateHatE: config.simulateHatE });
 
     const scheduler = createScheduler({
@@ -211,15 +235,34 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       snapshots,
       registry,
       providers: providers.catalog,
-      fonts: await loadFonts(),
+      fonts,
       rasterize: resvgRasterize,
-      assetsFor: (instance) => ({
-        resolve: images.resolverFor(instance),
-        local: (file) => {
-          throw new Error(`the local asset "${file}" of a widget is not served yet`);
-        },
-      }),
+      assetsFor,
     });
+
+    let health: HealthStatus = 'starting';
+    const api: Api = createApi({
+      allowedHosts: config.allowedHosts,
+      clock,
+      logger,
+      logLevel: options.logLevel ?? 'info',
+      bus,
+      store,
+      settings,
+      dispatch,
+      snapshots,
+      scheduler,
+      images,
+      coordinator,
+      registry,
+      providers,
+      fonts,
+      rasterize: resvgRasterize,
+      assetsFor,
+      widgetAssets: await loadWidgetAssets(options.widgetsDir ?? defaultWidgetsSourceDir()),
+      health: () => health,
+    });
+    let listening = false;
 
     const buttons = options.buttons ?? createNoButtonInput();
     const buttonCommand = options.buttonCommand ?? (() => null);
@@ -239,6 +282,9 @@ export async function createServer(options: CreateServerOptions): Promise<Server
             logger.error({ err: error, step: name }, 'a stop step failed');
           }
         };
+        health = 'stopping';
+        // The HTTP server first: no new command or write reaches the parts that stop after it.
+        await step('http', () => api.app.close());
         await step('buttons', () => buttons.stop());
         await step('scheduler', () => scheduler.stop());
         await step('coordinator', () => coordinator.stop());
@@ -302,7 +348,20 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       } catch (error) {
         logger.warn({ err: error }, 'the buttons cannot start: the server runs without buttons');
       }
-      logger.info({ bootId: clock.bootId(), activeDashboardId: settings.get().activeDashboardId, framePath: join(config.dataDir, FRAME_FILE) }, 'server started');
+      try {
+        await api.app.listen({ host: config.bindHost, port: config.port });
+        listening = true;
+      } catch (error) {
+        logger.fatal({ err: error, host: config.bindHost, port: config.port }, 'the HTTP server cannot listen');
+        await stop().catch(() => undefined);
+        throw error;
+      }
+      health = 'ok';
+      const where = api.app.server.address();
+      logger.info(
+        { bootId: clock.bootId(), activeDashboardId: settings.get().activeDashboardId, framePath: join(config.dataDir, FRAME_FILE), address: where },
+        'server started',
+      );
     };
 
     return {
@@ -321,6 +380,11 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       providers,
       device,
       framePath: join(config.dataDir, FRAME_FILE),
+      api: api.app,
+      address: () => {
+        const where = listening ? api.app.server.address() : null;
+        return where !== null && typeof where === 'object' ? { host: where.address, port: where.port } : null;
+      },
       start,
       stop,
     };

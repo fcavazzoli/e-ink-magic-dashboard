@@ -19,7 +19,8 @@ import type { Store } from './store/repositories.js';
 //   `createServer`, after the config check, the lock and the migration.
 // - The PNG of each refresh is `<dataDir>/frame.png`. Stop with Ctrl+C (SIGINT) or SIGTERM.
 // - The lines for the person go to stderr: stdout has only the NDJSON log lines.
-// - No HTTP server yet (card 1.25).
+// - The HTTP API (card 1.25) listens on `bindHost`:`port` (default http://127.0.0.1:8080, see
+//   `MAGICDASHBOARD_BIND_HOST` and `MAGICDASHBOARD_PORT`); the line with its URL goes to stderr.
 
 // This file runs from `apps/server/dist/`.
 const serverRoot = path.resolve(import.meta.dirname, '..');
@@ -44,4 +45,8 @@ process.exitCode = await runServer({
   onSignal: (signal, handler) => process.once(signal, handler),
   stderr: say,
   server: { seed },
+  onStarted: (server) => {
+    const address = server.address();
+    if (address !== null) say(`The API listens on http://${address.host.includes(':') ? `[${address.host}]` : address.host}:${address.port}/api (try /api/health).`);
+  },
 });

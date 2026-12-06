@@ -95,7 +95,7 @@ export type RefreshCoordinator<F extends Frame | IndexedFrame> = {
 };
 
 /** The render context: the wall-clock time rounded down to the minute, `null` with an unsynced clock (architecture §5). */
-const renderCtx = (clock: Clock, settings: DeviceSettings): Ctx => {
+export const renderContextOf = (clock: Pick<Clock, 'isWallTimeSynced' | 'wallNow'>, settings: Pick<DeviceSettings, 'locale' | 'timeZone'>): Ctx => {
   const { locale, timeZone } = settings;
   if (!clock.isWallTimeSynced()) return { now: null, locale, timeZone };
   const ms = clock.wallNow().getTime();
@@ -232,7 +232,7 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
       quietly(() => log.info({ dashboardId }, 'render started'));
       const dashboard = options.dashboards.get(dashboardId);
       if (dashboard === undefined) throw new Error(`The dashboard ${dashboardId} is not in the store`);
-      const renderContext = renderCtx(clock, options.settings.get());
+      const renderContext = renderContextOf(clock, options.settings.get());
       // The snapshots of this moment: a `snapshot.updated` of the coalescing window is in the frame.
       const snapshots = new Map(options.snapshots.list().map((snapshot) => [snapshot.key, snapshot]));
       const slots = resolveSlots(dashboard, snapshots, { registry: options.registry, providers: options.providers, ctx: renderContext });

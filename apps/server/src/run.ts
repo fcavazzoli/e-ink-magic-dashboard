@@ -3,7 +3,7 @@ import type { Clock } from '@magicdashboard/types';
 import { createHostClock } from './clock/host-clock.js';
 import { createDevelopmentTimeSync } from './clock/time-sync.js';
 import { loadServerConfig, type LoadServerConfigOptions, type ServerConfig } from './config/server-config.js';
-import { createServer, type CreateServerOptions } from './server.js';
+import { createServer, type CreateServerOptions, type Server } from './server.js';
 
 /** The signals that stop the server cleanly. */
 export const STOP_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
@@ -18,6 +18,8 @@ export type RunServerOptions = {
   stderr: (line: string) => void;
   /** Default: `createHostClock` with the development `TimeSync` (the real one is card 2.3). */
   clock?: (config: ServerConfig) => Clock;
+  /** Called after `start()` resolves (the HTTP server listens). `pnpm dev:server` prints the URL. */
+  onStarted?: (server: Server) => void;
   /** The other options of `createServer` (tests). */
   server?: Omit<CreateServerOptions, 'config' | 'clock'>;
 };
@@ -26,8 +28,8 @@ export type RunServerOptions = {
  * The life of the server process: config → signal handlers → `createServer` (lock, backup →
  * migrate) → `start()` → wait for SIGTERM or SIGINT → `stop()`. A signal during `createServer`
  * skips `start()`. Resolves the exit code: 1 if the start-up fails (the message names the field
- * or the file) or if a stop step fails (the lock is still released), 0 after a clean stop. The
- * HTTP server is card 1.25.
+ * or the file) or if a stop step fails (the lock is still released), 0 after a clean stop.
+ * `start()` makes the HTTP API (card 1.25) listen; `stop()` closes it first.
  */
 export async function runServer(options: RunServerOptions): Promise<number> {
   let config: ServerConfig;
@@ -60,7 +62,10 @@ export async function runServer(options: RunServerOptions): Promise<number> {
     return 1;
   }
   try {
-    if (received === undefined) await server.start();
+    if (received === undefined) {
+      await server.start();
+      options.onStarted?.(server);
+    }
     const signal = await stopRequested;
     server.logger.info({ signal }, 'stop signal received');
   } catch (error) {

@@ -1,5 +1,6 @@
 import * as nodeFs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { createServer as createNetServer } from 'node:net';
 import { join } from 'node:path';
 
 import { registry } from '@magicdashboard/widgets';
@@ -46,7 +47,7 @@ afterEach(async () => {
 });
 
 const configOf = (overrides: Partial<ServerConfig> = {}): ServerConfig => ({
-  port: 8080,
+  port: 0, // the system picks a free port: start() listens (card 1.25)
   bindHost: '127.0.0.1',
   allowedHosts: ['localhost'],
   dataDir,
@@ -61,6 +62,17 @@ const seed = async (...dashboards: Dashboard[]) => {
   const { store } = await openJsonStore({ dataDir, widgets: registry });
   for (const dashboard of dashboards) await store.dashboards.put(dashboard);
 };
+
+/** A local TCP port that is free now: `runServer` reads the port from the environment (1..65535), so 0 is not possible there. */
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const probe = createNetServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      probe.close(() => (typeof address === 'object' && address !== null ? resolve(address.port) : reject(new Error('no port'))));
+    });
+  });
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -291,7 +303,7 @@ describe('runServer', () => {
     const source = signals();
     const stderr: string[] = [];
     const exit = runServer({
-      env: { MAGICDASHBOARD_DATA_DIR: dataDir },
+      env: { MAGICDASHBOARD_DATA_DIR: dataDir, MAGICDASHBOARD_PORT: String(await freePort()) },
       onSignal: source.onSignal,
       stderr: (line) => void stderr.push(line),
       clock: () => h.clock,
@@ -324,7 +336,7 @@ describe('runServer', () => {
     const h = harness();
     const source = signals();
     const exit = await runServer({
-      env: { MAGICDASHBOARD_DATA_DIR: dataDir },
+      env: { MAGICDASHBOARD_DATA_DIR: dataDir, MAGICDASHBOARD_PORT: String(await freePort()) },
       onSignal: source.onSignal,
       stderr: () => undefined,
       clock: () => h.clock,
@@ -355,7 +367,7 @@ describe('runServer', () => {
       },
     };
     const exit = runServer({
-      env: { MAGICDASHBOARD_DATA_DIR: dataDir },
+      env: { MAGICDASHBOARD_DATA_DIR: dataDir, MAGICDASHBOARD_PORT: String(await freePort()) },
       onSignal: source.onSignal,
       stderr: (line) => void stderr.push(line),
       clock: () => h.clock,
@@ -386,7 +398,7 @@ describe('runServer', () => {
     const h = harness();
     const stderr: string[] = [];
     const exit = await runServer({
-      env: { MAGICDASHBOARD_DATA_DIR: dataDir },
+      env: { MAGICDASHBOARD_DATA_DIR: dataDir, MAGICDASHBOARD_PORT: String(await freePort()) },
       onSignal: () => undefined,
       stderr: (line) => void stderr.push(line),
       clock: () => h.clock,

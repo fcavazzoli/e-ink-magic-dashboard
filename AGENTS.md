@@ -82,12 +82,12 @@ pnpm add --filter @magicdashboard/<pkg> <dep>   # writes an exact version (saveE
 pnpm licenses:check                         # each file in an assets/ folder has an entry in its licenses.json
 pnpm fonts:subset <folder>                  # make the subset fonts of packages/fonts from the static Inter TTF files
 pnpm render <dashboard.json> --now <iso>    # 800×480 PNG of a dashboard with mock data (example: apps/server/scripts/examples/price.json)
-pnpm dev:server                             # the server on this machine with mock data: PNG in .dev-data/frame.png (card 1.24)
+pnpm dev:server                             # the server on this machine with mock data: PNG in .dev-data/frame.png, API on http://127.0.0.1:8080/api (cards 1.24, 1.25)
 ```
 
 `pnpm render` builds the packages that it needs, runs the mock providers and writes `<dashboard file name>.png` in the current folder (`--out <file.png>` to change it). Options: `--profile file` (the only profile now: `hat-e` is deferred), `--locale` (default `en-US`) and `--time-zone` (default `UTC`). It never reads the machine time and never touches a display.
 
-`pnpm dev:server` runs the server on this machine (card 1.24): file profile, mock providers, development clock on macOS (each start is a new `bootId`, ADR-0018 row "Clock of the host"). It builds the server, saves the example dashboard `apps/server/scripts/examples/price.json` when the store is empty, and writes each frame to `<dataDir>/frame.png`. Stop it with Ctrl+C (SIGINT) or SIGTERM. There is no HTTP server before card 1.25. `pnpm --filter @magicdashboard/server start` runs the built server (`dist/main.js`) without the seed. The configuration is a JSON file and environment variables (ADR-0018, rows "Server configuration" and "Configuration fields"):
+`pnpm dev:server` runs the server on this machine (card 1.24): file profile, mock providers, development clock on macOS (each start is a new `bootId`, ADR-0018 row "Clock of the host"). It builds the server, saves the example dashboard `apps/server/scripts/examples/price.json` when the store is empty, and writes each frame to `<dataDir>/frame.png`. It serves the HTTP API of card 1.25 on `bindHost`:`port` (default `http://127.0.0.1:8080/api`, for example `curl http://127.0.0.1:8080/api/health`) and writes that URL to stderr. The API accepts only a `Host` and an `Origin` of `allowedHosts`, and a mutation only with `Content-Type: application/json` (ADR-0018, row "API request checks and their order"). Stop it with Ctrl+C (SIGINT) or SIGTERM. `pnpm --filter @magicdashboard/server start` runs the built server (`dist/main.js`) without the seed. The configuration is a JSON file and environment variables (ADR-0018, rows "Server configuration" and "Configuration fields"):
 
 | Environment variable | Field | Default in development |
 |---|---|---|

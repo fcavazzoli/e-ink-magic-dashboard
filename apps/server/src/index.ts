@@ -78,3 +78,10 @@ export { FRAME_FILE, createServer } from './server.js';
 export type { CreateServerOptions, Server } from './server.js';
 export { STOP_SIGNALS, runServer } from './run.js';
 export type { RunServerOptions, StopSignal } from './run.js';
+// The HTTP API (card 1.25): Fastify, SSE, Host/Origin checks, JSON only, limits.
+export { API_BODY_LIMIT, DESTRUCTIVE_COMMAND_TYPES, createApi } from './api/app.js';
+export type { Api, ApiOptions, HealthStatus } from './api/app.js';
+export { API_RATE_LIMIT, API_RATE_MAX_CLIENTS, API_RATE_WINDOW_MS, createRateLimiter } from './api/rate-limit.js';
+export type { RateDecision, RateLimiter } from './api/rate-limit.js';
+export { WIDGET_ASSET_MEDIA_TYPES, defaultWidgetsSourceDir, loadWidgetAssets } from './api/widget-assets.js';
+export type { WidgetAsset, WidgetAssetIndex } from './api/widget-assets.js';
