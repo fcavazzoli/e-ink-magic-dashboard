@@ -2,7 +2,7 @@
 // ADR-0012, `diffBounds`, the file profile and its theme, and the pure parts of the HAT (E)
 // profile (card 1.7: palette, theme, `toPalette`, `packNibbles`, refresh policy, and the
 // painter of the preview). Future work: the LCD profile. The adapters are in the entry
-// "./adapters" (server only): this entry never exports them. The HAT (E) adapter is card 3.2.
+// "./adapters" (server only): this entry never exports them. The HAT (E) adapter (card 3.2) is in `./adapters`.
 export { diffBounds } from './diff.js';
 export { encodeFramePng, fileProfile } from './file-profile.js';
 export { packNibbles } from './hat-e/pack-nibbles.js';

@@ -7,6 +7,7 @@ Manual checks on the Raspberry Pi that tests on the PC cannot do. Card 3.3 of th
 | 1 | The server uses the kernel boot id, and the boot id does not change when the process restarts | Run `cat /proc/sys/kernel/random/boot_id`. Write down the `bootId` that the server uses: from card 1.24, the `bootId` field of the start-up log line; before card 1.24, run `node --input-type=module -e "import('./dist/index.js').then((m) => { const c = m.createSystemClock({ timeSync: { isSynced: () => true } }); console.log(c.bootId(), c.monotonicNow()); })"` in `apps/server` (after `pnpm turbo build`), and run `cat /proc/uptime` immediately after. Restart the server process (not the Pi) and write down the server `bootId` again. Then reboot the Pi and do all the steps again | Before the reboot, the two server values are the same and equal to `/proc/sys/kernel/random/boot_id`. After the reboot, the server value is different and equal to the new `/proc/sys/kernel/random/boot_id`. `monotonicNow()` / 1000 is less than 1 s from the first number of `/proc/uptime`. Thus the cooldown continues after a restart of the process ([ADR-0005](../adr/0005-refresh-coordinator.md), start-up rule) | 1.5 |
 | 2 | The armv7 artifact starts on the Pi, `GET /api/health` responds and `/` serves the editor. **Status: open.** The container part of card 1.39 passes (`pnpm artifact:armv7:check`); this Pi part is not done yet (development only on the PC, owner decision) | Do the steps in [Artifact on the Pi](#artifact-on-the-pi) | `node --version` gives a Node 22 version from `v22.18.0` (the range of `engines.node`, **[PROPOSED]** ([ADR-0020](../adr/0020-e-ink-hat-e-is-the-mvp-display.md)); for example `v22.22.3` of `.nvmrc`; the Pi of tano runs `v22.23.5`, [pinout](pinout.md#board-as-tested)); `sha256sum -c` gives `OK`; the server writes no error; `curl` of `/api/health` gives `200` and `{"status":"ok"}`; `curl` of `/` gives `200` with the header `content-security-policy: default-src 'self'; ...`; the rasterizer command gives `"arch":"arm"` and `"first":[255,0,0,255]`; the browser of the PC shows the editor | 1.39 |
 | 3 | `update.sh` installs a release with the systemd unit, rolls back a release that fails, and the service starts after a Pi restart as the user `magicdashboard` in the groups `spi` and `gpio`. **Status: open.** The container part of card 1.41 passes (`pnpm install:check`); this Pi part is not done yet (development only on the PC, owner decision). Do item 2 first | Do the steps in [Installation on the Pi](#installation-on-the-pi) | The first `update.sh` ends with `is installed and healthy` and exit code 0; `systemctl is-enabled magicdashboard` gives `enabled`; after `sudo reboot`, `curl` of `/api/health` gives `200` without a manual step; `ps` shows the server as `magicdashboard`, and `id magicdashboard` shows the groups `spi` and `gpio`; the update with a broken migration ends with exit code 2, `readlink /opt/magicdashboard/current` gives the first release, `diff -r` of the data folder and the copy gives no difference other than `frame.png`, `snapshots.json` and `last-refresh.json`, and `/api/health` gives `200` | 1.41 |
+| 4 | The HAT (E) adapter (the Python helper with the official driver, started from Node) operates the panel, and the refresh time through the helper is recorded. **Status: open** (tano). Cards 0.8 and 3.2 ([ADR-0021](../adr/0021-hat-e-through-the-official-python-driver.md)). Do item 2 first (the artifact on the Pi) | Do the steps in [HAT (E) panel check](#hat-e-panel-check) | The modules load; the sha256 of `epdconfig.py` on the Pi is `e53e361f5061b3a62ca143001e20afc530593035556addd57ecd4dbf815ec9f3` (else write the Pi value here and compare the two files); `panel-check` ends with `OK. The refresh took <n> s` and exit code 0; the panel shows six bars (black, white, yellow, red, blue, green from left to right); `<n>` is about 30–35 s with the driver default and about 15–19 s with `--fast` (the clock of tano measured about 30.3 s and 15.3 s for the refresh only, [ADR-0009](../adr/0009-e6-format-hat-e.md#measured-on-the-panel)); a second run within 180 s is refused and sends nothing | 0.8, 3.2 |
 
 ## Artifact on the Pi
 
@@ -105,3 +106,34 @@ rm -rf /tmp/broken /tmp/$b.tar.gz /tmp/$b.tar.gz.sha256
 ```
 
 The API has no authentication yet ([ADR-0006](../adr/0006-authentication-and-pairing.md) is pending), and with `bindHost` `0.0.0.0` the service now runs at each boot: use the Pi only on a trusted network, or stop and disable it after the check (`sudo systemctl disable --now magicdashboard`). Write the result and the date in item 3.
+
+## HAT (E) panel check
+
+The steps of item 4 (cards 0.8 and 3.2). They run the adapter of card 3.2 once, outside the server, with a test frame ([ADR-0018](../adr/0018-phase-1-implementation-defaults.md), row "HAT (E) panel check"). The server does not use the HAT (E) yet (card 3.4). Replace `<name>` with the release folder of item 2 (`magicdashboard-<version>-armv7`).
+
+Preconditions on the Pi: the user is in the groups `spi` and `gpio`; a correct power supply (card 0.2), else write "under-voltage" next to the time.
+
+```bash
+# 1. Nothing else may use the panel: stop the clock script of tano, and the server of item 2 or 3 if it runs.
+pkill -f epaper_clock.py; pgrep -af epaper_clock.py          # no output
+sudo systemctl stop magicdashboard 2>/dev/null || true
+# 2. Wait at least 180 s after the last refresh of the clock script (the panel needs 180 s between refreshes).
+sleep 180
+# 3. Run as the owner of the data folder: magicdashboard after item 3, your user after item 2 only.
+#    systemd removes /run/magicdashboard (the lock folder) when the service stops: make it again for that user.
+RUNAS=$(stat -c %U /var/lib/magicdashboard); echo "$RUNAS"
+sudo install -d -o "$RUNAS" -g "$RUNAS" -m 0750 /run/magicdashboard
+# 4. The Python requirements of the helper (ADR-0021).
+/usr/bin/python3 --version                                    # Python 3.9 or later (the Pi: 3.13.5)
+/usr/bin/python3 -I -c "import spidev, gpiozero, PIL; print('ok')"
+cd /opt/magicdashboard/releases/<name>
+sha256sum app/node_modules/@magicdashboard/display/python/waveshare_epd/*.py ~/e-Paper/RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd7in3e.py ~/e-Paper/RaspberryPi_JetsonNano/python/lib/waveshare_epd/epdconfig.py
+# 5. One refresh with the driver default, then (after 180 s) one with FAST.
+sudo -u "$RUNAS" env NODE_ENV=production node app/dist/panel-check.js; echo "exit $?"
+sleep 180
+sudo -u "$RUNAS" env NODE_ENV=production node app/dist/panel-check.js --fast; echo "exit $?"
+# 6. A run at once after it must be refused (exit 1, "Try again in ... s").
+sudo -u "$RUNAS" env NODE_ENV=production node app/dist/panel-check.js; echo "exit $?"
+```
+
+`panel-check` reads the server config (`/etc/magicdashboard/config.json` with `NODE_ENV=production`) for the data folder, takes the SPI lock of the server in `/run/magicdashboard` (it stops with a message if the server runs), and writes `last-refresh.json` in the data folder before its refresh (the start) and after it (the end), so the server also waits 180 s. On a new data folder it also writes `meta.json` (the server store). Ctrl+C during the refresh does not stop it at once: it waits until the panel sleeps and PWR is cut, then it exits. The user of step 3 must be in the groups `spi` and `gpio` (`magicdashboard` is, card 1.41). It does not know about the clock script: step 1 and step 2 are necessary. The helper runs in `/tmp` (the GPIO library can write small files to its working folder). If the helper fails, `panel-check` prints the reason (for example `BUSY did not go low after the refresh command`) and exit code 1; the panel is put to sleep and PWR is cut also then. Write the two times, the exit codes, the `epdconfig.py` hashes and the date in item 4. After the check, start the clock script again if you want it.

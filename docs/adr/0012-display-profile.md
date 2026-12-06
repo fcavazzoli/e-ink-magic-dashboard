@@ -7,6 +7,8 @@
 
 > **Note (2026-12-06): no LCD in the MVP.** tano (the owner) dropped the HDMI LCD MVP: the Waveshare 7.3" HAT (E) is the MVP display ([ADR-0020](0020-e-ink-hat-e-is-the-mvp-display.md)). The LCD column of the table, `lcdProfile`, the `/dev/fb0` adapter and the "LCD" item of the decision are not part of the MVP, and no card builds them now (card 2.1 is dropped). The design does not change: a different display is a new profile. The text below stays as a record.
 
+> **Note (2026-12-06): the HAT (E) adapter runs the official Python driver.** tano chose the Python helper, not `spi-device` ([ADR-0021](0021-hat-e-through-the-official-python-driver.md)). The `SpiPort` and `GpioPort` of the code block below are not used: `hatEDevice(options)` in `display/adapters` takes the options of the helper adapter (card 3.2). The `DisplayAdapter` contract does not change: `present()` rejects when the refresh fails, the panel sleeps with PWR cut after each refresh, and `sleep()` rejects only if it could not cut PWR.
+
 ## Context
 
 Each display needs a set of parts that **must match**:

@@ -301,6 +301,11 @@ describe('external modules: only the closed list of architecture §4', () => {
     ['packages/display/src/adapters/file/index.ts', 'node:os'],
     ['packages/display/src/adapters/file/index.ts', 'vitest'],
     ['packages/display/src/adapters/file/file.test.ts', 'node:child_process'],
+    ['packages/display/src/adapters/file/index.ts', 'node:url'],
+    // The HAT (E) adapter (card 3.2): also `node:child_process` and `node:url`, nothing else.
+    ['packages/display/src/adapters/hat-e/index.ts', 'node:http'],
+    ['packages/display/src/adapters/hat-e/index.ts', 'spi-device'],
+    ['packages/display/src/adapters/hat-e/index.ts', 'node:os'],
   ])('%s cannot import %s', async (file, specifier) => {
     expect(await failingRules(file, importOf(specifier))).toEqual([imports]);
   });
@@ -327,6 +332,10 @@ describe('external modules: only the closed list of architecture §4', () => {
     ['packages/display/src/adapters/file/file.test.ts', 'node:os'],
     ['packages/display/src/adapters/file/file.test.ts', 'fast-png'],
     ['packages/display/src/adapters/file/file.test.ts', 'vitest'],
+    ['packages/display/src/adapters/hat-e/runner.ts', 'node:child_process'],
+    ['packages/display/src/adapters/hat-e/index.ts', 'node:url'],
+    ['packages/display/src/adapters/hat-e/index.ts', 'node:fs/promises'],
+    ['packages/display/src/adapters/hat-e/runner.test.ts', 'node:os'],
   ])('%s can import %s', async (file, specifier) => {
     expect(await failingRules(file, importOf(specifier))).toEqual([]);
   });

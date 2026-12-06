@@ -41,7 +41,7 @@ const fieldNames = Object.keys(CONFIG_ENV) as FieldName[];
 export type ServerEnvironment = 'production' | 'development';
 
 export const HAT_E_NO_ADAPTER_MESSAGE =
-  'the profile "hat-e" is not available yet: the HAT (E) adapter (SPI and GPIO, card 3.2) does not exist, only the pure parts of the profile (card 1.7, ADR-0018). Use "file" (with simulateHatE: true for the 180 s policy)';
+  'the profile "hat-e" is not available yet: the server does not use the HAT (E) adapter of card 3.2 before card 3.4 (ADR-0021). Use "file" (with simulateHatE: true for the 180 s policy); to test the panel, run node app/dist/panel-check.js in the release folder (docs/hardware/checklist.md, item 4)';
 
 /** The display profiles that the server can start with now. */
 export const SERVER_PROFILES = ['file'] as const;

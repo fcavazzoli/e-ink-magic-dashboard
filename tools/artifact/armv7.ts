@@ -82,7 +82,7 @@ const buildOnHost = (): void => {
 function build(): void {
   console.error('artifact:armv7: clean build on the host');
   buildOnHost();
-  for (const file of ['apps/server/dist/main.js', 'apps/server/dist/migrate.js', 'apps/editor/dist/index.html', 'packages/renderer/dist/resvg/index.js']) {
+  for (const file of ['apps/server/dist/main.js', 'apps/server/dist/migrate.js', 'apps/server/dist/panel-check.js', 'apps/editor/dist/index.html', 'packages/renderer/dist/resvg/index.js']) {
     if (!existsSync(join(repo, file))) fail(`${file} is missing after the build`);
   }
   const version = artifactVersion(repo);
@@ -192,6 +192,23 @@ const rasterizeCheck = [
   "console.log(JSON.stringify({ arch: process.arch, node: process.version, length: rgba.length, first: [...rgba.slice(0, 4)] }));",
 ].join('\n');
 
+// Card 3.2: the HAT (E) helper and the vendored official driver files are in the artifact, at the
+// path that the adapter resolves, with the driver bytes of PROVENANCE.md; and the panel check CLI
+// is there. The runtime container has no Python (the Pi has it): the helper is not run here.
+const HAT_E_DRIVER_SHA256: Readonly<Record<string, string>> = {
+  'epd7in3e.py': '8fcb4d2c0d9e30444463ec93854d7ae270548167042c698a018ed6c61cb3add6',
+  'epdconfig.py': 'e53e361f5061b3a62ca143001e20afc530593035556addd57ecd4dbf815ec9f3',
+};
+const hatEHelperCheck = [
+  "const { HAT_E_HELPER_PATH } = await import('@magicdashboard/display/adapters');",
+  "const { existsSync, readFileSync } = await import('node:fs');",
+  "const { createHash } = await import('node:crypto');",
+  "const { dirname, join } = await import('node:path');",
+  "const driver = join(dirname(HAT_E_HELPER_PATH), 'waveshare_epd');",
+  "const sha = (file) => existsSync(join(driver, file)) ? createHash('sha256').update(readFileSync(join(driver, file))).digest('hex') : null;",
+  "console.log(JSON.stringify({ helper: existsSync(HAT_E_HELPER_PATH), init: existsSync(join(driver, '__init__.py')), license: existsSync(join(driver, 'LICENSE')), panelCheck: existsSync('dist/panel-check.js'), sha256: { 'epd7in3e.py': sha('epd7in3e.py'), 'epdconfig.py': sha('epdconfig.py') } }));",
+].join('\n');
+
 async function checkArtifact(tarballArgument: string | undefined): Promise<void> {
   const tarball = tarballArgument === undefined ? newestArtifact() : resolve(process.env['INIT_CWD'] ?? process.cwd(), tarballArgument);
   if (!existsSync(tarball)) fail(`${tarball} does not exist`);
@@ -274,6 +291,13 @@ async function checkArtifact(tarballArgument: string | undefined): Promise<void>
       if (result === undefined) console.error(raster.stderr);
       check(result?.arch === 'arm', `the artifact runs on 32-bit ARM (process.arch ${result?.arch ?? '?'}, Node ${result?.node ?? '?'})`);
       check(result?.length === 40 * 20 * 4 && result.first.join(',') === '255,0,0,255', 'the native @resvg/resvg-js of the artifact rasterizes an SVG with the fonts of the artifact');
+
+      const hatE = spawnSync('docker', ['exec', '--user', `${RUN_UID}:${RUN_UID}`, '--workdir', `${releaseDir}/app`, container, 'node', '--input-type=module', '-e', hatEHelperCheck], { encoding: 'utf8' });
+      const files = hatE.status === 0 ? (JSON.parse(hatE.stdout) as { helper: boolean; init: boolean; license: boolean; panelCheck: boolean; sha256: Record<string, string | null> }) : undefined;
+      if (files === undefined) console.error(hatE.stderr);
+      check(files?.helper === true && files.init && files.license, 'the HAT (E) helper and the vendored driver package are at the path of the adapter (card 3.2)');
+      check(files !== undefined && Object.entries(HAT_E_DRIVER_SHA256).every(([file, sha]) => files.sha256[file] === sha), 'the vendored driver files have the sha256 of PROVENANCE.md');
+      check(files?.panelCheck === true, 'app/dist/panel-check.js is in the artifact');
     }
     completed = true;
   } finally {

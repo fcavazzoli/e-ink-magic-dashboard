@@ -115,6 +115,10 @@ const rendererImports = leafImports('renderer', rendererModules.map((name) => `\
 // can also make a temporary folder (`node:os`), decode the PNG (`fast-png`) and use `vitest`.
 const displayAdapterModules = ['node:fs/promises', 'node:path'];
 const displayAdapterImports = leafImports('display/adapters', displayAdapterModules.map((name) => `\`${name}\``).join(', '));
+// Only the HAT (E) adapter (`src/adapters/hat-e/`, card 3.2, ADR-0021) can also start its helper
+// with `node:child_process` (fixed command, no shell) and find the helper file with `node:url`.
+const hatEAdapterModules = [...displayAdapterModules, 'node:child_process', 'node:url'];
+const hatEAdapterImports = leafImports('display/adapters/hat-e', hatEAdapterModules.map((name) => `\`${name}\``).join(', '));
 
 const ownFiles = {
   paths: [],
@@ -397,8 +401,7 @@ export default defineConfig(
       'no-restricted-imports': restrictedImports(onlyExternal(['fast-png', 'vitest', 'node:fs/promises'], leafImports('display', '`fast-png`'))),
     },
   },
-  // `display/adapters` (server only): the closed list above. The GPIO and SPI adapters will
-  // add to it with their own card.
+  // `display/adapters` (server only): the closed lists above (the HAT (E) adapter has its own).
   {
     files: [sourcesIn('packages/display/src/adapters')],
     rules: { 'no-restricted-imports': restrictedImports(onlyExternal(displayAdapterModules, displayAdapterImports)) },
@@ -410,6 +413,14 @@ export default defineConfig(
         onlyExternal([...displayAdapterModules, 'node:os', 'fast-png', 'vitest'], displayAdapterImports),
       ),
     },
+  },
+  {
+    files: [sourcesIn('packages/display/src/adapters/hat-e')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(hatEAdapterModules, hatEAdapterImports)) },
+  },
+  {
+    files: [testsIn('packages/display/src/adapters/hat-e')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal([...hatEAdapterModules, 'node:os', 'vitest'], hatEAdapterImports)) },
   },
   // `core`: from `sdk/widget`, only types and the pure `toSlotState` (`resolveSlots`). Not the
   // render code of the SDK: `core` validates and resolves, the renderer draws [PROPOSED,
