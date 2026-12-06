@@ -60,3 +60,6 @@ export { QUOTA_MONTH_MS, SCHEDULER_MARGIN_EXTRA_MS, SCHEDULER_MIN_INTERVAL_MS, p
 export type { PlanDeps, PlannedKey, SchedulePlan, ScheduleWarning } from './scheduler/plan.js';
 export { SCHEDULER_JITTER_MS, SCHEDULER_MAX_TIMER_MS, createScheduler } from './scheduler/scheduler.js';
 export type { ProviderRuntime, Scheduler, SchedulerOptions } from './scheduler/scheduler.js';
+// The executor of the refresh coordinator (card 1.22b): the only module that touches the display.
+export { COORDINATOR_FAILURE_REASONS, createCoordinator } from './coordinator/coordinator.js';
+export type { CoordinatorOptions, RefreshCoordinator } from './coordinator/coordinator.js';
