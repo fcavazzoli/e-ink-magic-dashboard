@@ -84,13 +84,13 @@ pnpm fonts:subset <folder>                  # make the subset fonts of packages/
 pnpm render <dashboard.json> --now <iso>    # 800×480 PNG of a dashboard with mock data (example: apps/server/scripts/examples/price.json)
 pnpm dev:server                             # the server on this machine with mock data: PNG in .dev-data/frame.png, API on http://127.0.0.1:8080/api, built editor on http://127.0.0.1:8080/ (cards 1.24, 1.25, 1.28)
 pnpm --filter @magicdashboard/widgets test <id>  # the tests of one widget, with the plugin-testing kit and its golden images (card 1.35)
-pnpm golden:update                          # make the golden images again in the pinned container (needs Docker, card 1.35)
+pnpm golden:update                          # make the golden images (widgets, and the frame of card 1.38) again in the pinned container (needs Docker, card 1.35)
 pnpm gen widget <id> [--capability <id>]    # make and register a widget (also: gen provider <id> [--capability <id>] [--host <host>], gen capability <id>; card 1.36)
 pnpm preview <widget>                       # PNGs of a widget with its examples at the min, default and max sizes, in .preview/<widget>/; --config <json> for its configuration (card 1.36)
 pnpm record <provider>                      # record redacted responses to recordings/<capability>.jsonl; credential from MAGICDASHBOARD_RECORD_TOKEN, --token-env or --token-file (card 1.36)
-pnpm golden:check                           # compare the golden images in the container; a failure writes the diff to .golden-diff/<id>/
+pnpm golden:check                           # compare the golden images in the container; a failure writes the diff to .golden-diff/<id>/ (a frame: .golden-diff/_frames/)
 pnpm --filter @magicdashboard/editor dev    # the editor with Vite and HMR on http://localhost:5173, /api forwarded to the server (card 1.28)
-pnpm e2e                                    # build, then the Playwright E2E tests of e2e/ (card 1.28); not part of pnpm turbo test
+pnpm e2e                                    # build, then the Playwright E2E tests of e2e/ (card 1.28; the offline test of card 1.38); not part of pnpm turbo test
 ```
 
 `pnpm gen`, `pnpm preview` and `pnpm record` (card 1.36, ADR-0018, rows "Plugin generators", "pnpm preview" and "pnpm record"): `pnpm gen` builds `packages/capabilities`, then writes the plugin from a template, its registry line and its `plugins.snapshot.json` entry; it writes nothing when a check fails. `pnpm preview` uses the real renderer with the theme of the file profile, a fixed time (`--now`, default `2026-12-04T12:00:00Z`) and a gray placeholder for data images. `pnpm record` runs the provider once through the SDK runner with the `http` of the server (HTTPS to the manifest hosts only; the loopback client is only for tests); the credential comes from an environment variable or a file, never from an argument; each copy of it (also URL-encoded) is `REDACTED`, and the CLI writes nothing if a copy is still in the output or the provider gave no valid data.

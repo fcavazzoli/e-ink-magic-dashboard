@@ -46,9 +46,16 @@ const SECOND = 1_000;
  */
 /**
  * `dashboards`: the JSON of the dashboards that the store has before the start, in this order (the
- * first one is active).
+ * first one is active). `resolver`: the DNS port of the provider `http` (default: the system DNS);
+ * the offline test of card 1.38 gives one that answers no lookup.
  */
-export async function startFakeClockServer(options: { dataDir: string; port: number; simulateHatE: boolean; dashboards: readonly unknown[] }): Promise<FakeClockServer> {
+export async function startFakeClockServer(options: {
+  dataDir: string;
+  port: number;
+  simulateHatE: boolean;
+  dashboards: readonly unknown[];
+  resolver?: (hostname: string) => Promise<readonly { address: string; family: 4 | 6 }[]>;
+}): Promise<FakeClockServer> {
   const fake = createFakeClock({ bootId: 'e2e-fake-boot' });
   const timers = createFakeTimers(fake);
   const clock = { ...fake, wallNow: () => new Date(FAKE_WALL_START_MS + fake.monotonicNow()) };
@@ -66,6 +73,7 @@ export async function startFakeClockServer(options: { dataDir: string; port: num
     clock,
     timers,
     random: () => 0,
+    ...(options.resolver === undefined ? {} : { resolver: options.resolver }),
     logLevel: 'debug',
     logDestination: { write: (chunk: string) => void logs.push(chunk) },
     seed: async (store) => {

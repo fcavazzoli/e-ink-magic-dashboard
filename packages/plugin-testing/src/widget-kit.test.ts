@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { encode } from 'fast-png';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { marketQuote } from '@magicdashboard/capabilities';
 import { defineWidget, slot, z, type AnyWidget } from '@magicdashboard/sdk/widget';
 import { compareImages, decodePng, encodeRgbaPng } from './image.js';
-import { testGoldens } from './golden.js';
+import { checkGoldenImage, testGoldens } from './golden.js';
 import type { MigrationFixture } from './migrations.js';
 import { createWidgetKit, type WidgetKit } from './widget.js';
 import { testWidget } from './widget-kit.js';
@@ -272,6 +272,23 @@ describe('golden images', () => {
 
   it.skipIf(existsSync('/.dockerenv'))('refuses to make the golden images outside the container', async () => {
     await expect(testGoldens(good, { dir: pathToFileURL(join(tmp, 'golden/')), kit, mode: 'update' })).rejects.toThrow(/pnpm golden:update/);
+  });
+
+  it('compares nothing for one image when the environment says MAGICDASHBOARD_GOLDEN=skip, but refuses an explicit skip mode', async () => {
+    const image = { width: 2, height: 2, rgba: new Uint8Array(16).fill(255) };
+    const goldenDir = pathToFileURL(join(tmp, 'single-skip/__golden__/'));
+    const diffDir = pathToFileURL(join(tmp, 'single-skip-diff/'));
+    vi.stubEnv('MAGICDASHBOARD_GOLDEN', 'skip');
+    try {
+      // The golden file does not exist: a comparison would be a problem and would write the diff.
+      await expect(checkGoldenImage(image, { name: 'frame', goldenDir, diffDir })).resolves.toEqual({ skipped: true });
+      await expect(readdir(diffDir)).rejects.toThrow();
+      await expect(checkGoldenImage(image, { name: 'frame', goldenDir, diffDir, mode: 'skip' as never })).rejects.toThrow(RangeError);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const compared = await checkGoldenImage(image, { name: 'frame', goldenDir, diffDir, mode: 'compare' });
+    expect(compared.problem?.kind).toBe('golden-missing');
   });
 
   it('encodes and decodes an RGBA PNG without a change', () => {

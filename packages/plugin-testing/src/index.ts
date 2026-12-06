@@ -3,8 +3,8 @@
 // and the plugin check [PROPOSED, ADR-0018].
 export { caseKinds, checkCases, dataOf, goldenCases, goldenLocale, kitLocales, kitStaleObservedAt } from './cases.js';
 export type { CaseKind, NamedCase } from './cases.js';
-export { GOLDEN_DIFF_FOLDER, GOLDEN_MODE_VARIABLE, goldenModeOf, repoRootOf, testGoldens, widgetDirOf } from './golden.js';
-export type { GoldenMode, GoldenReport, TestGoldensOptions } from './golden.js';
+export { checkGoldenImage, GOLDEN_DIFF_FOLDER, GOLDEN_MODE_VARIABLE, goldenModeOf, repoRootOf, testGoldens, widgetDirOf } from './golden.js';
+export type { CheckGoldenImageOptions, GoldenImageResult, GoldenMode, GoldenReport, TestGoldensOptions } from './golden.js';
 export { compareImages, decodePng, encodeRgbaPng, GOLDEN_TOLERANCE } from './image.js';
 export type { ImageComparison, RgbaImage } from './image.js';
 export { checkMigrations, checkMigrationSteps, missingFixtures, readFixtures } from './migrations.js';

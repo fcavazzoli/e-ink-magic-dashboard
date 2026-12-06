@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "edited-board",
+  "name": "Edited board",
+  "canvas": { "width": 800, "height": 480, "background": "bg" },
+  "widgets": [
+    {
+      "instanceId": "edited-btc",
+      "widgetType": "price",
+      "widgetVersion": 1,
+      "layout": { "x": 40, "y": 40, "w": 480, "h": 240, "zIndex": 0 },
+      "config": { "changeWindow": "7d" },
+      "bindings": { "quote": { "providerId": "mock:market.quote", "query": { "symbol": "BTC", "currency": "USD" } } }
+    }
+  ],
+  "updatedAt": "2026-06-01T09:00:15.000Z"
+}

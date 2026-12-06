@@ -105,14 +105,8 @@ export const testGoldens = async (widget: AnyWidget, options: TestGoldensOptions
   const tolerance = options.tolerance ?? GOLDEN_TOLERANCE;
   const problems: KitProblem[] = [];
   const ratios: Record<string, number> = {};
-  if (mode === 'update') await mkdir(goldenDir, { recursive: true });
   // The diffs of an earlier run of this widget go away, so the folder shows only this run.
   await rm(diffDir, { recursive: true, force: true });
-
-  const writeDiff = async (name: string, files: Record<string, RgbaImage>) => {
-    await mkdir(diffDir, { recursive: true });
-    for (const [suffix, image] of Object.entries(files)) await writeFile(new URL(`${name}.${suffix}.png`, diffDir), encodeRgbaPng(image));
-  };
 
   for (const testCase of cases) {
     let tile: Tile;
@@ -124,48 +118,101 @@ export const testGoldens = async (widget: AnyWidget, options: TestGoldensOptions
       continue;
     }
     const actual: RgbaImage = { width: tile.w, height: tile.h, rgba: tile.rgba };
-    const file = new URL(`${testCase.name}.png`, goldenDir);
-    if (mode === 'update') {
-      await writeFile(file, encodeRgbaPng(actual));
-      continue;
-    }
-    let bytes: Uint8Array;
-    try {
-      bytes = await readFile(file);
-    } catch (error) {
-      if ((error as { code?: unknown }).code !== 'ENOENT') throw error;
-      problems.push({ kind: 'golden-missing', case: testCase.name, detail: `__golden__/${testCase.name}.png does not exist: run \`pnpm golden:update\`` });
-      await writeDiff(testCase.name, { actual });
-      continue;
-    }
-    let expected: RgbaImage;
-    try {
-      expected = decodePng(bytes);
-    } catch (error) {
-      // For example a palette PNG that an optimizer wrote: `pnpm golden:update` writes it again.
-      problems.push({ kind: 'golden-different', case: testCase.name, detail: `__golden__/${testCase.name}.png does not decode (${messageOf(error)}): run \`pnpm golden:update\`` });
-      await writeDiff(testCase.name, { actual });
-      continue;
-    }
-    const comparison = compareImages(expected, actual, tolerance);
-    if (!comparison.sameSize) {
-      problems.push({
-        kind: 'golden-different',
-        case: testCase.name,
-        detail: `the size is ${comparison.actual.width}×${comparison.actual.height}, the golden image is ${comparison.expected.width}×${comparison.expected.height}`,
-      });
-      await writeDiff(testCase.name, { actual });
-      continue;
-    }
-    ratios[testCase.name] = comparison.ratio;
-    if (!comparison.pass) {
-      problems.push({
-        kind: 'golden-different',
-        case: testCase.name,
-        detail: `${comparison.differentPixels} of ${comparison.totalPixels} pixels are different (${(comparison.ratio * 100).toFixed(3)} %, the tolerance is ${(tolerance * 100).toFixed(1)} %): see ${diffDir.pathname}`,
-      });
-      await writeDiff(testCase.name, { actual, diff: comparison.diff });
-    }
+    const result = await checkGoldenImage(actual, { name: testCase.name, goldenDir, diffDir, mode, tolerance });
+    if (result.ratio !== undefined) ratios[testCase.name] = result.ratio;
+    if (result.problem !== undefined) problems.push(result.problem);
   }
   return { mode, cases: names, ratios, problems };
+};
+
+export type CheckGoldenImageOptions = {
+  /** The name of the image: the golden file is `<goldenDir>/<name>.png`. */
+  readonly name: string;
+  /** The folder of the golden file, for example `__golden__/` of a widget. */
+  readonly goldenDir: URL;
+  /** The folder of `<name>.actual.png` and `<name>.diff.png` when the comparison fails. */
+  readonly diffDir: URL;
+  /**
+   * `compare` or `update`. Default: `goldenModeOf(process.env)`; when that is `skip`, the function
+   * compares nothing and returns `{ skipped: true }`.
+   */
+  readonly mode?: Exclude<GoldenMode, 'skip'>;
+  readonly tolerance?: number;
+};
+
+export type GoldenImageResult = {
+  /** `true` when the default mode of the environment is `skip` (`MAGICDASHBOARD_GOLDEN=skip`): nothing was compared. */
+  readonly skipped?: true;
+  /** The part of the pixels that are different (only for a comparison of two images of the same size). */
+  readonly ratio?: number;
+  /** The problem, if the comparison failed. */
+  readonly problem?: KitProblem;
+};
+
+/**
+ * Compares one image with its golden file `<goldenDir>/<name>.png`, with the rules of the kit
+ * (card 1.35): a file that does not exist, that does not decode, of a different size or with more
+ * than `tolerance` (0.1 %) of different pixels is a problem, and `<name>.actual.png` and (same
+ * size) `<name>.diff.png` go to `diffDir`. In `update` mode it writes the golden file and compares
+ * nothing; outside a container it throws. The widget golden images (`testGoldens`) and the frame
+ * golden image of the E2E test (card 1.38) use it [PROPOSED, ADR-0018].
+ */
+export const checkGoldenImage = async (actual: RgbaImage, options: CheckGoldenImageOptions): Promise<GoldenImageResult> => {
+  const { name, goldenDir, diffDir } = options;
+  const mode: GoldenMode = options.mode ?? goldenModeOf();
+  // The escape hatch of a host that draws different pixels (ADR-0018, row "Golden comparison on the host").
+  if (mode === 'skip' && options.mode === undefined) return { skipped: true };
+  if (mode !== 'compare' && mode !== 'update') throw new RangeError(`checkGoldenImage: the mode ${String(mode)} compares nothing`);
+  const tolerance = options.tolerance ?? GOLDEN_TOLERANCE;
+  const file = new URL(`${name}.png`, goldenDir);
+  if (mode === 'update') {
+    if (!inContainer()) throw new Error('The golden images are made only in the container: run `pnpm golden:update`');
+    await mkdir(goldenDir, { recursive: true });
+    await writeFile(file, encodeRgbaPng(actual));
+    return {};
+  }
+  // The diff files of an earlier run of this image go away.
+  for (const suffix of ['actual', 'diff']) await rm(new URL(`${name}.${suffix}.png`, diffDir), { force: true });
+  const writeDiff = async (files: Record<string, RgbaImage>) => {
+    await mkdir(diffDir, { recursive: true });
+    for (const [suffix, image] of Object.entries(files)) await writeFile(new URL(`${name}.${suffix}.png`, diffDir), encodeRgbaPng(image));
+  };
+
+  let bytes: Uint8Array;
+  try {
+    bytes = await readFile(file);
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== 'ENOENT') throw error;
+    await writeDiff({ actual });
+    return { problem: { kind: 'golden-missing', case: name, detail: `__golden__/${name}.png does not exist: run \`pnpm golden:update\`` } };
+  }
+  let expected: RgbaImage;
+  try {
+    expected = decodePng(bytes);
+  } catch (error) {
+    // For example a palette PNG that an optimizer wrote: `pnpm golden:update` writes it again.
+    await writeDiff({ actual });
+    return { problem: { kind: 'golden-different', case: name, detail: `__golden__/${name}.png does not decode (${messageOf(error)}): run \`pnpm golden:update\`` } };
+  }
+  const comparison = compareImages(expected, actual, tolerance);
+  if (!comparison.sameSize) {
+    await writeDiff({ actual });
+    return {
+      problem: {
+        kind: 'golden-different',
+        case: name,
+        detail: `the size is ${comparison.actual.width}×${comparison.actual.height}, the golden image is ${comparison.expected.width}×${comparison.expected.height}`,
+      },
+    };
+  }
+  if (comparison.pass) return { ratio: comparison.ratio };
+  await writeDiff({ actual, diff: comparison.diff });
+  return {
+    ratio: comparison.ratio,
+    problem: {
+      kind: 'golden-different',
+      case: name,
+      detail: `${comparison.differentPixels} of ${comparison.totalPixels} pixels are different (${(comparison.ratio * 100).toFixed(3)} %, the tolerance is ${(tolerance * 100).toFixed(1)} %): see ${diffDir.pathname}`,
+    },
+  };
 };
