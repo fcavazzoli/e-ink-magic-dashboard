@@ -14,7 +14,7 @@
       "dependsOn": ["^build"]
     },
     "//#typecheck": {
-      "dependsOn": ["@magicdashboard/types#build"],
+      "dependsOn": ["@magicdashboard/types#build", "@magicdashboard/server#build"],
       "inputs": [
         "tests/**", "tools/**", "tsconfig.json", "tsconfig.base.json", "vitest.config.ts", "eslint.config.js",
         "packages/fonts/src/**", "packages/display/src/**", "e2e/**", "playwright.config.ts"

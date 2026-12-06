@@ -41,6 +41,34 @@ const sourceFiles = [sourcesIn('apps'), sourcesIn('packages')];
 const clockImplementation = 'apps/server/src/clock/**';
 const editorClock = 'apps/editor/src/clock.ts';
 
+/** The patterns of the provider `http` that only tests import (card 1.17, ADR-0018). */
+const serverHttpPatterns = [
+  {
+    regex: '(^|/)http/loopback(\\.[cm]?[jt]s)?$',
+    message: 'The loopback client of the provider `http` is only for tests (card 1.17, ADR-0018). Use `createHttpClient`.',
+  },
+  {
+    regex: '(^|/)http/client(\\.[cm]?[jt]s)?$',
+    importNames: ['makeHttpClient'],
+    message: 'Make the provider `http` with `createHttpClient` (card 1.17, ADR-0018).',
+  },
+];
+/**
+ * The fake clock and the fake timers are test doubles (card 1.34): only the tests of the server
+ * and the E2E harness (`e2e/fake-clock-server.ts`) import them, so no entry of the server and no
+ * API route can change the time of the device [PROPOSED, ADR-0018, row "Editor E2E"].
+ */
+const fakeClockFiles = ['apps/server/src/clock/fake-clock.ts', 'apps/server/src/clock/fake-timers.ts'];
+const fakeClockPattern = {
+  regex: '(^|/)fake-(clock|timers)(\\.[cm]?[jt]s)?$',
+  message: 'The fake clock and the fake timers are only for tests (card 1.34, ADR-0018 row "Editor E2E").',
+};
+/** The same rule for `import()`, which `no-restricted-imports` does not see. `\x2f` is `/`. */
+const fakeClockDynamicImport = {
+  selector: "ImportExpression[source.value=/(^|\\x2f)fake-(clock|timers)([.][cm]?[jt]s)?$/]",
+  message: 'No `import()` of the fake clock or of the fake timers: they are only for tests (card 1.34, ADR-0018 row "Editor E2E").',
+};
+
 // --- Lists ------------------------------------------------------------------------------
 
 /**
@@ -144,15 +172,16 @@ const dynamicImport = [
 // (card 1.17). A static import is checked by `no-restricted-imports`; this checks `import()`.
 // An `import()` with a computed module name cannot be checked, so it fails too [PROPOSED, ADR-0018].
 // `\x2f` is `/`: the selector parser does not accept a `/` in a regular expression.
+const computedDynamicImport = {
+  selector: "ImportExpression:not([source.type='Literal'])",
+  message: 'Use a module name as a string in `import()`, so that the lint can check it (card 1.17, ADR-0018).',
+};
 const serverHttpDynamicImport = [
   {
     selector: "ImportExpression[source.value=/(^|\\x2f)http\\x2f(loopback|client)([.][cm]?[jt]s)?$/]",
     message: 'No `import()` of the loopback client or of the internal factory of the provider `http` (card 1.17, ADR-0018). Use `createHttpClient`.',
   },
-  {
-    selector: "ImportExpression:not([source.type='Literal'])",
-    message: 'Use a module name as a string in `import()`, so that the lint can check it (card 1.17, ADR-0018).',
-  },
+  computedDynamicImport,
 ];
 
 const networkGlobals = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'];
@@ -415,33 +444,33 @@ export default defineConfig(
   {
     files: [sourcesIn('apps/server')],
     ignores: [testsIn('apps/server'), 'apps/server/src/http/**', clockImplementation],
-    rules: { 'no-restricted-syntax': ['error', ...currentTime, ...serverHttpDynamicImport] },
+    rules: { 'no-restricted-syntax': ['error', ...currentTime, ...serverHttpDynamicImport, fakeClockDynamicImport] },
   },
   {
     files: [clockImplementation],
     ignores: [testsIn('apps/server')],
-    rules: { 'no-restricted-syntax': ['error', ...serverHttpDynamicImport] },
+    rules: { 'no-restricted-syntax': ['error', ...serverHttpDynamicImport, fakeClockDynamicImport] },
+  },
+  // `src/http/` may import the loopback client, but not the fake clock. `no-restricted-syntax` of a
+  // later block replaces the one of an earlier block, so this one keeps the `Date.now()` rule too.
+  {
+    files: ['apps/server/src/http/**'],
+    ignores: [testsIn('apps/server')],
+    rules: { 'no-restricted-syntax': ['error', ...currentTime, fakeClockDynamicImport, computedDynamicImport] },
   },
   {
     files: [sourcesIn('apps/server')],
-    ignores: [testsIn('apps/server'), 'apps/server/src/http/**'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              regex: '(^|/)http/loopback(\\.[cm]?[jt]s)?$',
-              message: 'The loopback client of the provider `http` is only for tests (card 1.17, ADR-0018). Use `createHttpClient`.',
-            },
-            {
-              regex: '(^|/)http/client(\\.[cm]?[jt]s)?$',
-              importNames: ['makeHttpClient'],
-              message: 'Make the provider `http` with `createHttpClient` (card 1.17, ADR-0018).',
-            },
-          ],
-        },
-      ],
-    },
+    ignores: [testsIn('apps/server'), 'apps/server/src/http/**', ...fakeClockFiles],
+    rules: { 'no-restricted-imports': ['error', { patterns: [...serverHttpPatterns, fakeClockPattern] }] },
+  },
+  {
+    files: ['apps/server/src/http/**'],
+    ignores: [testsIn('apps/server')],
+    rules: { 'no-restricted-imports': ['error', { patterns: [fakeClockPattern] }] },
+  },
+  // The fake timers are made on the fake clock: only these two files import each other.
+  {
+    files: fakeClockFiles,
+    rules: { 'no-restricted-imports': ['error', { patterns: serverHttpPatterns }] },
   },
 );

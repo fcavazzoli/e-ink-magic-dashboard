@@ -1,3 +1,4 @@
+import { createCommandBudget, type CommandBudget } from '../device/command-budget';
 import { ApiError, createApiClient, type ApiClient } from './api-client';
 import { openEventStream, type ConnectionStatus, type EventSourceLike, type EventStream, type StreamMessage, type StreamTimers } from './event-stream';
 import { createResourceStore, pathsChangedBy, type ResourceStore } from './resources';
@@ -15,6 +16,8 @@ export type EditorServices = {
   readonly connection: Connection;
   /** The timers of the browser (tests give a fake). */
   readonly timers: StreamTimers;
+  /** The device commands that the editor can still send in this minute (card 1.34): one budget for all the routes. */
+  readonly commandBudget: CommandBudget;
   /** Opens the SSE stream; the result closes it. */
   start(): () => void;
 };
@@ -72,6 +75,7 @@ export function createEditorServices(deps: {
     client,
     resources,
     timers: deps.timers,
+    commandBudget: createCommandBudget({ timers: deps.timers }),
     connection: {
       status: () => stream?.status() ?? 'connecting',
       subscribe: (listener) => {

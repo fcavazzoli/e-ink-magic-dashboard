@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
 // Starts and stops the processes of the E2E tests: the built server (`apps/server/dist/main.js`,
-// the entry of the Pi) and the Vite dev server of the editor. `pnpm e2e` builds them first.
+// the entry of the Pi) and the Vite dev server of the editor. `pnpm e2e` builds them first. A test
+// that must move the time of the server (card 1.34) uses `startFakeClockServer` of
+// `fake-clock-server.ts`: the server in the test process with a fake clock.
 
 export const repoRoot = join(import.meta.dirname, '..');
 

@@ -222,3 +222,55 @@ describe('the loopback client of the provider http is only for tests (card 1.17)
     expect(await failingRules(file, code)).not.toContain('no-restricted-syntax');
   });
 });
+
+describe('the fake clock and the fake timers are only for tests (card 1.34)', () => {
+  const fakeClockImport = (from: string) => `import { createFakeClock } from '${from}';\nexport const make = createFakeClock;\n`;
+
+  it.each([
+    ['apps/server/src/server.ts', fakeClockImport('./clock/fake-clock.js')],
+    ['apps/server/src/run.ts', "import { createFakeTimers } from './clock/fake-timers.js';\nexport const make = createFakeTimers;\n"],
+    ['apps/server/src/clock/host-clock.ts', fakeClockImport('./fake-clock.js')],
+    ['apps/server/src/http/http-client.ts', fakeClockImport('../clock/fake-clock.js')],
+    ['apps/server/scripts/render.ts', fakeClockImport('../src/clock/fake-clock.js')],
+  ])('fails in %s', async (file, code) => {
+    expect(await failingRules(file, code)).toContain('no-restricted-imports');
+  });
+
+  it.each([
+    ['apps/server/src/server.test.ts', fakeClockImport('./clock/fake-clock.js')],
+    ['apps/server/src/clock/fake-timers.ts', "import type { FakeClock } from './fake-clock.js';\nexport type Clock = FakeClock;\n"],
+  ])('passes in %s', async (file, code) => {
+    expect(await failingRules(file, code)).not.toContain('no-restricted-imports');
+  });
+
+  it('fails in a new file next to the fake clock that re-exports it', async () => {
+    expect(await failingRules('apps/server/src/clock/fake-anything.ts', "export * from './fake-clock.js';\n")).toContain('no-restricted-imports');
+  });
+
+  it('passes in the tests of the fake clock and of the fake timers', async () => {
+    expect(await failingRules('apps/server/src/clock/fake-clock.test.ts', fakeClockImport('./fake-clock.js'))).toEqual([]);
+    expect(await failingRules('apps/server/src/clock/fake-timers.test.ts', "import { createFakeTimers } from './fake-timers.js';\nexport const make = createFakeTimers;\n")).toEqual([]);
+  });
+
+  it.each([
+    ['apps/server/src/run.ts', "export const load = () => import('./clock/fake-clock.js');\n"],
+    ['apps/server/src/server.ts', "export const load = () => import('./clock/fake-timers.js');\n"],
+    ['apps/server/src/clock/host-clock.ts', "export const load = () => import('./fake-clock.js');\n"],
+    ['apps/server/src/http/http-client.ts', "export const load = () => import('../clock/fake-clock.js');\n"],
+    ['apps/server/src/http/http-client.ts', "const name = '../clock/fake-clock.js';\nexport const load = () => import(name);\n"],
+    ['apps/server/scripts/render.ts', "export const load = () => import('../src/clock/fake-clock.js');\n"],
+  ])('an import() fails in %s', async (file, code) => {
+    expect(await failingRules(file, code)).toContain('no-restricted-syntax');
+  });
+
+  it('an import() passes in a test, and the `Date.now()` rule stays in src/http/', async () => {
+    expect(await failingRules('apps/server/src/server.test.ts', "export const load = () => import('./clock/fake-clock.js');\n")).not.toContain('no-restricted-syntax');
+    expect(await failingRules('apps/server/src/http/http-client.ts', 'export const now = () => Date.now();\n')).toContain('no-restricted-syntax');
+  });
+
+  it('keeps the loopback rule in the files of the fake clock', async () => {
+    expect(await failingRules('apps/server/src/clock/fake-timers.ts', "import { createLoopbackHttpClient } from '../http/loopback.js';\nexport const make = createLoopbackHttpClient;\n")).toContain(
+      'no-restricted-imports',
+    );
+  });
+});

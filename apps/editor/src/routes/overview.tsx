@@ -3,9 +3,9 @@ import { Link } from 'react-router';
 import { useResource } from '../api/api-context';
 import { ResourceStatus } from '../api/resource-status';
 import type { DashboardsResponse, DisplayStateResponse } from '../api/types';
+import { DeviceControls } from '../device/device-controls';
+import { NextRefresh } from '../device/next-refresh';
 import { DashboardList } from './dashboards';
-
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function ActiveDashboard() {
   const dashboards = useResource<DashboardsResponse>('/api/dashboards');
@@ -31,7 +31,9 @@ function DisplayState() {
       <dt>Display</dt>
       <dd data-testid="display-state">{state}</dd>
       <dt>Next refresh</dt>
-      <dd>{nextRefreshAt === null ? 'Not scheduled' : timeFormat.format(new Date(nextRefreshAt))}</dd>
+      <dd data-testid="next-refresh">
+        <NextRefresh state={state} nextRefreshAt={nextRefreshAt} />
+      </dd>
     </dl>
   );
 }
@@ -42,6 +44,7 @@ export function Overview() {
       <h1>Overview</h1>
       <ActiveDashboard />
       <DisplayState />
+      <DeviceControls />
       <DashboardList />
     </section>
   );

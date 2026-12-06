@@ -36,6 +36,12 @@ export function useApiClient(): EditorServices['client'] {
   return useServices().client;
 }
 
+/** `true` while the editor can send one more device command (card 1.34), and the budget to count one. */
+export function useCommandBudget(): { available: boolean; budget: EditorServices['commandBudget'] } {
+  const { commandBudget } = useServices();
+  return { available: useSyncExternalStore(commandBudget.subscribe, commandBudget.available), budget: commandBudget };
+}
+
 export function useConnectionStatus(): ConnectionStatus {
   const { connection } = useServices();
   return useSyncExternalStore(connection.subscribe, connection.status);
