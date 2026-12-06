@@ -4,6 +4,8 @@
 - **Date:** 2026-12-04
 - **Related:** RFP §5, §7, §8.4, §9.2; INV-003, INV-004, INV-006, INV-010, INV-014, INV-019, INV-020; [ADR-0003](0003-render-engine-and-process.md), [ADR-0015](0015-types-package-and-dependencies.md), [ADR-0016](0016-fonts-and-themes.md); [pattern review](../design-patterns.md)
 
+> **Note (2026-12-06): the first price provider is Coinbase Exchange, not CoinGecko.** tano (the owner) decided that the first provider of `market.quote` is the Coinbase Exchange public market data API, with no API key ([ADR-0019](0019-price-provider-coinbase.md)). The CoinGecko examples in this ADR (the diagram, the folder tree, the capability example and the provider sample) stay as a record: they show the plugin contract, not the choice of provider. The example `icon` of `market.quote` in the code is now `https://example.com/btc.png` (a URL that implies no provider), so it is different from the capability sample below.
+
 ## Context
 
 tano requested (2026-12-04) these items:

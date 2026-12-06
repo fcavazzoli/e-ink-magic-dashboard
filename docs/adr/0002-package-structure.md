@@ -5,6 +5,8 @@
 - **Related:** RFP §3.4, INV-004, INV-010, INV-015; project rule "keep it simple"
 
 > Superseded: with this structure, a new widget made changes necessary in four shared packages. See ADR-0011.
+>
+> **Note (2026-12-06):** the first price provider is Coinbase Exchange, not CoinGecko ([ADR-0019](0019-price-provider-coinbase.md)). The table below stays as a record.
 
 ## Context
 

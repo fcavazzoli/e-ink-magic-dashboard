@@ -31,7 +31,8 @@ To change a decision, make a new ADR that supersedes the old one. Mark the old A
 | [0015](0015-types-package-and-dependencies.md) | Types package, fonts, plugin-testing and dependency table | Accepted (tano, 2026-12-04) | — |
 | [0016](0016-fonts-and-themes.md) | Fonts, emoji and theme values | Proposed | 14 (themes and fonts) |
 | [0017](0017-prepare-partial-refresh.md) | Prepare the partial refresh without implementing it | Proposed | — |
-| [0018](0018-phase-1-implementation-defaults.md) | Phase 1 implementation defaults | Proposed | — |
+| [0018](0018-phase-1-implementation-defaults.md) | Phase 1 implementation defaults | Proposed (row "CoinGecko without an API key" superseded by [ADR-0019](0019-price-provider-coinbase.md), 2026-12-06) | — |
+| [0019](0019-price-provider-coinbase.md) | First price provider: Coinbase Exchange without an API key | Accepted (tano, 2026-12-06): Coinbase Exchange, no key, first `market.quote` provider. Proposed: implementation details of card 2.8 | — |
 
 Reviews: [design patterns](../design-patterns.md), [10 reviewers](../review-2026-12-04.md).
 
