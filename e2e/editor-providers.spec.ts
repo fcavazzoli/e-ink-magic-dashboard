@@ -1,0 +1,146 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { expect, test, type Page } from '@playwright/test';
+
+import { recordCspViolations } from './csp.js';
+import { freePort, startServer, type Running } from './processes.js';
+
+// Card 1.31: the provider selector of each slot, on the production build that the built server
+// serves with the strict CSP. The list comes from `GET /api/providers` [PROPOSED, ADR-0018, row
+// "Editor provider selector"].
+
+let dataDir: string;
+let port: number;
+let server: Running | undefined;
+
+test.beforeEach(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), 'e2e-providers-'));
+  port = await freePort();
+  server = await startServer({ dataDir, port });
+});
+
+test.afterEach(async () => {
+  await server?.stop();
+  server = undefined;
+  await rm(dataDir, { recursive: true, force: true });
+});
+
+const getJson = <T>(page: Page, path: string): Promise<T> => page.evaluate(async (path) => (await fetch(path)).json(), path);
+
+/** The values of the options of a `select`, and which ones are disabled. */
+const optionsOf = (page: Page, label: string) =>
+  page
+    .getByRole('region', { name: 'Data' })
+    .getByLabel(label)
+    .locator('option')
+    .evaluateAll((options) => options.map((option) => ({ value: (option as HTMLOptionElement).value, disabled: (option as HTMLOptionElement).disabled })));
+
+async function newDashboardWithPrice(page: Page, name: string): Promise<string> {
+  await page.goto(`http://localhost:${port}/`);
+  await page.getByLabel('Name').fill(name);
+  await page.getByRole('button', { name: 'New dashboard' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  const dashboardPath = page.url().replace(/.*\/dashboards\//, '/api/dashboards/');
+  await page.getByLabel('Widget', { exact: true }).selectOption({ label: 'Asset price' });
+  await page.getByRole('button', { name: 'Add widget' }).click();
+  return dashboardPath;
+}
+
+test('select a provider for a slot: only the providers of its capability, with undo, save and reload', async ({ page }) => {
+  const violations = await recordCspViolations(page);
+  const dashboardPath = await newDashboardWithPrice(page, 'Providers');
+  const frame = page.getByTestId('widget-frame');
+  const provider = page.getByRole('region', { name: 'Data' }).getByLabel('Provider');
+  const status = page.getByRole('status', { name: 'Save status' });
+
+  // The price slot (market.quote) shows its four mocks, and not the providers of device.info.
+  await expect(provider).toHaveValue('mock:market.quote');
+  expect(await optionsOf(page, 'Provider')).toEqual([
+    { value: 'mock:market.quote', disabled: false },
+    { value: 'mock:market.quote:minimal', disabled: false },
+    { value: 'mock:market.quote:error', disabled: false },
+    { value: 'mock:market.quote:slow', disabled: false },
+  ]);
+  await expect(provider.locator('option:checked')).toHaveText('Example market.quote (full)');
+
+  // Change the query, then the provider: the query stays, and the canvas shows the data of the new provider.
+  const currency = page.getByRole('region', { name: 'Data' }).getByLabel('currency');
+  await currency.fill('EUR');
+  await currency.press('Enter');
+  await expect(frame).toContainText('▼ -1.85%');
+  await provider.selectOption('mock:market.quote:minimal');
+  await expect(frame).toContainText('BTC');
+  await expect(frame).not.toContainText('▼ -1.85%');
+  await expect(currency).toHaveValue('EUR');
+  await provider.selectOption('mock:market.quote:error');
+  await expect(frame).toContainText('Service error');
+
+  // Undo and redo cover the provider change.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(provider).toHaveValue('mock:market.quote:minimal');
+  await expect(frame).not.toContainText('Service error');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(provider).toHaveValue('mock:market.quote');
+  await expect(frame).toContainText('▼ -1.85%');
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(provider).toHaveValue('mock:market.quote:minimal');
+
+  // Save: the server has the new provider with the same query.
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(status).toHaveText('Saved');
+  const saved = await getJson<{ widgets: { bindings: unknown }[] }>(page, dashboardPath);
+  expect(saved.widgets[0]?.bindings).toEqual({ quote: { providerId: 'mock:market.quote:minimal', query: { symbol: 'BTC', currency: 'EUR' } } });
+
+  // Reload: the selector shows the saved provider.
+  await page.reload();
+  await frame.locator('.widget-move').click();
+  await expect(page.getByRole('region', { name: 'Data' }).getByLabel('Provider')).toHaveValue('mock:market.quote:minimal');
+  await expect(frame).not.toContainText('▼ -1.85%');
+
+  expect(await violations()).toEqual([]);
+});
+
+test('the device slot of the welcome dashboard shows the system provider and the mocks of device.info', async ({ page }) => {
+  await page.goto(`http://localhost:${port}/`);
+  await page.getByRole('region', { name: 'Dashboards' }).getByRole('link', { name: 'Welcome' }).click();
+  await page.getByTestId('widget-frame').locator('.widget-move').click();
+  const provider = page.getByRole('region', { name: 'Data' }).getByLabel('Provider');
+  await expect(provider).toHaveValue('system');
+  // Only the list of `GET /api/providers` gives the label "System": while the list loads, the
+  // fallback option of the current provider shows its id ("system").
+  await expect(provider.locator('option[value="system"]')).toHaveText('System');
+  expect(await optionsOf(page, 'Provider')).toEqual([
+    { value: 'system', disabled: false },
+    { value: 'mock:device.info', disabled: false },
+    { value: 'mock:device.info:minimal', disabled: false },
+    { value: 'mock:device.info:error', disabled: false },
+    { value: 'mock:device.info:slow', disabled: false },
+  ]);
+});
+
+test('a provider with a mandatory credential shows as disabled, with the reason, while ADR-0006 is pending', async ({ page }) => {
+  // No provider of today has a mandatory credential: the test adds one to the response of the
+  // server, as a provider of packages/providers would show in it.
+  await page.route('**/api/providers', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { providers: unknown[] };
+    const withAuth = {
+      id: 'coinbase',
+      name: { es: 'Coinbase', en: 'Coinbase' },
+      auth: { kind: 'bearer', optional: false },
+      hosts: ['api.coinbase.com'],
+      quota: {},
+      capabilities: ['market.quote'],
+      configSchema: {},
+    };
+    await route.fulfill({ response, json: { providers: [...body.providers, withAuth] } });
+  });
+  await newDashboardWithPrice(page, 'Credentials');
+  const data = page.getByRole('region', { name: 'Data' });
+  await expect(data.getByLabel('Provider').locator('option[value="coinbase"]')).toHaveText('Coinbase (not available)');
+  expect((await optionsOf(page, 'Provider'))[0]).toEqual({ value: 'coinbase', disabled: true });
+  await expect(data.getByText('Coinbase: Needs a sign-in token. Connections are not available yet (ADR-0006 is pending).')).toBeVisible();
+  await expect(data.getByLabel('Provider')).toHaveValue('mock:market.quote');
+});

@@ -142,9 +142,8 @@ export const setConfig = (document: EditorDocument, key: string, config: Record<
 
 /**
  * Replaces the query of the binding of one slot (card 1.30); `index` is the item of a `many`
- * slot (a list of bindings), `null` for a slot with one binding. The provider stays (its
- * selection is card 1.31). The same document if the query does not change, or if the slot has no
- * such binding.
+ * slot (a list of bindings), `null` for a slot with one binding. The provider stays. The same
+ * document if the query does not change, or if the slot has no such binding.
  */
 export const setQuery = (document: EditorDocument, key: string, slot: string, index: number | null, query: Record<string, unknown>): EditorDocument =>
   replace(document, key, (instance) => {
@@ -157,4 +156,36 @@ export const setQuery = (document: EditorDocument, key: string, slot: string, in
     }
     if (index !== null || sameJson(current.query, query)) return instance;
     return { ...instance, bindings: { ...instance.bindings, [slot]: { ...current, query } } };
+  });
+
+type BoundItem = Exclude<NonNullable<DraftInstance['bindings'][string]>, readonly unknown[]>;
+
+/**
+ * The binding of one slot with a new provider (card 1.31) [PROPOSED, ADR-0018, row "Editor
+ * provider selector"]. The query stays: it belongs to the capability of the slot, not to the
+ * provider, and each provider of the selector provides that capability, so the query is still
+ * valid. The `connectionId` goes: a connection belongs to one provider (ADR-0006).
+ */
+const withProvider = (binding: BoundItem, providerId: string): BoundItem => {
+  const next: Partial<BoundItem> = { ...binding, providerId: providerId as BoundItem['providerId'] };
+  delete next.connectionId;
+  return next as BoundItem;
+};
+
+/**
+ * Binds one slot to a different provider (card 1.31); `index` is the item of a `many` slot, else
+ * `null`. The same document (no history entry) if the provider does not change, or if the slot has
+ * no such binding: an unbound slot stays unbound.
+ */
+export const setProvider = (document: EditorDocument, key: string, slot: string, index: number | null, providerId: string): EditorDocument =>
+  replace(document, key, (instance) => {
+    const current = instance.bindings[slot];
+    if (current === undefined || current === null) return instance;
+    if (Array.isArray(current)) {
+      const item = index === null ? undefined : current[index];
+      if (item === undefined || item.providerId === providerId) return instance;
+      return { ...instance, bindings: { ...instance.bindings, [slot]: current.map((binding, at) => (at === index ? withProvider(binding, providerId) : binding)) } };
+    }
+    if (index !== null || current.providerId === providerId) return instance;
+    return { ...instance, bindings: { ...instance.bindings, [slot]: withProvider(current, providerId) } };
   });

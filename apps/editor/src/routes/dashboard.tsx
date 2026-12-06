@@ -11,6 +11,7 @@ import { DashboardEditorProvider } from '../canvas/editor-context';
 import { Inspector } from '../canvas/inspector';
 import { Toolbar } from '../canvas/toolbar';
 import { UnsavedChangesGuard } from '../canvas/unsaved-changes';
+import type { ProvidersResponse } from '../providers/provider-options';
 
 /**
  * One dashboard in the editor (card 1.29): the toolbar, the canvas and the fields of the
@@ -20,8 +21,16 @@ import { UnsavedChangesGuard } from '../canvas/unsaved-changes';
 function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
   // One render context for the editor session: the canvas does not draw again each minute.
   const [ctx] = useState(browserRenderContext);
+  // The providers that the server has installed, for the provider selector of each slot (card 1.31).
+  const providers = useResource<ProvidersResponse>('/api/providers');
   return (
-    <DashboardEditorProvider dashboard={dashboard} registry={registry} ctx={ctx}>
+    <DashboardEditorProvider
+      dashboard={dashboard}
+      registry={registry}
+      ctx={ctx}
+      providers={providers.status === 'ok' ? providers.data.providers : null}
+      providersError={providers.status === 'error'}
+    >
       <Toolbar />
       <UnsavedChangesGuard />
       <div className="editor-body">

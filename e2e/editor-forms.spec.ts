@@ -64,7 +64,7 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   await expect(changeWindow.locator('option:checked')).toHaveText('24h');
   await expect(dataForm.getByLabel('symbol')).toHaveValue('BTC');
   await expect(currency).toHaveValue('USD');
-  await expect(dataForm).toContainText('mock:market.quote');
+  await expect(dataForm.getByLabel('Provider')).toHaveValue('mock:market.quote');
   await expect(status).toHaveText('Saved');
 
   // The slot is bound to the mock: activate the dashboard and wait for the data of its query.

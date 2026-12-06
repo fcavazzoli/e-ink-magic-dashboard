@@ -4,6 +4,8 @@ import type { z } from 'zod';
 
 import { formOf } from '../forms/form-schema';
 import { SchemaFormView } from '../forms/schema-form-view';
+import { providerOptionsFor } from '../providers/provider-options';
+import { ProviderSelect } from '../providers/provider-select';
 import { MAX_LAYER, MIN_LAYER, type DraftInstance } from './document';
 import { useDashboardEditor } from './editor-context';
 
@@ -108,9 +110,9 @@ function ConfigSection({ instance, widget }: { instance: DraftInstance; widget: 
 }
 
 /**
- * The binding of each slot: its provider and the form of its query (the `query` of the capability,
- * card 1.30). A new slot is bound to the mock of its capability (card 1.29), so the user can edit
- * the query before a provider is selected; the selection of the provider is card 1.31.
+ * The binding of each slot: its provider (card 1.31) and the form of its query (the `query` of the
+ * capability, card 1.30). A new slot is bound to the mock of its capability (card 1.29), so the
+ * user can edit the query before a provider is selected. An unbound slot stays unbound.
  */
 function DataSection({ instance, widget }: { instance: DraftInstance; widget: AnyWidget }) {
   const slots = Object.entries(widget.data);
@@ -129,7 +131,7 @@ function DataSection({ instance, widget }: { instance: DraftInstance; widget: An
             </h4>
             {bindings.length === 0 ? <p className="muted">No provider.</p> : null}
             {bindings.map(({ item, index }) => (
-              <QueryForm key={index ?? 'one'} instance={instance} slot={name} index={index} binding={item} schema={slot.capability.query} />
+              <BindingFields key={index ?? 'one'} instance={instance} slot={name} index={index} binding={item} capabilityId={slot.capability.id} schema={slot.capability.query} />
             ))}
           </div>
         );
@@ -138,8 +140,22 @@ function DataSection({ instance, widget }: { instance: DraftInstance; widget: An
   );
 }
 
-function QueryForm({ instance, slot, index, binding, schema }: { instance: DraftInstance; slot: string; index: number | null; binding: DraftBinding; schema: z.ZodType }) {
-  const { state, actions } = useDashboardEditor();
+function BindingFields({
+  instance,
+  slot,
+  index,
+  binding,
+  capabilityId,
+  schema,
+}: {
+  instance: DraftInstance;
+  slot: string;
+  index: number | null;
+  binding: DraftBinding;
+  capabilityId: string;
+  schema: z.ZodType;
+}) {
+  const { state, actions, meta } = useDashboardEditor();
   const { key } = instance;
   // A slot name can have any character: a key from a list has no collision (slot "a-0" and item 0
   // of slot "a" are two keys), and the ids of the fields come from useId.
@@ -147,9 +163,13 @@ function QueryForm({ instance, slot, index, binding, schema }: { instance: Draft
   const idPrefix = `query${useId()}`;
   return (
     <div className="binding">
-      <p className="binding-provider">
-        Provider: <code>{binding.providerId}</code>
-      </p>
+      <ProviderSelect
+        options={providerOptionsFor(capabilityId, meta.providers, binding.providerId)}
+        value={binding.providerId}
+        disabled={!state.editable}
+        listError={meta.providersError}
+        onChange={(providerId) => actions.dispatch({ type: 'provider', key, slot, index, providerId })}
+      />
       {formOf(schema).empty ? (
         <p className="muted">This data has no query.</p>
       ) : (

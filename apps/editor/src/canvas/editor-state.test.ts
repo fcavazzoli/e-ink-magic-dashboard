@@ -119,3 +119,74 @@ describe('form changes (card 1.30)', () => {
     expect(state).toBe(saved);
   });
 });
+
+describe('the provider of a slot (card 1.31)', () => {
+  const bindingOf = (state: EditorState) => state.history.present.widgets[0]?.bindings['quote'];
+  const toMinimal: EditorAction = { type: 'provider', key: 'new-1', slot: 'quote', index: null, providerId: 'mock:market.quote:minimal' };
+
+  it('changes with the query kept, and undo and redo reverse and repeat it', () => {
+    const changed = run({ type: 'add', widget: price }, { type: 'query', key: 'new-1', slot: 'quote', index: null, query: { symbol: 'ETH', currency: 'EUR' } }, toMinimal);
+    expect(bindingOf(changed)).toEqual({ providerId: 'mock:market.quote:minimal', query: { symbol: 'ETH', currency: 'EUR' } });
+    const undone = editorReducer(changed, { type: 'undo' });
+    expect(bindingOf(undone)).toEqual({ providerId: 'mock:market.quote', query: { symbol: 'ETH', currency: 'EUR' } });
+    expect(bindingOf(editorReducer(undone, { type: 'redo' }))).toEqual(bindingOf(changed));
+  });
+
+  it('the same provider again makes no history entry', () => {
+    const added = run({ type: 'add', widget: price });
+    expect(editorReducer(added, { type: 'provider', key: 'new-1', slot: 'quote', index: null, providerId: 'mock:market.quote' })).toBe(added);
+  });
+
+  it('drops the connection of the old provider, and the document becomes dirty', () => {
+    const saved: Dashboard = {
+      ...dashboard,
+      widgets: [
+        {
+          instanceId: 'i-1' as never,
+          widgetType: 'price',
+          widgetVersion: 1,
+          layout: { x: 0, y: 0, w: 320, h: 160, zIndex: 0 },
+          config: {},
+          bindings: { quote: { providerId: 'coinbase' as never, connectionId: 'c-1' as never, query: { symbol: 'BTC' } } },
+        },
+      ],
+    };
+    const state = editorReducer(initialEditorState(saved), { type: 'provider', key: 'i-1', slot: 'quote', index: null, providerId: 'mock:market.quote' });
+    expect(state.history.present.widgets[0]?.bindings['quote']).toEqual({ providerId: 'mock:market.quote', query: { symbol: 'BTC' } });
+    expect(isDirty(state)).toBe(true);
+  });
+
+  it('changes only the selected item of a list of bindings (a `many` slot)', () => {
+    const listed: Dashboard = {
+      ...dashboard,
+      widgets: [
+        {
+          instanceId: 'i-1' as never,
+          widgetType: 'price',
+          widgetVersion: 1,
+          layout: { x: 0, y: 0, w: 320, h: 160, zIndex: 0 },
+          config: {},
+          bindings: { quote: [{ providerId: 'mock:market.quote' as never, query: { symbol: 'BTC' } }, { providerId: 'mock:market.quote' as never, query: { symbol: 'ETH' } }] },
+        },
+      ],
+    };
+    const start = initialEditorState(listed);
+    const state = editorReducer(start, { type: 'provider', key: 'i-1', slot: 'quote', index: 1, providerId: 'mock:market.quote:error' });
+    expect(state.history.present.widgets[0]?.bindings['quote']).toEqual([
+      { providerId: 'mock:market.quote', query: { symbol: 'BTC' } },
+      { providerId: 'mock:market.quote:error', query: { symbol: 'ETH' } },
+    ]);
+    // No such item, or no index for a list: nothing changes.
+    expect(editorReducer(start, { type: 'provider', key: 'i-1', slot: 'quote', index: 5, providerId: 'mock:market.quote:error' })).toBe(start);
+    expect(editorReducer(start, { type: 'provider', key: 'i-1', slot: 'quote', index: null, providerId: 'mock:market.quote:error' })).toBe(start);
+  });
+
+  it('an unbound slot stays unbound', () => {
+    const unbound: Dashboard = {
+      ...dashboard,
+      widgets: [{ instanceId: 'i-1' as never, widgetType: 'price', widgetVersion: 1, layout: { x: 0, y: 0, w: 320, h: 160, zIndex: 0 }, config: {}, bindings: { quote: null } }],
+    };
+    const start = initialEditorState(unbound);
+    expect(editorReducer(start, { type: 'provider', key: 'i-1', slot: 'quote', index: null, providerId: 'mock:market.quote' })).toBe(start);
+  });
+});

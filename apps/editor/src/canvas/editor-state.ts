@@ -1,7 +1,7 @@
 import type { AnyWidget } from '@magicdashboard/sdk/widget';
 import type { Dashboard } from '@magicdashboard/types';
 
-import { addInstance, fromDashboard, moveInstance, removeInstance, resizeInstance, setConfig, setLayer, setQuery, type EditorDocument } from './document';
+import { addInstance, fromDashboard, moveInstance, removeInstance, resizeInstance, setConfig, setLayer, setProvider, setQuery, type EditorDocument } from './document';
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from './history';
 
 /**
@@ -27,6 +27,8 @@ export type EditorAction =
   | { readonly type: 'config'; readonly key: string; readonly config: Record<string, unknown> }
   /** A valid value of the query form of a slot; `index` is the item of a `many` slot, else `null` (card 1.30). */
   | { readonly type: 'query'; readonly key: string; readonly slot: string; readonly index: number | null; readonly query: Record<string, unknown> }
+  /** A different provider for the binding of a slot; `index` as for `query` (card 1.31). */
+  | { readonly type: 'provider'; readonly key: string; readonly slot: string; readonly index: number | null; readonly providerId: string }
   | { readonly type: 'select'; readonly key: string | null }
   | { readonly type: 'undo' }
   | { readonly type: 'redo' }
@@ -74,6 +76,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return change(state, setConfig(document, action.key, action.config));
     case 'query':
       return change(state, setQuery(document, action.key, action.slot, action.index, action.query));
+    case 'provider':
+      return change(state, setProvider(document, action.key, action.slot, action.index, action.providerId));
     case 'remove': {
       const next = change(state, removeInstance(document, action.key));
       return next.selected === action.key ? { ...next, selected: null } : next;

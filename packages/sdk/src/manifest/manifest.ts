@@ -3,8 +3,8 @@ import type { Capability } from '@magicdashboard/capabilities';
 import type { ProviderId } from '@magicdashboard/types';
 
 // The provider manifest (ADR-0011, decision 3): what a provider is, without network code.
-// The editor imports it (`@magicdashboard/providers/manifest`), so this file has no runtime
-// of the provider and never imports `sdk/provider`.
+// It runs also in the browser (through `@magicdashboard/providers/manifest`, which the editor can
+// import), so this file has no runtime of the provider and never imports `sdk/provider`.
 
 export type AnyCapability = Capability<z.ZodObject, z.ZodType>;
 
@@ -93,8 +93,9 @@ export const defineProviderManifest = <Cfg extends z.ZodObject>(m: ProviderManif
   return { ...m, id: m.id as ProviderId, hosts: [...m.hosts], provides: [...m.provides] };
 };
 
-// The automatic mock providers (ADR-0011, ADR-0018 [PROPOSED]). The editor lists them from
-// here; their runtime is in `sdk/provider` (`mockProviders`).
+// The automatic mock providers (ADR-0011, ADR-0018 [PROPOSED]): their manifests, without the
+// runtime. Their runtime is in `sdk/provider` (`mockProviders`). The editor lists them from
+// `GET /api/providers` (card 1.31).
 
 export const mockVariants = ['full', 'minimal', 'error', 'slow'] as const;
 export type MockVariant = (typeof mockVariants)[number];

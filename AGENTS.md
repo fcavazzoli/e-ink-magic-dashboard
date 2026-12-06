@@ -106,7 +106,7 @@ The server serves the production build of the editor (`apps/editor/dist`, `vite 
 
 `pnpm e2e` runs the Playwright tests of `e2e/` with `@playwright/test` 1.60.0 and its Chromium (revision 1223) from the Playwright cache. It starts the built server and the Vite dev server on free local ports. It never downloads a browser: if the browser is missing, `pnpm exec playwright install chromium` installs the version of the lockfile (ADR-0018, row "Editor E2E").
 
-`pnpm turbo test` also runs the repo tests in `tests/` (for example, the `allowBuilds` check, the license check of the assets and the glyph coverage of the fonts). Run them through pnpm: they use the pnpm that runs them.
+`pnpm turbo test` also runs the repo tests in `tests/` (for example, the `allowBuilds` check, the license check of the assets, the glyph coverage of the fonts and the check that the editor bundle has no provider runtime; for that check, it builds the editor first). Run them through pnpm: they use the pnpm that runs them.
 
 A dependency with an install script must be in `allowBuilds` of `pnpm-workspace.yaml`, or `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS`. To add an entry, a review by the maintainer is necessary ([ADR-0001](docs/adr/0001-monorepo-turborepo.md)).
 
