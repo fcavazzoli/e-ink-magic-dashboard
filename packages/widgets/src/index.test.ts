@@ -6,6 +6,11 @@ describe('the widget registry', () => {
     expect(registry.get('price')?.name.en).toBe('Asset price');
   });
 
+  it('finds the system widgets of card 1.26 by their ids', () => {
+    expect(registry.get('device-status')?.name.en).toBe('Device status');
+    expect(registry.get('welcome')?.name.en).toBe('Welcome');
+  });
+
   it('gives nothing for an unknown widget type', () => {
     expect(registry.get('nope')).toBeUndefined();
   });

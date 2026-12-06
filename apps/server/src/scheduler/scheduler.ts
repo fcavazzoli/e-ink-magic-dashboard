@@ -53,6 +53,13 @@ export type SchedulerOptions = {
   minIntervalMs: number;
   /** Default: `randomUUID`. */
   newJobId?: () => string;
+  /**
+   * The providers that need no network and no synced clock (the system provider of card 1.26).
+   * Their keys are also requested offline and with an unsynced clock, at once (no jitter), and
+   * they are due again at once at `network.changed` and `time.synced`, because their data
+   * changes then [PROPOSED, ADR-0018]. Default: none.
+   */
+  worksOffline?: (id: ProviderId) => boolean;
 };
 
 export type Scheduler = {
@@ -84,7 +91,9 @@ type Mode = 'immediate' | 'jitter';
  * - each key is requested again `intervalMs` after the end of its last attempt (success or
  *   failure; no retries before card 2.7);
  * - no requests while offline or while the clock is not synced; the timers stop and start again
- *   at `network.changed` and `time.synced`;
+ *   at `network.changed` and `time.synced`. Exception: the keys of a provider that needs no
+ *   network (`worksOffline`, the system provider) are requested in all cases, and again at once
+ *   at these two events;
  * - the expired keys are requested at once when a dashboard becomes active or a dashboard
  *   changes, and with a jitter of 0 to 30 s at start-up, at `time.synced` and when the network
  *   comes back (a key that waits for its jitter keeps that wait);
@@ -96,12 +105,19 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   const { clock, timers, random, bus, logger, network, snapshots, images } = options;
   const newJobId = options.newJobId ?? randomUUID;
   const quotaOf = (id: ProviderId) => options.providerOf(id)?.manifest.quota;
+  const worksOffline = options.worksOffline ?? (() => false);
 
   let plan: SchedulePlan = { keys: new Map(), warnings: [] };
   /** The monotonic time of the end of the last attempt of each key (or its conversion from the snapshot). */
   const lastAttempt = new Map<SnapshotKey, number>();
   const seqs = new Map<SnapshotKey, number>();
   const inFlight = new Set<SnapshotKey>();
+  /**
+   * The keys of a provider that needs no network whose request was in flight at a
+   * `network.changed` or `time.synced`: that request read the old state, so the key is due again
+   * at once when it ends.
+   */
+  const expiredInFlight = new Set<SnapshotKey>();
   const jobs = new Set<Promise<void>>();
   const cancels = new Map<SnapshotKey, () => void>();
   /** The keys whose timer is a jitter wait of an expired key. */
@@ -110,6 +126,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   let running = false;
 
   const canPoll = () => running && network.isOnline() && clock.isWallTimeSynced();
+  /** A key of a provider that needs no network is requested also offline and with an unsynced clock. */
+  const canRequest = (planned: PlannedKey) => (worksOffline(planned.providerId) ? running : canPoll());
 
   const cancel = (key: SnapshotKey) => {
     cancels.get(key)?.();
@@ -130,7 +148,9 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     if (anchor === undefined) {
       const attemptAt = snapshots.get(planned.key)?.lastAttemptAt;
       const attemptMs = attemptAt == null ? Number.NaN : Date.parse(attemptAt);
-      if (Number.isNaN(attemptMs)) return Number.NEGATIVE_INFINITY;
+      // With an unsynced clock the wall-clock age is not known: the key is due at once (only a
+      // key of a provider that needs no network can be requested then).
+      if (Number.isNaN(attemptMs) || !clock.isWallTimeSynced()) return Number.NEGATIVE_INFINITY;
       const now = clock.monotonicNow();
       anchor = now - Math.max(0, clock.wallNow().getTime() - attemptMs);
       lastAttempt.set(planned.key, anchor);
@@ -139,7 +159,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   };
 
   const arm = (planned: PlannedKey, mode: Mode | 'keep') => {
-    if (!canPoll() || inFlight.has(planned.key)) {
+    if (!canRequest(planned) || inFlight.has(planned.key)) {
       cancel(planned.key);
       return;
     }
@@ -148,7 +168,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     // mode: a dashboard change in the jitter window must not request all the expired keys at once.
     if (wait <= 0 && jittering.has(planned.key)) return;
     cancel(planned.key);
-    const jitter = wait <= 0 && mode === 'jitter';
+    // No jitter for a provider that needs no network: it loads no external service.
+    const jitter = wait <= 0 && mode === 'jitter' && !worksOffline(planned.providerId);
     const delay = wait > 0 ? Math.min(wait, SCHEDULER_MAX_TIMER_MS) : jitter ? Math.floor(random() * SCHEDULER_JITTER_MS) : 0;
     if (jitter) jittering.add(planned.key);
     cancels.set(
@@ -157,7 +178,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
         cancels.delete(planned.key);
         jittering.delete(planned.key);
         const current = plan.keys.get(planned.key);
-        if (current === undefined || !canPoll() || inFlight.has(planned.key)) return;
+        if (current === undefined || !canRequest(current) || inFlight.has(planned.key)) return;
         // A long interval waits in more than one timer: not due yet, wait again.
         if (dueAt(current) > clock.monotonicNow()) {
           arm(current, 'keep');
@@ -203,7 +224,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       log.error({ err: error }, 'provider request: the result was not recorded');
     } finally {
       inFlight.delete(key);
-      lastAttempt.set(key, clock.monotonicNow());
+      lastAttempt.set(key, expiredInFlight.delete(key) ? Number.NEGATIVE_INFINITY : clock.monotonicNow());
       // The job never rejects: an error of the timers here is logged (an unhandled rejection stops Node).
       try {
         const current = plan.keys.get(key);
@@ -215,15 +236,26 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   };
 
   /** Reads the active dashboard again, sets the timers again, and tells the snapshot store. */
-  const replan = (mode: Mode) => {
+  const replan = (mode: Mode, expireOffline = false) => {
     const activeId = options.activeDashboardId();
     const all = options.dashboards();
     const active = activeId === null ? [] : all.filter((dashboard) => dashboard.id === activeId);
     // The quota counts the keys of all the dashboards, so a change of the active dashboard cannot use more than the quota.
     plan = planKeys(active, { registry: options.registry, providers: options.providers, quotaOf, minIntervalMs: options.minIntervalMs }, all);
     for (const key of [...cancels.keys()]) if (!plan.keys.has(key)) cancel(key);
-    if (canPoll()) for (const planned of plan.keys.values()) arm(planned, mode);
-    else cancelAll();
+    for (const planned of plan.keys.values()) {
+      // The data of a provider that needs no network can change with the network and the clock.
+      if (expireOffline && worksOffline(planned.providerId)) {
+        if (inFlight.has(planned.key)) {
+          expiredInFlight.add(planned.key);
+        } else {
+          cancel(planned.key);
+          lastAttempt.set(planned.key, Number.NEGATIVE_INFINITY);
+        }
+      }
+      // `arm` cancels the timer of a key that cannot be requested now.
+      arm(planned, mode);
+    }
     snapshots.rescheduleStaleTimers();
   };
 
@@ -235,8 +267,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
         bus.subscribe('dashboard.activated', () => replan('immediate')),
         bus.subscribe('dashboard.changed', () => replan('immediate')),
         bus.subscribe('dashboard.deleted', () => replan('immediate')),
-        bus.subscribe('network.changed', () => replan('jitter')),
-        bus.subscribe('time.synced', () => replan('jitter')),
+        bus.subscribe('network.changed', () => replan('jitter', true)),
+        bus.subscribe('time.synced', () => replan('jitter', true)),
       ];
       replan('jitter');
     },

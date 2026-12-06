@@ -74,6 +74,11 @@ export { createNoButtonInput } from './buttons/button-input.js';
 export type { ButtonEvent, ButtonInput } from './buttons/button-input.js';
 export { capabilitiesOf, createProviderSet } from './providers/provider-set.js';
 export type { ProviderSet } from './providers/provider-set.js';
+// The system provider and the status screen of `device.showStatus` (card 1.26).
+export { SYSTEM_PROVIDER_ID, adminUrlOf, createSystemProvider, lanAddresses, readServerVersion, systemProviderManifest } from './providers/system-provider.js';
+export type { SystemHost, SystemProviderOptions } from './providers/system-provider.js';
+export { STATUS_DASHBOARD_ID, STATUS_SCREEN_MS, createStatusScreen, statusDashboard } from './system/status-screen.js';
+export type { StatusScreen, StatusScreenOptions } from './system/status-screen.js';
 export { FRAME_FILE, createServer } from './server.js';
 export type { CreateServerOptions, Server } from './server.js';
 export { STOP_SIGNALS, runServer } from './run.js';

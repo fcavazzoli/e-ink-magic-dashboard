@@ -3,10 +3,13 @@ import type { DashboardId } from '@magicdashboard/types';
 
 import type { EventBus } from '../bus/event-bus.js';
 import { UnknownDashboardError, type DeviceSettingsService } from '../settings/device-settings-service.js';
+import type { StatusScreen } from '../system/status-screen.js';
 
 export type CommandHandlersOptions = {
   settings: Pick<DeviceSettingsService, 'setActiveDashboard' | 'setActiveDashboardIfNone' | 'stepActiveDashboard'>;
   bus: Pick<EventBus, 'publish'>;
+  /** The temporary status dashboard (card 1.26). Without it, `device.showStatus` has no handler (`unknown`). */
+  statusScreen?: Pick<StatusScreen, 'show'>;
 };
 
 /**
@@ -23,13 +26,17 @@ export type CommandHandlersOptions = {
  *   activates the first one and `prev` the last one [PROPOSED, ADR-0018]. Without dashboards,
  *   they do nothing and give `ok`.
  * - `display.refresh` publishes `refresh.requested { force: true }`; the coordinator listens to it.
- * No handler for `device.showStatus` (card 1.26) and for the destructive commands (AGENTS.md
- * rule 14, until ADR-0006 is accepted): the dispatcher gives `unknown` for them.
+ * - `device.showStatus` shows the temporary status dashboard (card 1.26): the status screen
+ *   publishes `dashboard.activated` with its id and goes back to the previous dashboard at the
+ *   next refresh request or after 10 min [PROPOSED, ADR-0018]. It does not change the settings
+ *   and does not dispatch a command.
+ * No handler for the destructive commands (AGENTS.md rule 14, until ADR-0006 is accepted): the
+ * dispatcher gives `unknown` for them.
  * A handler must not call `settings.settled()`: the settings service waits for `dispatch` inside
  * a reaction, so that call would never resolve.
  */
 export function createCommandHandlers(options: CommandHandlersOptions): CommandHandlers {
-  const { settings, bus } = options;
+  const { settings, bus, statusScreen } = options;
 
   /** Runs `save`. An unknown dashboard gives `invalid`; all other errors go to the dispatcher (`failed`). */
   const saving = async (id: DashboardId, save: () => Promise<boolean>): Promise<HandlerResult> => {
@@ -63,5 +70,13 @@ export function createCommandHandlers(options: CommandHandlersOptions): CommandH
       bus.publish({ type: 'refresh.requested', force: true });
       return { ok: true };
     },
+    ...(statusScreen === undefined
+      ? {}
+      : {
+          'device.showStatus': async () => {
+            statusScreen.show();
+            return { ok: true };
+          },
+        }),
   };
 }

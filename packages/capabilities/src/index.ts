@@ -2,4 +2,5 @@
 // Depends only on zod and @magicdashboard/types.
 export { canonicalJson, defineCapability, snapshotKey } from './capability.js';
 export type { Capability } from './capability.js';
+export { deviceInfo } from './device-info.js';
 export { marketQuote } from './market-quote.js';

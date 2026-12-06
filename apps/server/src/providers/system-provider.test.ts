@@ -1,0 +1,127 @@
+import { readFile } from 'node:fs/promises';
+import type { NetworkInterfaceInfo } from 'node:os';
+
+import { deviceInfo } from '@magicdashboard/capabilities';
+import { runProvider, type HttpClient } from '@magicdashboard/sdk/provider';
+import { describe, expect, it } from 'vitest';
+
+import { createFakeClock } from '../clock/fake-clock.js';
+import { createFakeTimers } from '../clock/fake-timers.js';
+import { SYSTEM_PROVIDER_ID, adminUrlOf, createSystemProvider, lanAddresses, readServerVersion, type SystemHost } from './system-provider.js';
+
+const iface = (address: string, family: 'IPv4' | 'IPv6', internal = false): NetworkInterfaceInfo =>
+  ({ address, family, internal, netmask: family === 'IPv4' ? '255.255.255.0' : 'ffff:ffff:ffff:ffff::', mac: '02:00:00:00:00:01', cidr: null, ...(family === 'IPv6' ? { scopeid: 0 } : {}) }) as NetworkInterfaceInfo;
+
+const host: SystemHost = {
+  hostname: () => 'magicdashboard',
+  networkInterfaces: () => ({
+    lo: [iface('127.0.0.1', 'IPv4', true), iface('::1', 'IPv6', true)],
+    wlan0: [iface('192.0.2.24', 'IPv4'), iface('fe80::1', 'IPv6'), iface('2001:db8::24', 'IPv6')],
+    eth0: [iface('169.254.10.2', 'IPv4'), iface('198.51.100.7', 'IPv4')],
+  }),
+};
+
+/** An `http` that fails the test if the provider uses it: the system provider has no network. */
+const noNetwork: HttpClient = {
+  request: () => {
+    throw new Error('the system provider must not use the network');
+  },
+};
+
+const fetchInfo = async (state: { online: boolean; synced: boolean }) => {
+  const provider = createSystemProvider({
+    network: { isOnline: () => state.online },
+    timeSync: { isSynced: () => state.synced },
+    version: '1.2.3',
+    adminUrl: 'http://magicdashboard.local:8080/',
+    host,
+  });
+  const timers = createFakeTimers(createFakeClock());
+  return { provider, result: await runProvider(provider, deviceInfo, { query: {}, config: {}, http: noNetwork, timers }) };
+};
+
+describe('system provider (card 1.26)', () => {
+  it('fills device.info without the network: host name, LAN addresses, URL, version, network and clock', async () => {
+    const { provider, result } = await fetchInfo({ online: true, synced: true });
+    expect(provider.manifest.id).toBe(SYSTEM_PROVIDER_ID);
+    expect(provider.manifest.hosts).toEqual([]);
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        hostname: 'magicdashboard',
+        ips: ['192.0.2.24', '198.51.100.7', '2001:db8::24'],
+        adminUrl: 'http://magicdashboard.local:8080/',
+        version: '1.2.3',
+        network: { online: true },
+        clock: { synced: true },
+      },
+    });
+  });
+
+  it('with the fake ports "offline" and "not synced", the data shows it', async () => {
+    const { result } = await fetchInfo({ online: false, synced: false });
+    expect(result.ok && result.data.network).toEqual({ online: false });
+    expect(result.ok && result.data.clock).toEqual({ synced: false });
+  });
+
+  it('reads the ports at each request: a change shows in the next data', async () => {
+    const state = { online: true, synced: false };
+    const provider = createSystemProvider({ network: { isOnline: () => state.online }, timeSync: { isSynced: () => state.synced }, version: '1', adminUrl: 'http://x/', host });
+    const timers = createFakeTimers(createFakeClock());
+    const run = () => runProvider(provider, deviceInfo, { query: {}, config: {}, http: noNetwork, timers });
+    expect(await run()).toMatchObject({ ok: true, data: { network: { online: true }, clock: { synced: false } } });
+    state.online = false;
+    state.synced = true;
+    expect(await run()).toMatchObject({ ok: true, data: { network: { online: false }, clock: { synced: true } } });
+  });
+
+  it('exposes no MAC address, netmask or interface name', async () => {
+    const { result } = await fetchInfo({ online: true, synced: true });
+    expect(JSON.stringify(result)).not.toMatch(/02:00:00|255\.255|wlan0|eth0|ffff/);
+  });
+});
+
+describe('lanAddresses', () => {
+  it('gives each address one time, IPv4 first, in a fixed order whatever the order of the interfaces', () => {
+    const a = lanAddresses({ b: [iface('198.51.100.7', 'IPv4'), iface('2001:db8::24', 'IPv6')], a: [iface('192.0.2.24', 'IPv4'), iface('198.51.100.7', 'IPv4')] });
+    const b = lanAddresses({ a: [iface('2001:db8::24', 'IPv6'), iface('198.51.100.7', 'IPv4')], b: [iface('192.0.2.24', 'IPv4')] });
+    expect(a).toEqual(['192.0.2.24', '198.51.100.7', '2001:db8::24']);
+    expect(b).toEqual(a);
+  });
+
+  it('gives no address when the device has only loopback and link-local addresses', () => {
+    expect(lanAddresses({ lo: [iface('127.0.0.1', 'IPv4', true)], wlan0: [iface('169.254.1.1', 'IPv4'), iface('FE80::abcd', 'IPv6')] })).toEqual([]);
+  });
+});
+
+describe('adminUrlOf', () => {
+  it('uses the first allowed host and the port', () => {
+    expect(adminUrlOf({ allowedHosts: ['magicdashboard.local', '192.0.2.24'], bindHost: '0.0.0.0', port: 8080 })).toBe('http://magicdashboard.local:8080/');
+  });
+
+  it('leaves out port 80 and uses bindHost when no host is allowed', () => {
+    expect(adminUrlOf({ allowedHosts: [], bindHost: '127.0.0.1', port: 80 })).toBe('http://127.0.0.1/');
+  });
+});
+
+describe('readServerVersion', () => {
+  it('reads the version of the package.json of the server', async () => {
+    const urls: string[] = [];
+    const version = await readServerVersion((url) => {
+      urls.push(url.pathname);
+      return Promise.resolve('{"name":"@magicdashboard/server","version":"4.5.6"}');
+    });
+    expect(version).toBe('4.5.6');
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toMatch(/\/apps\/server\/package\.json$/);
+    // The real file of this module's package.
+    const real = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')) as { name: string; version: string };
+    expect(real.name).toBe('@magicdashboard/server');
+    expect(await readServerVersion()).toBe(real.version);
+  });
+
+  it('gives 0.0.0 when the file cannot be read or has no version', async () => {
+    expect(await readServerVersion(() => Promise.reject(new Error('ENOENT')))).toBe('0.0.0');
+    expect(await readServerVersion(() => Promise.resolve('{}'))).toBe('0.0.0');
+  });
+});

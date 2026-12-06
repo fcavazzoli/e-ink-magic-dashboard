@@ -76,6 +76,8 @@ type DeviceOptions = {
   logger?: Logger;
   /** Replaces the image ingest (default: no images). */
   ingest?: () => Promise<[]>;
+  /** The provider of the fixture needs no network, as the system provider (default: false). */
+  worksOffline?: boolean;
 };
 
 type Device = {
@@ -175,6 +177,7 @@ const startDevice = (options: DeviceOptions): Device => {
       },
     },
     minIntervalMs: hatERefreshPolicy.minIntervalMs,
+    worksOffline: () => options.worksOffline ?? false,
   });
   late.scheduler = scheduler;
 
@@ -385,6 +388,35 @@ describe('scheduler: active dashboard', () => {
 });
 
 describe('scheduler: network and clock', () => {
+  it('a key of a provider that needs no network, in flight at network.changed, is requested again at once when it ends', async () => {
+    const late: { device?: Device; changeInFlight: boolean } = { changeInFlight: false };
+    const device = startDevice({
+      dashboards: [dashboard('a', instance('price', 'BTC'))],
+      active: 'a',
+      worksOffline: true,
+      // The network changes while the request waits in the image ingest: the request read the old state.
+      ingest: async () => {
+        if (!late.changeInFlight || late.device === undefined) return [];
+        late.changeInFlight = false;
+        late.device.state.online = false;
+        late.device.publish({ type: 'network.changed', online: false });
+        for (let i = 0; i < 3; i++) await tick();
+        return [];
+      },
+    });
+    late.device = device;
+    device.scheduler.start();
+    await device.flush();
+    expect(device.calls).toEqual(['BTC']);
+
+    late.changeInFlight = true;
+    await device.run(60 * MIN, () => {
+      if (device.calls.length === 2) throw new Error('the key was not requested again after the change');
+    });
+    // The second request and the new one at once end in the same step; no time passes between them.
+    expect(device.calls.length).toBeGreaterThanOrEqual(3);
+  });
+
   it('makes no attempt offline; when the network comes back, requests the expired keys with jitter', async () => {
     const device = startDevice({ dashboards: [dashboard('a', instance('price', 'BTC'))], active: 'a', random: () => 0.5 });
     device.scheduler.start();

@@ -334,7 +334,6 @@ describe('command dispatcher: display and other commands', () => {
     { type: 'device.reboot', confirmed: true },
     { type: 'network.wifi.set', ssid: 'home', psk: PSK, confirmed: true },
     { type: 'connection.delete', id: 'c', confirmed: true },
-    { type: 'device.showStatus' },
     { type: 'display.explode' },
   ])('%j gives `unknown`: the server registers no handler for it', async (command) => {
     const device = await start();

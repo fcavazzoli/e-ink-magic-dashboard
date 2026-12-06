@@ -14,7 +14,9 @@ import type { ServerConfig } from './config/server-config.js';
 import { SPI_LOCK_FILE } from './lock/spi-lock.js';
 import { runServer, type StopSignal } from './run.js';
 import { FRAME_FILE, createServer, type CreateServerOptions, type Server } from './server.js';
+import { SYSTEM_PROVIDER_ID } from './providers/system-provider.js';
 import { STORE_FILES, openJsonStore } from './store/json-store.js';
+import { STATUS_DASHBOARD_ID } from './system/status-screen.js';
 import { StoreError } from './store/store-error.js';
 
 const S = 1000;
@@ -286,6 +288,136 @@ describe('createServer', () => {
     await run(server, h.timers, 60 * S);
     expect(completed).toHaveLength(2);
     expect((completed[1] as number) - firstAt).toBeGreaterThanOrEqual(180 * S);
+    await server.stop();
+  });
+});
+
+describe('device.showStatus and the system provider (card 1.26)', () => {
+  /** The dashboard id of each render, in order. */
+  const rendered = (h: Harness) => h.logs().filter((line) => line['msg'] === 'render started').map((line) => line['dashboardId']);
+  const systemSnapshot = (server: Server) => server.snapshots.list().find((snapshot) => snapshot.providerId === SYSTEM_PROVIDER_ID);
+  const host = { hostname: () => 'magicdashboard', networkInterfaces: () => ({}) };
+
+  it('shows the temporary status dashboard with device.info, and goes back to the previous one at the next refresh request', async () => {
+    await seed(board('a'));
+    const h = harness();
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, version: '9.9.9', systemHost: host });
+    await server.start();
+    await run(server, h.timers, 15 * S);
+    expect(rendered(h)).toEqual(['a']);
+
+    // Through the API, as the editor sends it.
+    const command = await server.api.inject({
+      method: 'POST',
+      url: '/api/commands',
+      headers: { host: 'localhost', origin: 'http://localhost', 'content-type': 'application/json' },
+      payload: JSON.stringify({ type: 'device.showStatus' }),
+    });
+    expect(command.statusCode).toBeLessThan(300);
+    await run(server, h.timers, 15 * S);
+    expect(rendered(h)).toEqual(['a', STATUS_DASHBOARD_ID]);
+    expect(systemSnapshot(server)?.value?.data).toEqual({
+      hostname: 'magicdashboard',
+      ips: [],
+      adminUrl: 'http://localhost:0/',
+      version: '9.9.9',
+      network: { online: true },
+      clock: { synced: true },
+    });
+
+    // Not saved and not in the API: the settings keep `a` as the active dashboard.
+    const response = await server.api.inject({ method: 'GET', url: '/api/dashboards', headers: { host: 'localhost' } });
+    expect(response.statusCode).toBe(200);
+    const body = response.json<{ dashboards: { id: string }[]; activeDashboardId: string }>();
+    expect(body.dashboards.map((dashboard) => dashboard.id)).toEqual(['a']);
+    expect(body.activeDashboardId).toBe('a');
+    expect(server.settings.get().activeDashboardId).toBe('a');
+    expect(server.store.dashboards.get(STATUS_DASHBOARD_ID)).toBeUndefined();
+    for (const file of await nodeFs.readdir(dataDir)) {
+      if (file.endsWith('.json')) expect(await nodeFs.readFile(join(dataDir, file), 'utf8')).not.toContain(STATUS_DASHBOARD_ID);
+    }
+
+    // The next refresh request draws the previous dashboard (one render, not one more status frame).
+    expect(await server.dispatch({ type: 'display.refresh' }, 'api')).toEqual({ ok: true });
+    await run(server, h.timers, 15 * S);
+    expect(rendered(h)).toEqual(['a', STATUS_DASHBOARD_ID, 'a']);
+    await server.stop();
+  });
+
+  it('goes back to the previous dashboard after 10 min with no refresh request', async () => {
+    await seed(board('a'));
+    const h = harness();
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, systemHost: host });
+    await server.start();
+    await run(server, h.timers, 15 * S);
+    await server.dispatch({ type: 'device.showStatus' }, 'api');
+    await run(server, h.timers, 9 * 60 * S);
+    expect(rendered(h).at(-1)).toBe(STATUS_DASHBOARD_ID);
+    await run(server, h.timers, 75 * S);
+    expect(rendered(h).at(-1)).toBe('a');
+    expect(server.statusScreen.activeId()).toBeNull();
+    await server.stop();
+  });
+
+  it('with no dashboard (first boot), it shows the status, and a refresh leaves no active dashboard, the settings unchanged and no error', async () => {
+    const h = harness();
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, systemHost: host });
+    await server.start();
+    await flush(server);
+    const settingsBefore = server.settings.get();
+    await server.dispatch({ type: 'device.showStatus' }, 'api');
+    await run(server, h.timers, 15 * S);
+    expect(rendered(h)).toEqual([STATUS_DASHBOARD_ID]);
+
+    await server.dispatch({ type: 'display.refresh' }, 'api');
+    await run(server, h.timers, 15 * S);
+    expect(rendered(h)).toEqual([STATUS_DASHBOARD_ID]);
+    expect(server.statusScreen.activeId()).toBeNull();
+    expect(server.coordinator.state().name).toBe('IDLE');
+    expect(server.settings.get()).toEqual(settingsBefore);
+    expect(h.logs().filter((line) => typeof line['level'] === 'number' && (line['level'] as number) >= 40)).toEqual([]);
+    await server.stop();
+  });
+
+  it('requests device.info again at once when the network changes, so the status shows the new state', async () => {
+    await seed(board('a'));
+    const h = harness();
+    const state = { online: true };
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, network: { isOnline: () => state.online }, systemHost: host });
+    await server.start();
+    await server.dispatch({ type: 'device.showStatus' }, 'api');
+    await run(server, h.timers, 15 * S);
+    expect(systemSnapshot(server)?.value?.data).toMatchObject({ network: { online: true } });
+
+    state.online = false;
+    server.bus.publish({ type: 'network.changed', online: false });
+    // The bus delivers the event on the next tick; the request is at once after it (no jitter).
+    await flush(server);
+    await run(server, h.timers, S);
+    expect(systemSnapshot(server)?.value?.data).toMatchObject({ network: { online: false } });
+    await server.stop();
+  });
+
+  it('offline and with an unsynced clock, the system provider still runs and its data shows both', async () => {
+    await seed(board('a'));
+    const h = harness();
+    const clock = createFakeClock({ wall: WALL, bootId: 'boot-test-1', timeSync: { isSynced: () => false } });
+    const timers = createFakeTimers(clock);
+    const server = await createServer({
+      ...h.options,
+      timers,
+      config: configOf(),
+      clock,
+      network: { isOnline: () => false },
+      systemHost: host,
+    });
+    await server.start();
+    await server.dispatch({ type: 'device.showStatus' }, 'api');
+    await run(server, timers, 15 * S);
+    expect(systemSnapshot(server)?.value?.data).toMatchObject({ network: { online: false }, clock: { synced: false } });
+    expect(rendered(h).at(-1)).toBe(STATUS_DASHBOARD_ID);
+    // The mock provider of `a` needs the network: no request offline.
+    expect(server.snapshots.list().map((snapshot) => snapshot.providerId)).toEqual([SYSTEM_PROVIDER_ID]);
     await server.stop();
   });
 });

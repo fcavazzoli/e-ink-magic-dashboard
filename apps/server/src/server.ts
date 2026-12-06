@@ -26,11 +26,14 @@ import { openImageCache, type ImageCache } from './images/image-cache.js';
 import { PRODUCTION_LOCK_DIR, acquireSpiLock, type SpiLock } from './lock/spi-lock.js';
 import { createLogger, type LogLevel, type Logger, type LoggerOptions } from './logger/logger.js';
 import { createSubscriberErrorReporter } from './logger/subscriber-errors.js';
+import type { TimeSync } from './clock/time-sync.js';
 import { createDevelopmentNetworkStatus, type NetworkStatus } from './network/network-status.js';
 import { capabilitiesOf, createProviderSet, type ProviderSet } from './providers/provider-set.js';
+import { SYSTEM_PROVIDER_ID, adminUrlOf, createSystemProvider, readServerVersion, type SystemHost } from './providers/system-provider.js';
 import { createScheduler, type Scheduler } from './scheduler/scheduler.js';
 import { createDeviceSettingsService, readSystemTimeZone, type DeviceSettingsService } from './settings/device-settings-service.js';
 import { createSnapshotStore, type SnapshotStore } from './snapshots/snapshot-store.js';
+import { createStatusScreen, type StatusScreen } from './system/status-screen.js';
 import { openJsonStore, type StoreFormatMigrations } from './store/json-store.js';
 import type { Store } from './store/repositories.js';
 
@@ -54,11 +57,21 @@ export type CreateServerOptions = {
   registry?: WidgetRegistry;
   /**
    * Default: the mock providers of each capability of the registry (`mock:<capability>`, `:minimal`,
-   * `:error`, `:slow`). There are no real providers yet (Phase 2) [PROPOSED, ADR-0018].
+   * `:error`, `:slow`). There are no real providers yet (Phase 2) [PROPOSED, ADR-0018]. The
+   * system provider (card 1.26) is always added: it is a part of the server, not an option.
    */
   providers?: (timers: Timers) => readonly AnyProvider[];
   /** Default: the development `NetworkStatus` (always online); the real one is card 2.4. */
   network?: NetworkStatus;
+  /**
+   * The `TimeSync` that the system provider reads. Default: the clock (`isWallTimeSynced`), which
+   * reads the `TimeSync` of the host clock, so the two never disagree.
+   */
+  timeSync?: TimeSync;
+  /** Default: the `version` of the `package.json` of the server. */
+  version?: string;
+  /** Only for tests: the host name and the network interfaces of the system provider. Default: `node:os`. */
+  systemHost?: SystemHost;
   /** Default: the system DNS. */
   resolver?: Resolver;
   /** Default: no buttons (ADR-0008): no events and no GPIO process. */
@@ -104,6 +117,8 @@ export type Server = {
   readonly coordinator: RefreshCoordinator<Frame>;
   readonly registry: WidgetRegistry;
   readonly providers: ProviderSet;
+  /** The temporary status dashboard of `device.showStatus` (card 1.26). */
+  readonly statusScreen: StatusScreen;
   readonly device: DisplayDevice<Frame>;
   /** The PNG of the file profile. */
   readonly framePath: string;
@@ -162,7 +177,15 @@ export async function createServer(options: CreateServerOptions): Promise<Server
     if (options.seed !== undefined) await options.seed(store);
 
     const bus = createEventBus({ onSubscriberError: createSubscriberErrorReporter(logger) });
-    const providers = createProviderSet((options.providers ?? ((t) => mockProviders(capabilitiesOf(registry), { timers: t })))(timers));
+    const network = options.network ?? createDevelopmentNetworkStatus();
+    const systemProvider = createSystemProvider({
+      network,
+      timeSync: options.timeSync ?? { isSynced: () => clock.isWallTimeSynced() },
+      version: options.version ?? (await readServerVersion()),
+      adminUrl: adminUrlOf(config),
+      ...(options.systemHost === undefined ? {} : { host: options.systemHost }),
+    });
+    const providers = createProviderSet([...(options.providers ?? ((t) => mockProviders(capabilitiesOf(registry), { timers: t })))(timers), systemProvider]);
     const resolver = options.resolver ?? createSystemResolver();
     const httpFor = (provider: AnyProvider, httpLogger: Logger) => createHttpClient({ manifest: provider.manifest, resolver, timers, logger: httpLogger });
     const imageHttp = new Map(providers.providers.map((provider) => [provider.manifest.id as string, { hosts: provider.manifest.hosts, http: httpFor(provider, logger) }]));
@@ -190,7 +213,11 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       return late.dispatcher(input, source);
     };
     const settings = createDeviceSettingsService({ repository: store.deviceSettings, dashboards: store.dashboards, bus, dispatch, systemTimeZone: readSystemTimeZone });
-    late.dispatcher = createServerDispatcher({ handlers: createCommandHandlers({ settings, bus }), bus, logger });
+    // The temporary status dashboard: only the coordinator and the scheduler see it (through the
+    // readers below); the API, the store and the settings never do.
+    const statusScreen = createStatusScreen({ bus, timers, activeDashboardId: () => settings.get().activeDashboardId });
+    late.dispatcher = createServerDispatcher({ handlers: createCommandHandlers({ settings, bus, statusScreen }), bus, logger });
+    const activeDashboardId = () => statusScreen.activeId() ?? settings.get().activeDashboardId;
 
     // One list for the coordinator and the preview: Satori keeps its parsed fonts for the identity of the list.
     const fonts = await loadFonts();
@@ -209,9 +236,9 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       random: options.random ?? Math.random,
       bus,
       logger,
-      network: options.network ?? createDevelopmentNetworkStatus(),
-      dashboards: () => store.dashboards.list(),
-      activeDashboardId: () => settings.get().activeDashboardId,
+      network,
+      dashboards: () => [...store.dashboards.list(), ...statusScreen.list()],
+      activeDashboardId,
       registry,
       providers: providers.catalog,
       providerOf: (id) => providers.providerOf(id),
@@ -220,6 +247,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       snapshots,
       images,
       minIntervalMs: device.profile.refreshPolicy.minIntervalMs,
+      worksOffline: (id) => id === SYSTEM_PROVIDER_ID,
     });
     late.scheduler = scheduler;
 
@@ -230,7 +258,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       bus,
       logger,
       lastRefresh: store.lastRefresh,
-      dashboards: store.dashboards,
+      dashboards: { get: (id) => statusScreen.get(id) ?? store.dashboards.get(id) },
       settings,
       snapshots,
       registry,
@@ -286,6 +314,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
         // The HTTP server first: no new command or write reaches the parts that stop after it.
         await step('http', () => api.app.close());
         await step('buttons', () => buttons.stop());
+        await step('status screen', () => statusScreen.stop());
         await step('scheduler', () => scheduler.stop());
         await step('coordinator', () => coordinator.stop());
         await step('requests in flight', () => scheduler.settled());
@@ -335,6 +364,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
         await stop().catch(() => undefined);
         throw error;
       }
+      statusScreen.start();
       try {
         scheduler.start();
       } catch (error) {
@@ -378,6 +408,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       coordinator,
       registry,
       providers,
+      statusScreen,
       device,
       framePath: join(config.dataDir, FRAME_FILE),
       api: api.app,
