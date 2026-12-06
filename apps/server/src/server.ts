@@ -14,6 +14,7 @@ import { registry as defaultRegistry } from '@magicdashboard/widgets';
 import type { ButtonEvent, ButtonInput } from './buttons/button-input.js';
 import { createNoButtonInput } from './buttons/button-input.js';
 import { createApi, type Api, type HealthStatus } from './api/app.js';
+import { defaultEditorDir, loadEditorFiles } from './api/editor-files.js';
 import { defaultWidgetsSourceDir, loadWidgetAssets } from './api/widget-assets.js';
 import { createEventBus, type EventBus } from './bus/event-bus.js';
 import { createCommandHandlers } from './commands/command-handlers.js';
@@ -280,6 +281,11 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       assetsFor,
     });
 
+    // The editor build (card 1.28): `config.editorDir`, else the `dist` of `@magicdashboard/editor`.
+    const editorDir = config.editorDir ?? defaultEditorDir();
+    const editor = await loadEditorFiles(editorDir);
+    if (editor === null) logger.warn({ editorDir }, 'the editor is not built: the server serves only the API');
+
     let health: HealthStatus = 'starting';
     const api: Api = createApi({
       allowedHosts: config.allowedHosts,
@@ -301,6 +307,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       rasterize: resvgRasterize,
       assetsFor,
       widgetAssets: await loadWidgetAssets(options.widgetsDir ?? defaultWidgetsSourceDir()),
+      editor,
       health: () => health,
     });
     let listening = false;

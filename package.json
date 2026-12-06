@@ -8,16 +8,18 @@
     "node": ">=22.18.0 <23"
   },
   "scripts": {
-    "lint": "eslint tests tools vitest.config.ts eslint.config.js",
-    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "lint": "eslint tests tools e2e vitest.config.ts eslint.config.js playwright.config.ts",
+    "typecheck": "tsc --project tsconfig.json --noEmit && tsc --project e2e/tsconfig.json --noEmit",
     "test": "vitest run",
     "fonts:subset": "node tools/fonts/subset.ts",
     "licenses:check": "node tools/licenses/check.ts",
     "render": "turbo run build --filter=@magicdashboard/server^... --output-logs=errors-only && node apps/server/scripts/render.ts",
-    "dev:server": "turbo run build --filter=@magicdashboard/server... --output-logs=errors-only && node apps/server/dist/dev-main.js"
+    "dev:server": "turbo run build --filter=@magicdashboard/server... --output-logs=errors-only && node apps/server/dist/dev-main.js",
+    "e2e": "turbo run build --filter=@magicdashboard/server... --output-logs=errors-only && playwright test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.60.0",
     "@types/node": "22.20.7",
     "@types/opentype.js": "1.3.10",
     "@types/spdx-expression-parse": "4.0.0",

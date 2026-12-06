@@ -27,6 +27,7 @@ export const CONFIG_ENV = {
   dataDir: 'MAGICDASHBOARD_DATA_DIR',
   profile: 'MAGICDASHBOARD_PROFILE',
   simulateHatE: 'MAGICDASHBOARD_SIMULATE_HAT_E',
+  editorDir: 'MAGICDASHBOARD_EDITOR_DIR',
 } as const;
 
 type FieldName = keyof typeof CONFIG_ENV;
@@ -58,6 +59,11 @@ export type ServerConfig = {
   readonly profile: ServerProfile;
   /** The file profile with the 180 s refresh policy of the HAT (E) (card 1.13b). */
   readonly simulateHatE: boolean;
+  /**
+   * The absolute folder of the editor build (card 1.28) [PROPOSED, ADR-0018]. Optional: the
+   * default is the `dist` folder of the `@magicdashboard/editor` package.
+   */
+  readonly editorDir?: string;
   readonly environment: ServerEnvironment;
 };
 
@@ -89,6 +95,11 @@ const configSchema = z.strictObject({
     .refine((value) => value !== 'hat-e', HAT_E_DEFERRED_MESSAGE)
     .refine((value) => value === 'hat-e' || (SERVER_PROFILES as readonly string[]).includes(value), `must be one of: ${SERVER_PROFILES.join(', ')}`),
   simulateHatE: z.boolean(),
+  editorDir: z
+    .string()
+    .min(1)
+    .refine((value) => isAbsolute(value), 'must be an absolute path')
+    .optional(),
 });
 
 const defaults = (environment: ServerEnvironment): Partial<Record<FieldName, unknown>> =>
@@ -181,5 +192,6 @@ export async function loadServerConfig(options: LoadServerConfigOptions): Promis
           : `the field "${field}"${where === undefined ? '' : ` (${where})`} is not valid${issue !== undefined && issue.path.length > 1 ? ` at ${issue.path.join('.')}` : ''}: ${issue?.message ?? 'invalid value'}.`;
     throw new ConfigError(field, message);
   }
-  return { ...result.data, profile: result.data.profile as ServerProfile, environment };
+  const { editorDir, ...fields } = result.data;
+  return { ...fields, profile: fields.profile as ServerProfile, environment, ...(editorDir === undefined ? {} : { editorDir }) };
 }

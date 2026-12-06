@@ -58,11 +58,22 @@ describe('loadServerConfig', () => {
     [{ MAGICDASHBOARD_ALLOWED_HOSTS: 'http://magic.local' }, 'allowedHosts', /"allowedHosts".* at allowedHosts\.0/],
     [{ MAGICDASHBOARD_SIMULATE_HAT_E: 'yes' }, 'simulateHatE', /"simulateHatE"/],
     [{ MAGICDASHBOARD_PROFILE: 'lcd' }, 'profile', /must be one of: file/],
+    [{ MAGICDASHBOARD_EDITOR_DIR: 'apps/editor/dist' }, 'editorDir', /"editorDir" \(from MAGICDASHBOARD_EDITOR_DIR\) is not valid: must be an absolute path/],
     [{ MAGICDASHBOARD_PROFILE: 'hat-e' }, 'profile', /"hat-e" is not available yet/],
   ])('an invalid value %o fails and names the field %s', async (env, field, message) => {
     const error = await failure(loadServerConfig({ env: { MAGICDASHBOARD_DATA_DIR: '/tmp/md', ...env } }));
     expect(error.field).toBe(field);
     expect(error.message).toMatch(message);
+  });
+
+  it('the folder of the editor build comes from the file or MAGICDASHBOARD_EDITOR_DIR (card 1.28)', async () => {
+    const fromEnv = await loadServerConfig({ env: { MAGICDASHBOARD_DATA_DIR: '/tmp/md', MAGICDASHBOARD_EDITOR_DIR: '/opt/md/editor' } });
+    expect(fromEnv.editorDir).toBe('/opt/md/editor');
+    const fromFile = await loadServerConfig({
+      env: { MAGICDASHBOARD_CONFIG: '/etc/md.json' },
+      readFile: files({ '/etc/md.json': JSON.stringify({ dataDir: '/var/md', editorDir: '/usr/share/md/editor' }) }),
+    });
+    expect(fromFile.editorDir).toBe('/usr/share/md/editor');
   });
 
   it('a missing or relative data folder fails and names the field', async () => {

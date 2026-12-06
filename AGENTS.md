@@ -82,7 +82,9 @@ pnpm add --filter @magicdashboard/<pkg> <dep>   # writes an exact version (saveE
 pnpm licenses:check                         # each file in an assets/ folder has an entry in its licenses.json
 pnpm fonts:subset <folder>                  # make the subset fonts of packages/fonts from the static Inter TTF files
 pnpm render <dashboard.json> --now <iso>    # 800×480 PNG of a dashboard with mock data (example: apps/server/scripts/examples/price.json)
-pnpm dev:server                             # the server on this machine with mock data: PNG in .dev-data/frame.png, API on http://127.0.0.1:8080/api (cards 1.24, 1.25)
+pnpm dev:server                             # the server on this machine with mock data: PNG in .dev-data/frame.png, API on http://127.0.0.1:8080/api, built editor on http://127.0.0.1:8080/ (cards 1.24, 1.25, 1.28)
+pnpm --filter @magicdashboard/editor dev    # the editor with Vite and HMR on http://localhost:5173, /api forwarded to the server (card 1.28)
+pnpm e2e                                    # build, then the Playwright E2E tests of e2e/ (card 1.28); not part of pnpm turbo test
 ```
 
 `pnpm render` builds the packages that it needs, runs the mock providers and writes `<dashboard file name>.png` in the current folder (`--out <file.png>` to change it). Options: `--profile file` (the only profile now: `hat-e` is deferred), `--locale` (default `en-US`) and `--time-zone` (default `UTC`). It never reads the machine time and never touches a display.
@@ -98,6 +100,11 @@ pnpm dev:server                             # the server on this machine with mo
 | `MAGICDASHBOARD_ALLOWED_HOSTS` | `allowedHosts` (comma-separated) | `localhost,127.0.0.1` |
 | `MAGICDASHBOARD_PROFILE` | `profile` (only `file`: `hat-e` is deferred) | `file` |
 | `MAGICDASHBOARD_SIMULATE_HAT_E` | `simulateHatE` (`true` or `false`: the 180 s policy) | `false` |
+| `MAGICDASHBOARD_EDITOR_DIR` | `editorDir` (absolute, optional): the folder of the editor build | the `dist` folder of `@magicdashboard/editor` |
+
+The server serves the production build of the editor (`apps/editor/dist`, `vite build`) at `/` with the strict CSP of ADR-0011; each path that is not a file and not under `/api` gets `index.html` (ADR-0018, row "Editor files on the server"). For development with HMR, run `pnpm dev:server` and, in a second terminal, `pnpm --filter @magicdashboard/editor dev`: Vite serves the editor on `http://localhost:5173` (`MAGICDASHBOARD_EDITOR_PORT`) and forwards `/api` to `MAGICDASHBOARD_API_URL` (default `http://127.0.0.1:8080`). The dev server sends a different CSP that allows Vite: a nonce for the inline React refresh preamble and the injected styles, and `ws://` on its own origin for HMR (ADR-0018, row "CSP in development").
+
+`pnpm e2e` runs the Playwright tests of `e2e/` with `@playwright/test` 1.60.0 and its Chromium (revision 1223) from the Playwright cache. It starts the built server and the Vite dev server on free local ports. It never downloads a browser: if the browser is missing, `pnpm exec playwright install chromium` installs the version of the lockfile (ADR-0018, row "Editor E2E").
 
 `pnpm turbo test` also runs the repo tests in `tests/` (for example, the `allowBuilds` check, the license check of the assets and the glyph coverage of the fonts). Run them through pnpm: they use the pnpm that runs them.
 
@@ -106,7 +113,7 @@ A dependency with an install script must be in `allowBuilds` of `pnpm-workspace.
 These commands are planned. They are **not available yet**:
 
 ```bash
-pnpm turbo dev                 # server + editor in development mode (cards 1.24, 1.28); the server part is `pnpm dev:server` for now
+pnpm turbo dev                 # server + editor in development mode in one command (cards 1.24, 1.28); for now `pnpm dev:server` and `pnpm --filter @magicdashboard/editor dev`
 pnpm turbo gen widget|provider|capability   # make and register a plugin (card 1.36)
 pnpm preview <widget>          # PNGs of a widget with its examples (card 1.36)
 pnpm --filter @magicdashboard/widgets test <id>  # plugin-testing kit for a widget (card 1.35)

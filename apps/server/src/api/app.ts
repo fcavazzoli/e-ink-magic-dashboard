@@ -24,6 +24,7 @@ import type { Store } from '../store/repositories.js';
 import { providerCatalogEntry, widgetCatalogEntry } from './catalog.js';
 import { buildDashboard } from './dashboard-input.js';
 import { toFastifyLogger } from './fastify-logger.js';
+import { EDITOR_CSP, editorResponse, type EditorFiles } from './editor-files.js';
 import { createRateLimiter, type RateLimiter } from './rate-limit.js';
 import { contentTypeAllowed, hasBody, hostAllowed, originAllowed } from './request-guards.js';
 import { SSE_EVENT_TYPES, sseFrame, toSseMessage } from './sse.js';
@@ -82,6 +83,8 @@ export type ApiOptions = {
   /** The `Assets` of one widget in the preview (the same as the coordinator). */
   assetsFor: (instance: WidgetInstance) => Assets;
   widgetAssets: WidgetAssetIndex;
+  /** The editor build (card 1.28), served at `/` with the strict CSP; `null` when it is not built. */
+  editor: EditorFiles | null;
   health: () => HealthStatus;
   /** Default: `randomUUID` (UUID v4). */
   newId?: () => string;
@@ -111,11 +114,20 @@ const orderBody = z.object({ order: z.array(z.string().min(1).max(64)).max(1000)
 /** The status code of each result code of the dispatcher (ADR-0018, row "Command dispatcher result"). */
 const commandStatus = { unknown: 400, invalid: 400, unconfirmed: 400, failed: 500 } as const;
 
+/** The catch-all route of the editor files (card 1.28). */
+const EDITOR_ROUTE = '/*';
+
+/** A path of the API (`/api` or under it), with or without a query. */
+const isApiPath = (url: string): boolean => {
+  const path = url.split('?', 1)[0] ?? '';
+  return path === '/api' || path.startsWith('/api/');
+};
+
 /**
  * The HTTP API of Phase 1 (card 1.25) on Fastify [PROPOSED, ADR-0018]. It makes the app and its
  * routes; it does not listen (the composition root calls `listen` in `start()`). Each request
  * goes through, in this order and before the body is read (`onRequest`):
- * 1. the rate limit (60 requests per minute for each IP) → 429;
+ * 1. the rate limit (60 requests per minute for each IP, only for the paths under `/api`) → 429;
  * 2. `Host` in `allowedHosts` (DNS rebinding) and `Origin` (if present) on an allowed host → 403;
  * 3. the auth middleware, which lets all requests through now: `TODO(ADR-0006)`;
  * 4. `Content-Type: application/json` on a mutation → 415.
@@ -161,7 +173,11 @@ export function createApi(options: ApiOptions): Api {
   });
 
   app.addHook('onRequest', async (request, reply) => {
-    const decision = limiter.take(request.ip);
+    // Only the API counts in the rate limit: the editor files are in memory, and a 429 on a script
+    // of the editor would leave an empty page [PROPOSED, ADR-0018, row "Editor files on the server"].
+    // The matched route, not the URL text: an encoded path such as `/%61pi/...` can match an API route.
+    const editorFile = request.routeOptions.url === EDITOR_ROUTE && !isApiPath(request.url);
+    const decision = editorFile ? ({ allowed: true } as const) : limiter.take(request.ip);
     if (!decision.allowed) {
       return reply
         .code(429)
@@ -376,6 +392,23 @@ export function createApi(options: ApiOptions): Api {
     // An SVG of a widget runs no script and loads nothing, also when it is opened directly.
     if (asset.mediaType === 'image/svg+xml') reply.header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     return reply.type(asset.mediaType).send(Buffer.from(asset.bytes.buffer, asset.bytes.byteOffset, asset.bytes.byteLength));
+  });
+
+  // ---- Editor (card 1.28) ----
+
+  // Each `GET` that no API route matches. A path under `/api` stays a JSON 404. The other paths
+  // give a file of the editor build, or `index.html` for a route of the editor (SPA). The request
+  // checks of `onRequest` (`Host`, `Origin`) apply also here; the rate limit does not.
+  app.get(EDITOR_ROUTE, async (request, reply) => {
+    const urlPath = request.url.split('?', 1)[0] ?? '/';
+    if (isApiPath(urlPath) || options.editor === null) return send(reply, 404, errorBody('not_found', 'no such route'));
+    const file = editorResponse(options.editor, urlPath);
+    if (file === undefined) return send(reply, 404, errorBody('not_found', 'no such file'));
+    reply.header('content-security-policy', EDITOR_CSP);
+    reply.header('referrer-policy', 'no-referrer');
+    // `index.html` gets `no-store` (the `onSend` default): after an update, the browser loads the new build.
+    if (file.immutable) reply.header('cache-control', 'public, max-age=31536000, immutable');
+    return reply.type(file.mediaType).send(Buffer.from(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength));
   });
 
   // ---- SSE ----

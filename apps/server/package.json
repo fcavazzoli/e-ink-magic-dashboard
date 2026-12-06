@@ -20,6 +20,7 @@
     "@magicdashboard/capabilities": "workspace:*",
     "@magicdashboard/core": "workspace:*",
     "@magicdashboard/display": "workspace:*",
+    "@magicdashboard/editor": "workspace:*",
     "@magicdashboard/renderer": "workspace:*",
     "@magicdashboard/sdk": "workspace:*",
     "@magicdashboard/types": "workspace:*",

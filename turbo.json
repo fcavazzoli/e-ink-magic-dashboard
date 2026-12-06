@@ -17,11 +17,11 @@
       "dependsOn": ["@magicdashboard/types#build"],
       "inputs": [
         "tests/**", "tools/**", "tsconfig.json", "tsconfig.base.json", "vitest.config.ts", "eslint.config.js",
-        "packages/fonts/src/**", "packages/display/src/**"
+        "packages/fonts/src/**", "packages/display/src/**", "e2e/**", "playwright.config.ts"
       ]
     },
     "//#lint": {
-      "inputs": ["tests/**", "tools/**", "vitest.config.ts", "eslint.config.js"]
+      "inputs": ["tests/**", "tools/**", "e2e/**", "vitest.config.ts", "eslint.config.js", "playwright.config.ts"]
     },
     "//#test": {
       "dependsOn": ["@magicdashboard/types#build"],

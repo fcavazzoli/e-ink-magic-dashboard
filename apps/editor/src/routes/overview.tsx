@@ -1,0 +1,46 @@
+import { Link } from 'react-router';
+
+import { useResource } from '../api/api-context';
+import { ResourceStatus } from '../api/resource-status';
+import type { DashboardsResponse, DisplayStateResponse } from '../api/types';
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+function ActiveDashboard() {
+  const dashboards = useResource<DashboardsResponse>('/api/dashboards');
+  if (dashboards.status !== 'ok') return <ResourceStatus state={dashboards} />;
+  const { activeDashboardId } = dashboards.data;
+  const active = dashboards.data.dashboards.find((dashboard) => dashboard.id === activeDashboardId);
+  return (
+    <dl className="facts">
+      <dt>Active dashboard</dt>
+      <dd data-testid="active-dashboard">{active === undefined ? 'None' : <Link to={`/dashboards/${encodeURIComponent(active.id)}`}>{active.name}</Link>}</dd>
+      <dt>Dashboards</dt>
+      <dd>{dashboards.data.dashboards.length}</dd>
+    </dl>
+  );
+}
+
+function DisplayState() {
+  const display = useResource<DisplayStateResponse>('/api/display/state');
+  if (display.status !== 'ok') return <ResourceStatus state={display} />;
+  const { state, nextRefreshAt } = display.data;
+  return (
+    <dl className="facts">
+      <dt>Display</dt>
+      <dd data-testid="display-state">{state}</dd>
+      <dt>Next refresh</dt>
+      <dd>{nextRefreshAt === null ? 'Not scheduled' : timeFormat.format(new Date(nextRefreshAt))}</dd>
+    </dl>
+  );
+}
+
+export function Overview() {
+  return (
+    <section>
+      <h1>Overview</h1>
+      <ActiveDashboard />
+      <DisplayState />
+    </section>
+  );
+}
