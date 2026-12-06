@@ -41,3 +41,6 @@ export type {
   SnapshotRepository,
   Store,
 } from './store/repositories.js';
+// The device settings (card 1.18): active dashboard, order, locale and time zone.
+export { DEFAULT_LOCALE, createDeviceSettingsService, readSystemTimeZone } from './settings/device-settings-service.js';
+export type { DeviceSettingsService, DeviceSettingsServiceOptions, Dispatch } from './settings/device-settings-service.js';
