@@ -12,8 +12,9 @@ import type { Binding, Ctx, SlotState, Snapshot } from '@magicdashboard/types';
  * - any other `value` → `ok`.
  *
  * With `ctx.now = null` (unsynced clock) the age cannot be measured, so a slot never becomes
- * `stale` because of time. The `value.data` is not validated here: the snapshot store
- * validates it against the capability schema on read.
+ * `stale` because of time. The `value.data` is not validated here. The provider runner
+ * validated it against the capability schema before the record; the snapshot store does not
+ * validate it again on read from `snapshots.json` [PROPOSED, ADR-0018].
  */
 export const toSlotState = <T = unknown>(
   snapshot: Snapshot | undefined,

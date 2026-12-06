@@ -49,3 +49,7 @@ export { createCommandHandlers } from './commands/command-handlers.js';
 export type { CommandHandlersOptions } from './commands/command-handlers.js';
 export { createServerDispatcher } from './commands/server-dispatcher.js';
 export type { ServerDispatcherOptions } from './commands/server-dispatcher.js';
+// The snapshot store (card 1.19): snapshots, `snapshot.updated` and the `snapshot.stale` timer.
+export { createSnapshotStore, dataHashOf } from './snapshots/snapshot-store.js';
+export type { RecordResult, RequestOutcome, SnapshotStore, SnapshotStoreOptions } from './snapshots/snapshot-store.js';
+export { smallestMaxAgeByKey } from './snapshots/max-age.js';
