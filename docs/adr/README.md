@@ -22,7 +22,7 @@ To change a decision, make a new ADR that supersedes the old one. Mark the old A
 | [0006](0006-authentication-and-pairing.md) | Administration authentication, pairing and TLS on the LAN | Pending | 10, 11 |
 | [0007](0007-onboarding-wifi.md) | Onboarding and Wi-Fi change, privileged helper | Pending | 3, 16 |
 | [0008](0008-buttons-and-reset.md) | Button panel (optional), GPIO and reset semantics | Pending only for the reset semantics (and the button panel model and pins, when there are buttons). Accepted (tano, 2026-12-04): the buttons are optional hardware; the buttons emit commands; GPIO with `gpiomon` (libgpiod v2 CLI), with no native binding. Proposed: debounce 50 ms, long press 3 s, recovery file on the boot partition | 5, 12 |
-| [0009](0009-e6-format-hat-e.md) | E6 format and HAT (E) driver | Proposed (we know the format from the code of the official driver). Pending only the validation on the real panel (Phase 0: format, refresh time, colors and `spi-device`) | 8 |
+| [0009](0009-e6-format-hat-e.md) | E6 format and HAT (E) driver | Proposed (we know the format from the code of the official driver). Validated on the real panel (2026-12-06): the format (cards 0.6 and 3.1) and the refresh time (2026-12-03). Pending only the validation of the colors (card 0.5) and of `spi-device` (card 0.8) | 8 |
 | [0010](0010-os-platform-and-node.md) | Raspberry Pi OS and Node version | Partly accepted (tano, 2026-12-04): **Raspberry Pi OS Trixie armhf** and **Node 22 LTS on the Pi 2**, with a plan before its EOL. Recorded in Phase 0: the board is a Pi 2 Model B Rev 1.1 (revision a21041, ARMv7, BCM2836), see [pinout.md](../hardware/pinout.md#hardware-to-record-in-phase-0). Pending: the exit before the EOL of Node 22 | 1, 6 |
 | [0011](0011-widgets-and-providers-as-plugins.md) | Widgets and providers as plugins, SDK | Accepted (tano, 2026-12-04). Supersedes [ADR-0002](0002-package-structure.md). Includes the corrections from the [review by 10 reviewers](../review-2026-12-04.md). Proposed: generation of editor forms (`z.toJSONSchema` + rjsf) | — |
 | [0012](0012-display-profile.md) | DisplayProfile: compatible families per display | Accepted (tano, 2026-12-04). Proposed: capabilities and diffBounds (ADR-0017) | — |
@@ -33,6 +33,7 @@ To change a decision, make a new ADR that supersedes the old one. Mark the old A
 | [0017](0017-prepare-partial-refresh.md) | Prepare the partial refresh without implementing it | Proposed | — |
 | [0018](0018-phase-1-implementation-defaults.md) | Phase 1 implementation defaults | Proposed (row "CoinGecko without an API key" superseded by [ADR-0019](0019-price-provider-coinbase.md), 2026-12-06) | — |
 | [0019](0019-price-provider-coinbase.md) | First price provider: Coinbase Exchange without an API key | Accepted (tano, 2026-12-06): Coinbase Exchange, no key, first `market.quote` provider. Proposed: implementation details of card 2.8 | — |
+| [0020](0020-e-ink-hat-e-is-the-mvp-display.md) | The e-paper HAT (E) is the MVP display; the HDMI LCD MVP is dropped | Accepted (tano, 2026-12-06): the Waveshare 7.3" HAT (E) on the Pi 2 is the MVP display, no LCD MVP. Proposed: the order of the MVP path (0.2 → 0.4 + 0.7 → 0.8 → 3.2 → 3.4 → 3.3) and the changes to the plan cards (also the new card 3.4) | 2 (not necessary for the MVP) |
 
 Reviews: [design patterns](../design-patterns.md), [10 reviewers](../review-2026-12-04.md).
 
@@ -43,7 +44,7 @@ These decisions from RFP §18 do not block Phase 1. Open an ADR for each one whe
 | # | Topic | When it is necessary |
 |---|---|---|
 | 1 | Raspberry Pi Zero model (the original is not viable; see ADR-0010) | Phase 5 |
-| 2 | Model, connection and resolution of the 7" LCD | Phase 0 (LCD adapter in Phase 2) |
+| 2 | Model, connection and resolution of the 7" LCD | Not necessary for the MVP: the HDMI LCD MVP is dropped (tano, 2026-12-06, [ADR-0020](0020-e-ink-hat-e-is-the-mvp-display.md)). Only if an LCD profile comes back after the MVP |
 | 4 | 5 V power supply: current rating and stability | Phase 0, before you energize the HAT |
 | 9 | Weather vendor, quota and location | Phase 2 |
 | 13 | Final polling and refresh intervals | Phase 2 (RFP §6.3 has proposed defaults) |

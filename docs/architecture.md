@@ -12,8 +12,9 @@
 | Administration | Only from a web browser on a different computer; no native app and no mandatory touch | RFP §1, §20 |
 | Backend | Node.js, source of truth for configuration, credentials, polling and display | RFP §3.1, §20 |
 | Editor | React in the browser; a client of the backend, never handles persisted secrets | RFP §3.1, §8 |
-| Initial hardware | Raspberry Pi 2 B (1 GB), USB Wi-Fi, existing 7" LCD | RFP §2.1 |
-| Final display | Waveshare 7.3" e-Paper HAT (E), 800×480, Spectra 6, SPI, full refresh of 12–25 s by source (measured in Phase 0), ≥180 s between refreshes, sleep after each refresh | RFP §2.2, [ADR-0009](adr/0009-e6-format-hat-e.md) |
+| Initial hardware | Raspberry Pi 2 B (1 GB), USB Wi-Fi, existing 7" LCD. **Changed (2026-12-06):** no LCD in the MVP | RFP §2.1 |
+| MVP display | Waveshare 7.3" e-Paper HAT (E) on the Pi 2; the HDMI LCD MVP is dropped | tano, 2026-12-06 → [ADR-0020](adr/0020-e-ink-hat-e-is-the-mvp-display.md) |
+| Final display | Waveshare 7.3" e-Paper HAT (E), 800×480, Spectra 6, SPI, full refresh of 12–25 s by source; measured on our panel: about 30.3 s with the driver default, about 15.3 s in "FAST" ([ADR-0009](adr/0009-e6-format-hat-e.md#measured-on-the-panel)), ≥180 s between refreshes, sleep after each refresh | RFP §2.2, [ADR-0009](adr/0009-e6-format-hat-e.md) |
 | Monorepo | Turborepo for apps and packages | Project rule → [ADR-0001](adr/0001-monorepo-turborepo.md) |
 | Node on the Pi 2 | Node 22 LTS (the only one with ARMv7 binaries), exit before its EOL 2027-04-30 | tano, 2026-12-04 → [ADR-0010](adr/0010-os-platform-and-node.md) |
 | Operating system | Raspberry Pi OS Trixie (armhf) | tano, 2026-12-04 → [ADR-0010](adr/0010-os-platform-and-node.md) |
@@ -405,7 +406,7 @@ Full threat model: `docs/security/threat-model.md` (Phase 1 card, before the API
 ## 8. Hardware and operation
 
 - Reserved pins and pins to avoid: single list in [`docs/hardware/pinout.md`](hardware/pinout.md) (INV-009).
-- Displays: `DisplayProfile` ([ADR-0012](adr/0012-display-profile.md)); E6 format ([ADR-0009](adr/0009-e6-format-hat-e.md)); LCD through `/dev/fb0`.
+- Displays: `DisplayProfile` ([ADR-0012](adr/0012-display-profile.md)); E6 format ([ADR-0009](adr/0009-e6-format-hat-e.md)); LCD through `/dev/fb0` (not in the MVP since 2026-12-06, [ADR-0020](adr/0020-e-ink-hat-e-is-the-mvp-display.md)).
 - Raspberry Pi OS Trixie and Node 22 on the Pi 2 ([ADR-0010](adr/0010-os-platform-and-node.md)), with limits on `--max-old-space-size` and systemd `MemoryMax`; zram instead of swap on the SD card.
 - **Releases and updates:** armv7 artifact built in CI (native modules compile in a QEMU `arm32v7` container with Trixie), installation with symlink, backup before migration, automatic rollback ([ADR-0013](adr/0013-release-and-updates.md)).
 - **SD card:** the store is JSON files in `dataDir` (owner decision, 2026-12-05, card 1.14; [ADR-0004](adr/0004-persistence-and-secrets.md) note); atomic writes with `fsync` of file and directory; snapshot file write only if the durable part changed (the data hash or the code of `lastError`; `observedAt`, `fetchedAt`, `lastAttemptAt` and `seq` stay in memory until the next write) **[PROPOSED]**; periodic pruning of `RefreshHistory` and `AuditEvent`; image cache with LRU; journald with a limit.

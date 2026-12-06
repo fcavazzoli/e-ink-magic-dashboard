@@ -11,7 +11,7 @@ Without the details, the system does four things:
 
 1. **It collects data** from many external sources. Each source has its own API, auth, quota and failures.
 2. **It composes the data** into a static 800×480 image, from dashboards that the user designs.
-3. **It shows the image** on a slow and delicate display (12 to 25 s for each refresh, depending on the source; Phase 0 measures it; ≥180 s between refreshes; sleep is mandatory), or on an LCD.
+3. **It shows the image** on a slow and delicate display (12 to 25 s for each refresh, depending on the source; measured on our panel: about 30.3 s with the driver default, [ADR-0009](adr/0009-e6-format-hat-e.md#measured-on-the-panel); ≥180 s between refreshes; sleep is mandatory), or on an LCD.
 4. **It reacts** to events: new data, editor changes, buttons, timers, network.
 
 tano also marked one quality as a priority: **other devs must be able to add widgets and providers with small PRs, without knowledge of the rest of the system.**

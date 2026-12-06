@@ -34,7 +34,7 @@ The RFP prohibits an invented encoding: first, reproduce the official demo. The 
    - **`sleep()` always cuts `PWR`**, also if the sleep command (`0x07 0xA5`) fails or BUSY does not respond. It rejects only if it also could not cut `PWR`. This is the contract of `DisplayAdapter.sleep()` in [ADR-0012](0012-display-profile.md), and the coordinator depends on it ([ADR-0005](0005-refresh-coordinator.md)). The adapter sends the 192 KB buffer **in chunks** (spidev has a default `bufsiz` of 4096), or you increase `spidev.bufsiz` in `cmdline.txt`.
 4. **Fallback:** if `spi-device` does not work in Phase 0, or the Node driver fails in Phase 3, call the official Python driver as a child process with the buffer already packed.
 5. There is no maintained Node driver for 7in3e (the only npm package that we found wraps the Python driver).
-6. **The code does not fix the refresh time.** The adapter waits for BUSY with a timeout. The timeout and all estimates come from the Phase 0 measurement. The fixed 25 s exist only in the **development simulator** (LCD profile with simulation, RFP §9.4).
+6. **The code does not fix the refresh time.** The adapter waits for BUSY with a timeout. The timeout and all estimates come from the Phase 0 measurement. The fixed 25 s exist only in the **development simulator** (LCD profile with simulation, RFP §9.4). **Note (2026-12-06):** there is no LCD profile any more ([ADR-0020](0020-e-ink-hat-e-is-the-mvp-display.md)). The development simulation is the file profile with `simulateHatE`, which applies only the 180 s policy and has no simulated refresh time yet (open question of ADR-0020).
 
 ## Phase 0
 

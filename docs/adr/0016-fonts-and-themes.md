@@ -4,6 +4,8 @@
 - **Date:** 2026-12-04
 - **Related:** RFP §8.4, §9.1, §18.14; [ADR-0003](0003-render-engine-and-process.md), [ADR-0009](0009-e6-format-hat-e.md), [ADR-0011](0011-widgets-and-providers-as-plugins.md), [ADR-0012](0012-display-profile.md), [ADR-0015](0015-types-package-and-dependencies.md); [architecture §5](../architecture.md#5-core-contracts)
 
+> **Note (2026-12-06): no LCD in the MVP.** The HDMI LCD MVP is dropped ([ADR-0020](0020-e-ink-hat-e-is-the-mvp-display.md)). The values for free RGB below apply to the file profile only. The open question about the LCD colors is not necessary for the MVP. The text below stays as a record.
+
 ## Context
 
 Satori does not use system fonts. Each glyph must come from a loaded font, and a missing glyph shows as an empty square. The render must work offline, so it also cannot download emoji from a CDN. The editor draws the widgets in the DOM with the same fonts, so that they look the same as on the display ([ADR-0011](0011-widgets-and-providers-as-plugins.md), Decision 2).

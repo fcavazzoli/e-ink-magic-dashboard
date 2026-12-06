@@ -5,6 +5,8 @@
 - **Date:** 2026-12-04
 - **Related:** RFP §2.3, §9, §12.3, §15.2.10; INV-004, INV-005, INV-008, INV-015; [pattern review](../design-patterns.md) C4, C5; [review](../review-2026-12-04.md) F4, F5; [ADR-0005](0005-refresh-coordinator.md), [ADR-0009](0009-e6-format-hat-e.md), [ADR-0015](0015-types-package-and-dependencies.md), [ADR-0017](0017-prepare-partial-refresh.md)
 
+> **Note (2026-12-06): no LCD in the MVP.** tano (the owner) dropped the HDMI LCD MVP: the Waveshare 7.3" HAT (E) is the MVP display ([ADR-0020](0020-e-ink-hat-e-is-the-mvp-display.md)). The LCD column of the table, `lcdProfile`, the `/dev/fb0` adapter and the "LCD" item of the decision are not part of the MVP, and no card builds them now (card 2.1 is dropped). The design does not change: a different display is a new profile. The text below stays as a record.
+
 ## Context
 
 Each display needs a set of parts that **must match**:
@@ -115,7 +117,7 @@ export const hatEDevice = (deps: { spi: SpiPort; gpio: GpioPort }): DisplayDevic
 - **Dithering:** pixels that are already (or almost) a palette color map directly, without error diffusion. Only images (logos, photos) and gradients use diffusion. Thus anti-aliased text does not get dots of color. The algorithm is a Strategy that you can replace.
 - **Theme:** `Theme` gives semantic tokens (`fg`, `bg`, `muted`, `positive`, `negative`, `accent`, `warning`). Each profile maps them to its colors. In HAT E, all tokens are palette colors, and the widget test kit checks this.
 - **LCD:** `encode` makes packed RGB888. The **adapter** converts it to the framebuffer format and writes it directly to `/dev/fb0` (fbdev emulation on KMS, without X or Chromium). It reads bpp and stride from `/sys/class/graphics/fb0/`. It turns off the console cursor and blanking. If the LCD resolution is not 800×480, it uses letterbox. On LCD and file, `sleep()` does nothing: the image stays on the screen **[PROPOSED]**.
-- **Simulation in development:** the composition root can use `fileProfile` with a `refreshPolicy` of 180 s behind an explicit flag, to simulate the panel. This is the only permitted mix ([ADR-0005](0005-refresh-coordinator.md)). It depends on the LCD model (RFP §18.2, Phase 0).
+- **Simulation in development:** the composition root can use `fileProfile` with a `refreshPolicy` of 180 s behind an explicit flag, to simulate the panel. This is the only permitted mix ([ADR-0005](0005-refresh-coordinator.md)). It depends on the LCD model (RFP §18.2, Phase 0). **Note (2026-12-06):** no LCD model is necessary any more ([ADR-0020](0020-e-ink-hat-e-is-the-mvp-display.md)). The flag is `simulateHatE` ([ADR-0018](0018-phase-1-implementation-defaults.md), rows "Configuration fields" and "HAT E refresh policy for `simulateHatE`"). It applies only the 180 s policy: the file adapter presents at once. No card adds a simulated refresh time (RFP §9.4) now: see the open questions of ADR-0020.
 - The server composition root selects **one** `DisplayDevice` from the configuration and injects it into the coordinator.
 - The **pure parts of the HAT E profile exist from Phase 1**: `refreshPolicy` (to test the coordinator with the real limits), the nominal palette, the theme and `toPalette` (for the quantized preview in the editor). `packNibbles` (the `encode`) is also pure and exists from Phase 1. In Phase 3, it is validated against the byte fixture from the driver (card 0.6), and the SPI adapter arrives.
 
