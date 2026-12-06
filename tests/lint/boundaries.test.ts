@@ -109,6 +109,15 @@ const rows: Row[] = [
     ],
   },
   {
+    row: '`*.test.ts` in `core` → the same as `core` + `display` (`.`)',
+    file: 'packages/core/src/coordinator/transition.test.ts',
+    allowed: importOf('@magicdashboard/display'),
+    prohibited: [
+      { code: importOf('@magicdashboard/display/adapters'), rule: boundary },
+      { code: importOf('@magicdashboard/renderer'), rule: boundary },
+    ],
+  },
+  {
     row: '`renderer` → `types`, `fonts`, `sdk/widget`',
     file: 'packages/renderer/src/fixture.ts',
     allowed: importOf('@magicdashboard/fonts'),
@@ -179,6 +188,12 @@ describe.each(rows)('permitted dependencies: $row', ({ file, allowed, prohibited
 
   it.each(prohibited)('a prohibited import fails: $code', async ({ code, rule }) => {
     expect(await failingRules(file, code)).toContain(rule);
+  });
+});
+
+describe('a `core` file that is not a test', () => {
+  it('cannot import `display`', async () => {
+    expect(await failingRules('packages/core/src/coordinator/transition.ts', importOf('@magicdashboard/display'))).toEqual([boundary]);
   });
 });
 

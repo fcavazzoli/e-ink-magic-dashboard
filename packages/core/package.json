@@ -19,5 +19,8 @@
     "@magicdashboard/capabilities": "workspace:*",
     "@magicdashboard/sdk": "workspace:*",
     "@magicdashboard/types": "workspace:*"
+  },
+  "devDependencies": {
+    "@magicdashboard/display": "workspace:*"
   }
 }

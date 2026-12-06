@@ -107,6 +107,10 @@ importers:
       '@magicdashboard/types':
         specifier: workspace:*
         version: link:../types
+    devDependencies:
+      '@magicdashboard/display':
+        specifier: workspace:*
+        version: link:../display
 
   packages/display:
     dependencies:

@@ -156,6 +156,11 @@ export const dependencies = {
       allow: { to: to('sdk-widget'), dependency: { source: '@magicdashboard/sdk/widget' } },
     },
 
+    // The tests of `core` can use the pure entry of `display`: the coordinator tests use the
+    // refresh policy of the HAT E profile (ADR-0005, card 1.22a) [PROPOSED, ADR-0018]. The
+    // code of `core` cannot, and the tests never use `display/adapters`.
+    { from: { element: { type: 'core' }, file: { categories: 'test' } }, allow: { to: to('display') } },
+
     policy('renderer', to(['types', 'fonts', 'sdk-widget'])),
     policy('display', to('types')),
     policy('display-adapters', to(['types', 'display'])),

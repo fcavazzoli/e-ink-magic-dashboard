@@ -130,6 +130,7 @@ Source: [ADR-0015](adr/0015-types-package-and-dependencies.md). The graph has no
 | `providers/src/<id>/manifest.ts` | `sdk/manifest`, `capabilities`, `types`. **Never** network code. |
 | `providers/src/<id>/` (runtime) | `sdk/provider`, `sdk/manifest`, `capabilities`, `types`, its own files. **Never** global `fetch`: only the `http` that it receives. |
 | `core` | `types`, `capabilities`, `sdk/widget` (only types, such as `WidgetRegistry`, and the pure function `toSlotState` through the bare specifier **[PROPOSED]**, [ADR-0018](adr/0018-phase-1-implementation-defaults.md)). No npm package or Node API. |
+| `*.test.ts` in `core` | the same as `core` + `display` (`.`, development dependency: the coordinator tests use the HAT E refresh policy) **[PROPOSED]**, [ADR-0018](adr/0018-phase-1-implementation-defaults.md). Never `display/adapters` |
 | `renderer` | `types`, `fonts`, `sdk/widget`; npm and Node: `satori`, `@resvg/resvg-js`, `fast-png`, `node:fs/promises`, `node:module` **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md)) |
 | `display` (`.`) | `types`; npm: `fast-png` (the PNG `encode` of the file profile) **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md)). No Node API: it also runs in the browser |
 | `display/adapters` | `types`, `display`; Node: `node:fs/promises`, `node:path` (the file adapter) **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md)). Server only |
