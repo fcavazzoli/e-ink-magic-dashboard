@@ -14,13 +14,20 @@
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
+    "@dnd-kit/core": "6.3.1",
+    "@magicdashboard/capabilities": "workspace:*",
+    "@magicdashboard/display": "workspace:*",
+    "@magicdashboard/fonts": "workspace:*",
+    "@magicdashboard/sdk": "workspace:*",
     "@magicdashboard/types": "workspace:*",
+    "@magicdashboard/widgets": "workspace:*",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "7.18.7",
-    "vite": "8.4.1"
+    "vite": "8.4.1",
+    "zod": "4.6.7"
   }
 }

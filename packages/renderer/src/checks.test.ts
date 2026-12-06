@@ -126,6 +126,11 @@ describe('findDisallowed', () => {
     ]);
   });
 
+  it('reports a url() in a style in any case', () => {
+    const tree = expand(el('span', { style: { backgroundImage: 'URL(https://example.com/y.png)' } }));
+    expect(findDisallowed(tree, new Set([data]))).toEqual([{ kind: 'src', element: 'span', attribute: 'style.backgroundImage', value: '"URL(https://example.com/y.png)"' }]);
+  });
+
   it('does not accept a src from assets that is not a data URI: Satori would download it', () => {
     const remote = 'https://example.com/x.png';
     expect(findDisallowed(expand(el('img', { src: remote })), new Set([remote]))).toHaveLength(1);

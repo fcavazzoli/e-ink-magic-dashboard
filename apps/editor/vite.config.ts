@@ -32,6 +32,9 @@ export default defineConfig(({ command }) => {
       emptyOutDir: true,
       // No inline module preload polyfill: the strict CSP blocks nothing that the build makes.
       modulePreload: { polyfill: false },
+      // Each asset is a file, never a `data:` URL: the fonts of the widgets load from the same
+      // origin under `font-src 'self'` [PROPOSED, ADR-0018, row "Editor fonts"].
+      assetsInlineLimit: 0,
     },
   };
 });

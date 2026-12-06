@@ -1,21 +1,7 @@
 import { validateDashboardWrite, type DashboardIssue } from '@magicdashboard/core';
 import type { WidgetRegistry } from '@magicdashboard/sdk/widget';
-import { dashboardSchema, widgetInstanceSchema, type Dashboard, type DashboardId } from '@magicdashboard/types';
+import { dashboardSchema, dashboardWriteSchema, type Dashboard, type DashboardId } from '@magicdashboard/types';
 import { z } from 'zod';
-
-/**
- * The body of `POST /api/dashboards`, `PUT /api/dashboards/:id` and of the preview (card 1.25,
- * 1.29) [PROPOSED, ADR-0018]. As `dashboardSchema`, but the server owns `id` and `updatedAt`
- * (a value in the body is ignored), `schemaVersion` can be absent, and a new instance can come
- * without `instanceId`: the server gives it a UUID v4 (`crypto.randomUUID`). The saved
- * `widgetInstanceSchema` still requires it.
- */
-const dashboardWriteSchema = z.object({
-  schemaVersion: z.literal(1).optional(),
-  name: dashboardSchema.shape.name,
-  canvas: dashboardSchema.shape.canvas,
-  widgets: z.array(widgetInstanceSchema.extend({ instanceId: widgetInstanceSchema.shape.instanceId.optional() })).max(50),
-});
 
 /** One rejected field of a body. `path` names the field; the value never goes back. */
 export type FieldIssue = { readonly path: readonly (string | number)[]; readonly code: string; readonly message: string };

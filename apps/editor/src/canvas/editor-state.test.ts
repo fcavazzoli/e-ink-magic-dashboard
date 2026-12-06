@@ -1,0 +1,94 @@
+import type { Dashboard } from '@magicdashboard/types';
+import { registry } from '@magicdashboard/widgets';
+import { describe, expect, it } from 'vitest';
+
+import { editorReducer, initialEditorState, isDirty, type EditorAction, type EditorState } from './editor-state';
+import { HISTORY_LIMIT } from './history';
+
+const price = registry.get('price')!;
+
+const dashboard: Dashboard = {
+  schemaVersion: 1,
+  id: 'd-1' as Dashboard['id'],
+  name: 'Prices',
+  canvas: { width: 800, height: 480, background: 'bg' },
+  widgets: [],
+  updatedAt: '2026-12-06T10:00:00.000Z',
+};
+
+const run = (...actions: EditorAction[]): EditorState => actions.reduce(editorReducer, initialEditorState(dashboard));
+const layoutOf = (state: EditorState) => state.history.present.widgets[0]?.layout;
+
+describe('undo and redo', () => {
+  it('undo of a move puts the widget back; redo moves it again', () => {
+    const moved = run({ type: 'add', widget: price }, { type: 'move', key: 'new-1', x: 200, y: 100 });
+    expect(layoutOf(moved)).toMatchObject({ x: 200, y: 100 });
+    const undone = editorReducer(moved, { type: 'undo' });
+    expect(layoutOf(undone)).toMatchObject({ x: 0, y: 0 });
+    expect(layoutOf(editorReducer(undone, { type: 'redo' }))).toMatchObject({ x: 200, y: 100 });
+  });
+
+  it('a new change after an undo removes the redo', () => {
+    const state = run({ type: 'add', widget: price }, { type: 'move', key: 'new-1', x: 200, y: 100 }, { type: 'undo' }, { type: 'layer', key: 'new-1', zIndex: 4 });
+    expect(editorReducer(state, { type: 'redo' })).toBe(state);
+  });
+
+  it('undo of an add removes the widget and its selection', () => {
+    const state = run({ type: 'add', widget: price }, { type: 'undo' });
+    expect(state.history.present.widgets).toEqual([]);
+    expect(state.selected).toBeNull();
+  });
+
+  it(`keeps at most ${HISTORY_LIMIT} steps`, () => {
+    const moves = Array.from({ length: HISTORY_LIMIT + 20 }, (_, index): EditorAction => ({ type: 'move', key: 'new-1', x: index + 1, y: 0 }));
+    let state = run({ type: 'add', widget: price }, ...moves);
+    for (let step = 0; step < HISTORY_LIMIT + 20; step += 1) state = editorReducer(state, { type: 'undo' });
+    expect(layoutOf(state)?.x).toBe(20);
+  });
+});
+
+describe('save', () => {
+  it('the document is unsaved after a change and saved again after an undo to the saved state', () => {
+    const changed = run({ type: 'add', widget: price });
+    expect(isDirty(changed)).toBe(true);
+    expect(isDirty(editorReducer(changed, { type: 'undo' }))).toBe(false);
+  });
+
+  it('after a save, the instance has the instanceId of the server and stays selected', () => {
+    const changed = run({ type: 'add', widget: price });
+    const body = changed.history.present.widgets[0]!;
+    const saved = editorReducer(changed, {
+      type: 'saved',
+      dashboard: { ...dashboard, widgets: [{ ...body, instanceId: 'server-id' } as unknown as Dashboard['widgets'][number]] },
+    });
+    expect(saved.history.present.widgets[0]?.key).toBe('server-id');
+    expect(saved.selected).toBe('server-id');
+    expect(isDirty(saved)).toBe(false);
+  });
+});
+
+describe('the keys of new widgets', () => {
+  it('a new widget never gets the key of a saved widget, also of one that an undo brings back', () => {
+    const saved: Dashboard = {
+      ...dashboard,
+      widgets: [
+        {
+          instanceId: 'new-1' as Dashboard['widgets'][number]['instanceId'],
+          widgetType: 'price',
+          widgetVersion: 1,
+          layout: { x: 0, y: 0, w: 320, h: 160, zIndex: 0 },
+          config: {},
+          bindings: {},
+        },
+      ],
+    };
+    const removed = editorReducer(initialEditorState(saved), { type: 'remove', key: 'new-1' });
+    const added = editorReducer(removed, { type: 'add', widget: price });
+    expect(added.selected).not.toBe('new-1');
+    const keys = editorReducer(editorReducer(added, { type: 'undo' }), { type: 'undo' }).history.present.widgets.map((instance) => instance.key);
+    expect(keys).toEqual(['new-1']);
+    const again = editorReducer(editorReducer(initialEditorState(saved), { type: 'add', widget: price }), { type: 'add', widget: price });
+    const allKeys = again.history.present.widgets.map((instance) => instance.key);
+    expect(new Set(allKeys).size).toBe(3);
+  });
+});

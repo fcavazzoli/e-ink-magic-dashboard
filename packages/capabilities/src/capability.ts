@@ -3,18 +3,29 @@ import type { Binding, CapabilityId, SnapshotKey } from '@magicdashboard/types';
 
 // A named data contract (ADR-0011, decision 3): the schema of the query, the schema of the
 // data and the canonical examples. Widgets and providers share only this.
+//
+// `examples.query` (optional, card 1.29) [PROPOSED, ADR-0018]: an example query that validates
+// against `query` with no unknown key. The editor binds a new slot to `mock:<capability>` with it,
+// so the widget shows the example data before the user edits the query. A capability whose
+// query accepts `{}` does not need it. An addition: an older capability stays valid.
+export type CapabilityExamples<Q extends z.ZodObject, D extends z.ZodType> = {
+  full: z.input<D>;
+  minimal: z.input<D>;
+  query?: z.input<Q>;
+};
+
 export type Capability<Q extends z.ZodObject, D extends z.ZodType> = {
   id: CapabilityId;
   query: Q;
   data: D;
-  examples: { full: z.input<D>; minimal: z.input<D> };
+  examples: CapabilityExamples<Q, D>;
 };
 
 export const defineCapability = <Q extends z.ZodObject, D extends z.ZodType>(c: {
   id: string;
   query: Q;
   data: D;
-  examples: { full: z.input<D>; minimal: z.input<D> };
+  examples: CapabilityExamples<Q, D>;
 }): Capability<Q, D> => ({ ...c, id: c.id as CapabilityId });
 
 // A value that `JSON.stringify` leaves out of an object and writes as `null` in an array.

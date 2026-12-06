@@ -50,6 +50,8 @@ const configOf = (): ServerConfig => ({
   environment: 'development',
 });
 
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 /** The body of a new dashboard: one `price` widget, without `instanceId` (the server makes it). */
 const newBoard = (name = 'Prices', symbol = 'BTC') => ({
   name,
@@ -140,8 +142,9 @@ describe('dashboards', () => {
   it('a POST saves the dashboard with server ids, and it is in the list and at the end of the order', async () => {
     const h = await make();
     const created = await create(h.server);
-    expect(created.id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(created.widgets[0]?.instanceId).toMatch(/^[0-9a-f-]{36}$/);
+    // UUID v4 (`crypto.randomUUID`), card 1.29.
+    expect(created.id).toMatch(UUID_V4);
+    expect(created.widgets[0]?.instanceId).toMatch(UUID_V4);
     expect(created).toMatchObject({ schemaVersion: 1, updatedAt: WALL });
 
     const list = (await call(h.server, 'GET', '/api/dashboards')).json() as { dashboards: { id: string }[]; order: string[] };

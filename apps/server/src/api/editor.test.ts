@@ -16,6 +16,7 @@ import { EDITOR_CSP } from './editor-files.js';
 
 const INDEX = '<!doctype html><html><head><script type="module" src="/assets/index-abc123.js"></script></head><body><div id="root"></div></body></html>';
 const SCRIPT = 'console.log("editor");';
+const FONT = Buffer.from([0x00, 0x01, 0x00, 0x00, 0x00, 0x0f]);
 
 let dataDir: string;
 let editorDir: string;
@@ -37,6 +38,7 @@ const writeBuild = async () => {
   await nodeFs.writeFile(join(editorDir, 'index.html'), INDEX);
   await nodeFs.writeFile(join(editorDir, 'assets', 'index-abc123.js'), SCRIPT);
   await nodeFs.writeFile(join(editorDir, 'assets', 'index-abc123.css'), 'body{margin:0}');
+  await nodeFs.writeFile(join(editorDir, 'assets', 'Inter-Bold-abc123.ttf'), FONT);
   // Not served: an extension that is not in the list.
   await nodeFs.writeFile(join(editorDir, 'assets', 'index-abc123.js.map.gz'), 'x');
 };
@@ -105,6 +107,11 @@ describe('the editor at /', () => {
     expect(script.body).toBe(SCRIPT);
     const style = await get(server, '/assets/index-abc123.css');
     expect(style.headers['content-type']).toBe('text/css; charset=utf-8');
+    // The widget fonts of the canvas (card 1.29): `font-src 'self'` of the strict CSP loads them.
+    const font = await get(server, '/assets/Inter-Bold-abc123.ttf');
+    expect(font.statusCode).toBe(200);
+    expect(font.headers['content-type']).toBe('font/ttf');
+    expect(font.rawPayload.equals(FONT)).toBe(true);
   });
 
   it('gives a JSON 404 for a missing file, a file type that is not served, a path outside the build and an unknown API route', async () => {

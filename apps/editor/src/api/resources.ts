@@ -8,7 +8,12 @@ import type { ApiError } from './api-client';
  */
 export type ResourceState<T> =
   | { readonly status: 'loading' }
-  | { readonly status: 'ok'; readonly data: T }
+  /**
+   * `stale`: the server said that the data changed, and the new response did not come yet. A
+   * list can show the old data; the dashboard editor waits, so that it never starts from an old
+   * copy of the document.
+   */
+  | { readonly status: 'ok'; readonly data: T; readonly stale?: true }
   | { readonly status: 'error'; readonly error: ApiError };
 
 export type ResourceStore = {
@@ -65,7 +70,7 @@ export function createResourceStore(options: { load: (path: string) => Promise<u
         entries.set(path, entry);
         load(path, entry);
       } else if (entry.stale) {
-        // The old data stays on the screen until the new response comes.
+        // The old data (marked as stale) stays on the screen until the new response comes.
         load(path, entry);
       } else if (entry.state.status === 'error' && entry.listeners.size === 0) {
         // A route that shows a failed path again tries again: the cause can be gone (for example,
@@ -81,9 +86,14 @@ export function createResourceStore(options: { load: (path: string) => Promise<u
     invalidate: (matches) => {
       for (const [path, entry] of entries) {
         if (!matches(path)) continue;
+        // The old data stays until the new response comes, marked as stale.
+        if (entry.state.status === 'ok' && entry.state.stale !== true) entry.state = { status: 'ok', data: entry.state.data, stale: true };
         // A path that no route shows now is requested when a route shows it again.
         if (entry.listeners.size === 0) entry.stale = true;
-        else load(path, entry);
+        else {
+          notify(entry);
+          load(path, entry);
+        }
       }
     },
   };

@@ -20,12 +20,13 @@ export type Disallowed =
   | { kind: 'attribute'; element: string; attribute: string }
   | { kind: 'src'; element: string; attribute: string; value: string };
 
-const urlPattern = /url\(\s*(['"]?)([^'")]*)\1\s*\)/g;
+// CSS function names are not case-sensitive: `URL(...)` is a `url(...)` too.
+const urlPattern = /url\(\s*(['"]?)([^'")]*)\1\s*\)/gi;
 
 /** Each `url(...)` of a value; `null` if the value has `url(` that does not parse. */
 const urlsOf = (value: string): string[] | null => {
   const urls = [...value.matchAll(urlPattern)].map((match) => match[2] ?? '');
-  return value.split('url(').length - 1 === urls.length ? urls : null;
+  return value.split(/url\(/i).length - 1 === urls.length ? urls : null;
 };
 
 /**

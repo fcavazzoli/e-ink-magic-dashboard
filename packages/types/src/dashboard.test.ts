@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dashboardSchema } from './index.js';
+import { dashboardSchema, dashboardWriteSchema, widgetInstanceSchema } from './index.js';
 
 const validDashboard = () => ({
   schemaVersion: 1,
@@ -85,5 +85,42 @@ describe('dashboardSchema', () => {
     expect(
       dashboardSchema.safeParse({ ...dashboard, widgets: [{ ...dashboard.widgets[0], bindings }] }).success,
     ).toBe(true);
+  });
+});
+
+// Card 1.29 (INV-019): the write body accepts a new instance without `instanceId` (the server
+// makes it), but the stored format still requires it. No data migration: the stored format
+// does not change.
+describe('dashboardWriteSchema', () => {
+  const writeBody = () => {
+    const { name, canvas, widgets } = validDashboard();
+    const [widget] = widgets;
+    const newWidget: Partial<typeof widget> = { ...widget };
+    delete newWidget.instanceId;
+    return { name, canvas, widgets: [widget, newWidget] };
+  };
+
+  it('accepts a body with an instance without instanceId, and with no id, updatedAt or schemaVersion', () => {
+    const parsed = dashboardWriteSchema.parse(writeBody());
+    expect(parsed.widgets.map((widget) => widget.instanceId)).toEqual(['w-1', undefined]);
+  });
+
+  it('does not keep an id or an updatedAt of the body: the server sets them', () => {
+    const parsed = dashboardWriteSchema.parse({ ...writeBody(), id: 'from-the-client', updatedAt: '2000-01-01T00:00:00.000Z' });
+    expect(parsed).not.toHaveProperty('id');
+    expect(parsed).not.toHaveProperty('updatedAt');
+  });
+
+  it('rejects an empty instanceId and names the field', () => {
+    const body = writeBody();
+    const result = dashboardWriteSchema.safeParse({ ...body, widgets: [{ ...body.widgets[0], instanceId: '' }] });
+    expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual(['widgets.0.instanceId']);
+  });
+
+  it('the stored instance still requires instanceId', () => {
+    const withoutId: Partial<ReturnType<typeof validDashboard>['widgets'][number]> = { ...validDashboard().widgets[0] };
+    delete withoutId.instanceId;
+    expect(widgetInstanceSchema.safeParse(withoutId).error?.issues.map((issue) => issue.path.join('.'))).toEqual(['instanceId']);
+    expect(rejectedPaths({ ...validDashboard(), widgets: [withoutId] })).toEqual(['widgets.0.instanceId']);
   });
 });

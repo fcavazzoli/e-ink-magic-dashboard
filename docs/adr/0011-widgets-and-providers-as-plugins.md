@@ -111,6 +111,8 @@ This block and the widget blocks compile with `tsc --strict --exactOptionalPrope
 
 > **Note (2026-12-04):** the code is different from the private `canonical` in this block. `packages/capabilities` exports `canonicalJson`. It writes the same text as `JSON.stringify` with sorted keys (it leaves out `undefined` properties and uses `toJSON`), and it throws on values without a JSON text that is not ambiguous (`Map`, `Set`, class instances, `BigInt`). Thus `{a: undefined}` and `{}` give the same key. This is a **[PROPOSED]** default, see [ADR-0018](0018-phase-1-implementation-defaults.md).
 
+> **Note (2026-12-06):** the code adds an optional `examples.query` (`z.input<Q>`) to `Capability` and `defineCapability` (card 1.29). The editor binds each slot of a new widget to `mock:<capability>` with this query, so the widget shows the example data before the user edits the query. An addition: a capability without it stays valid. This is a **[PROPOSED]** default that waits for the review of the maintainer, see [ADR-0018](0018-phase-1-implementation-defaults.md), row "Default binding".
+
 ```ts
 // packages/capabilities/src/capability.ts — @magicdashboard/capabilities (zod, types)
 import { z } from 'zod';

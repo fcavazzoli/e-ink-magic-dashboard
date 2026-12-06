@@ -35,5 +35,6 @@ export const marketQuote = defineCapability({
       icon: { url: 'https://assets.coingecko.com/coins/images/1/large/bitcoin.png', w: 64, h: 64 },
     },
     minimal: { symbol: 'BTC', price: 97_250.5, currency: 'USD', change: {} },
+    query: { symbol: 'BTC', currency: 'USD' },
   },
 });

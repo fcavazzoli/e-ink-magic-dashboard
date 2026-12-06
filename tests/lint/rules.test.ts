@@ -77,6 +77,12 @@ describe('the time comes from the injected `Clock` (AGENTS.md rule 13)', () => {
     expect(await failingRules('apps/server/src/clock/system-clock.ts', code)).toEqual([]);
   });
 
+  it('the render context of the editor canvas can read the time, and only its file (card 1.29)', async () => {
+    const code = 'export const now = () => new Date();';
+    expect(await failingRules('apps/editor/src/clock.ts', code)).toEqual([]);
+    expect(await failingRules('apps/editor/src/canvas/clock.ts', code)).toEqual(['no-restricted-syntax']);
+  });
+
   it('a `Date` made from a known value is not the current time and passes', async () => {
     const code = 'export const at = (ms: number) => new Date(ms).toISOString();\nexport const parse = (iso: string) => Date.parse(iso);';
     expect(await failingRules('apps/server/src/api/format.ts', code)).toEqual([]);

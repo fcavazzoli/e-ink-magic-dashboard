@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useResource } from '../api/api-context';
 import { ResourceStatus } from '../api/resource-status';
 import type { DashboardsResponse, DisplayStateResponse } from '../api/types';
+import { DashboardList } from './dashboards';
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -41,6 +42,7 @@ export function Overview() {
       <h1>Overview</h1>
       <ActiveDashboard />
       <DisplayState />
+      <DashboardList />
     </section>
   );
 }

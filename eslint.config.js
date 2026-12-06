@@ -35,8 +35,11 @@ const testsIn = (dir) => `${dir}/**/*.test.${sourceExtensions}`;
 const sourceFiles = [sourcesIn('apps'), sourcesIn('packages')];
 
 // The `Clock` implementation is the only code that reads the current time
-// [PROPOSED, ADR-0018: `apps/server/src/clock/`, card 1.5].
+// [PROPOSED, ADR-0018: `apps/server/src/clock/`, card 1.5]. In the editor, only the file that
+// makes the render context of the canvas reads it [PROPOSED, ADR-0018, row "Editor render
+// context", card 1.29].
 const clockImplementation = 'apps/server/src/clock/**';
+const editorClock = 'apps/editor/src/clock.ts';
 
 // --- Lists ------------------------------------------------------------------------------
 
@@ -250,7 +253,7 @@ export default defineConfig(
   // Time comes from the injected `Clock`, except in the `Clock` implementation.
   {
     files: sourceFiles,
-    ignores: [clockImplementation],
+    ignores: [clockImplementation, editorClock],
     rules: {
       'no-restricted-syntax': ['error', ...currentTime],
     },

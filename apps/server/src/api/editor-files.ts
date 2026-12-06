@@ -33,6 +33,8 @@ export const EDITOR_MEDIA_TYPES: Readonly<Record<string, string>> = Object.freez
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  // The widget fonts of `packages/fonts` that the canvas loads (card 1.29).
+  '.ttf': 'font/ttf',
   '.txt': 'text/plain; charset=utf-8',
 });
 

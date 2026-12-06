@@ -48,3 +48,19 @@ export const dashboardSchema = z.object({
   updatedAt: z.iso.datetime(), // ISO 8601 in UTC; the server sets it with Clock.wallNow()
 });
 export type Dashboard = z.infer<typeof dashboardSchema>;
+
+// The write body of a dashboard (card 1.25, 1.29) [PROPOSED, ADR-0018]: `POST /api/dashboards`,
+// `PUT /api/dashboards/:id` and the preview. The server owns `id` and `updatedAt` (they are not
+// in the body; Zod removes them), `schemaVersion` can be absent, and a new instance can come
+// without `instanceId`: the server gives it a UUID v4 (`crypto.randomUUID`). The stored format
+// does not change: the saved `widgetInstanceSchema` still requires `instanceId`.
+export const widgetInstanceInputSchema = widgetInstanceSchema.extend({ instanceId: widgetInstanceSchema.shape.instanceId.optional() });
+export type WidgetInstanceInput = z.input<typeof widgetInstanceInputSchema>;
+
+export const dashboardWriteSchema = z.object({
+  schemaVersion: z.literal(1).optional(),
+  name: dashboardSchema.shape.name,
+  canvas: dashboardSchema.shape.canvas,
+  widgets: z.array(widgetInstanceInputSchema).max(50),
+});
+export type DashboardWrite = z.input<typeof dashboardWriteSchema>;

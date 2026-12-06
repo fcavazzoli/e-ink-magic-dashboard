@@ -39,3 +39,19 @@ describe('examples of each exported capability', () => {
     },
   );
 });
+
+// Card 1.29: the editor binds a new slot to `mock:<capability>` with `examples.query`, or with
+// `{}` when the capability has no example query. The server rejects a query that does not
+// validate with no unknown key, so each capability must give a query that the server accepts.
+describe('the example query of each exported capability', () => {
+  it.each(allCapabilities.map((cap) => [cap.id, cap] as const))('%s: the query of a new slot validates with no unknown key', (_id, cap) => {
+    const query = cap.examples.query ?? {};
+    expect(cap.query.strict().safeParse(query).error).toBeUndefined();
+  });
+
+  it('market.quote gives an example query, because its query needs a symbol', () => {
+    const { marketQuote } = capabilities;
+    expect(marketQuote.query.safeParse({}).success).toBe(false);
+    expect(marketQuote.query.parse(marketQuote.examples.query)).toEqual({ symbol: 'BTC', currency: 'USD' });
+  });
+});

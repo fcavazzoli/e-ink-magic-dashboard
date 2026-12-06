@@ -54,6 +54,21 @@ describe('resource store', () => {
     expect(requests.map((request) => request.path)).toContain('/api/dashboards/old');
   });
 
+  it('marks the cached data of a changed path as stale until the new response comes', async () => {
+    const { store, requests } = harness();
+    store.subscribe('/api/dashboards/a', () => undefined)();
+    requests[0]?.resolve('old');
+    await settle();
+    store.invalidate(pathsChangedBy('dashboard.changed'));
+    // A route that shows the path again sees the old data as stale, before and after it subscribes.
+    expect(store.get('/api/dashboards/a')).toEqual({ status: 'ok', data: 'old', stale: true });
+    store.subscribe('/api/dashboards/a', () => undefined);
+    expect(store.get('/api/dashboards/a')).toEqual({ status: 'ok', data: 'old', stale: true });
+    requests[1]?.resolve('new');
+    await settle();
+    expect(store.get('/api/dashboards/a')).toEqual({ status: 'ok', data: 'new' });
+  });
+
   it('a route that comes back to a path that did not change uses the cached response', async () => {
     const { store, requests } = harness();
     store.subscribe('/api/dashboards', () => undefined)();
@@ -100,7 +115,7 @@ describe('resource store', () => {
     await settle();
     store.invalidate(() => true);
     store.invalidate(() => true);
-    expect(store.get('/api/dashboards')).toEqual({ status: 'ok', data: 'first' });
+    expect(store.get('/api/dashboards')).toEqual({ status: 'ok', data: 'first', stale: true });
     requests[2]?.resolve('third');
     await settle();
     requests[1]?.resolve('second');

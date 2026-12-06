@@ -30,6 +30,11 @@ export function useResource<T>(path: string): ResourceState<T> {
   return useSyncExternalStore(subscribe, getSnapshot) as ResourceState<T>;
 }
 
+/** The HTTP client, for a mutation (a `GET` goes through `useResource`). */
+export function useApiClient(): EditorServices['client'] {
+  return useServices().client;
+}
+
 export function useConnectionStatus(): ConnectionStatus {
   const { connection } = useServices();
   return useSyncExternalStore(connection.subscribe, connection.status);
