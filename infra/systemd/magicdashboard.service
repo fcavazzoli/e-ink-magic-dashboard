@@ -1,0 +1,30 @@
+# The systemd unit of the server (card 1.41) [PROPOSED, ADR-0018, row "systemd unit"].
+# `infra/update/update.sh` installs it to /etc/systemd/system/ and enables it. Minimal on purpose:
+# Restart, WatchdogSec, MemoryMax, the orderly shutdown and the journald limit are card 2.2.
+#
+# - User: `magicdashboard`, a system user without a shell, member of the groups `spi` and `gpio`
+#   (update.sh makes it). systemd gives the process the supplementary groups of the user.
+# - NODE_ENV=production: the server reads /etc/magicdashboard/config.json and puts the SPI lock
+#   in /run/magicdashboard (RuntimeDirectory: systemd makes it at each start, the user owns it).
+# - Node: the official Node 22 `linux-armv7l` binary, assumed in /usr/local/bin [PROPOSED, ADR-0018]
+#   (no card fixes the path yet; the armv7 container of card 1.39 has it there). update.sh stops
+#   if /usr/local/bin/node is missing.
+# - `current` is the symlink that update.sh switches; a restart uses the release it points to.
+
+[Unit]
+Description=MagicDashboard server (e-paper dashboard)
+After=network.target
+
+[Service]
+Type=simple
+User=magicdashboard
+Group=magicdashboard
+Environment=NODE_ENV=production
+WorkingDirectory=/opt/magicdashboard/current
+ExecStart=/usr/local/bin/node /opt/magicdashboard/current/app/dist/main.js
+RuntimeDirectory=magicdashboard
+RuntimeDirectoryMode=0750
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

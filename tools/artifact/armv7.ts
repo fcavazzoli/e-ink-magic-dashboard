@@ -4,7 +4,8 @@
 //                               this computer (`dist` is the same on each platform), copies only
 //                               the tracked files and the `dist` folders into the armv7 container
 //                               of `infra/armv7/` (QEMU), and installs the production dependencies
-//                               of the server there, so the armv7 native binaries come in. Writes
+//                               of the server there, so the armv7 native binaries come in. Adds
+//                               `infra/update/update.sh` and the systemd unit (card 1.41). Writes
 //                               `artifacts/magicdashboard-<version>-armv7.tar.gz` and its `.sha256`.
 //   pnpm artifact:armv7:check   starts an artifact (default: the newest in `artifacts/`) in a new
 //                               runtime container (Debian + Node only, as on the Pi), as an
@@ -81,7 +82,7 @@ const buildOnHost = (): void => {
 function build(): void {
   console.error('artifact:armv7: clean build on the host');
   buildOnHost();
-  for (const file of ['apps/server/dist/main.js', 'apps/editor/dist/index.html', 'packages/renderer/dist/resvg/index.js']) {
+  for (const file of ['apps/server/dist/main.js', 'apps/server/dist/migrate.js', 'apps/editor/dist/index.html', 'packages/renderer/dist/resvg/index.js']) {
     if (!existsSync(join(repo, file))) fail(`${file} is missing after the build`);
   }
   const version = artifactVersion(repo);
@@ -95,6 +96,8 @@ function build(): void {
       platform: PLATFORM,
       node: nodeVersion,
       start: 'node app/dist/main.js',
+      migrate: 'node app/dist/migrate.js',
+      update: 'infra/update/update.sh',
     },
     null,
     2,
@@ -124,6 +127,10 @@ function build(): void {
     'find "$stage/app" -type d -name __golden__ -prune -exec rm -rf {} +',
     'find "$stage/app" -type f \\( -name "*.test.ts" -o -name "*.test.tsx" \\) -delete',
     'test -n "$(find "$stage/app/node_modules/.pnpm" -maxdepth 1 -name "@resvg+resvg-js-linux-arm-gnueabihf@*")" || { echo "the armv7 binary of @resvg/resvg-js is missing" >&2; exit 1; }',
+    // The installation files of card 1.41: update.sh and the systemd unit go with each release.
+    'mkdir "$stage/infra"',
+    'cp -R /work/infra/systemd /work/infra/update "$stage/infra/"',
+    'chmod 0755 "$stage/infra/update/update.sh"',
     'printf "%s\\n" "$MANIFEST" > "$stage/MANIFEST.json"',
     'cd /stage',
     `tar --sort=name --owner=0 --group=0 --numeric-owner -czf "/out/${name}.tar.gz.partial" "${name}"`,

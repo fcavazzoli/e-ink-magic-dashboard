@@ -4,10 +4,12 @@
 # of Raspberry Pi OS Trixie, ADR-0010) with the official Node 22 `linux-armv7l` binary. Docker
 # runs it on a different computer with QEMU emulation (`--platform linux/arm/v7`).
 #
-# Two targets:
+# Three targets:
 #   runtime  Debian + Node only, as on the Pi. `pnpm artifact:armv7:check` starts the artifact here.
 #   build    runtime + pnpm. `pnpm artifact:armv7` installs the production
 #            dependencies of the server here, so the armv7 optional native binaries come in.
+#   systemd  runtime + systemd as PID 1 and the groups `spi` and `gpio` (Raspberry Pi OS has
+#            them). `pnpm install:check` (card 1.41) installs and rolls back releases here.
 #
 # Pins: the Dockerfile frontend and the base image by the digest of their index; Node by version
 # and by the SHA-256 of the tarball from https://nodejs.org/dist/v22.22.3/SHASUMS256.txt; pnpm by
@@ -45,3 +47,19 @@ ADD --checksum=sha256:${PNPM_SHA256} https://registry.npmjs.org/pnpm/-/pnpm-${PN
 RUN npm install --global --no-audit --no-fund /tmp/pnpm.tgz \
  && rm /tmp/pnpm.tgz \
  && test "$(pnpm --version)" = "${PNPM_VERSION}"
+
+FROM runtime AS systemd
+
+# systemd from the Debian archive (the trixie package on the build day, as libatomic1). The
+# container units that cannot work in a container are masked, so the system reaches
+# "running" or "degraded" fast. The groups get the next free system gids, as on the Pi.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv \
+ && rm -rf /var/lib/apt/lists/* \
+ && systemctl mask getty.target console-getty.service systemd-modules-load.service systemd-sysctl.service proc-sys-fs-binfmt_misc.automount \
+ && groupadd --system spi \
+ && groupadd --system gpio
+
+# systemd stops on SIGRTMIN+3 (`docker stop` and `docker restart`).
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
