@@ -16,8 +16,8 @@ import { renderWidget, type AnyCapability, type AnyWidget, type Assets, type Siz
 import type { Ctx, SlotState, Theme, Tile, WidgetInstance } from '@magicdashboard/types';
 
 // The first part of the widget kit (card 1.11): one widget, one case, a real render through
-// `renderTile` and the tree checks of the renderer. Card 1.35 adds the full kit (all the
-// states, migrations, golden images) on top of it [PROPOSED, ADR-0018].
+// `renderTile` and the tree checks of the renderer. The kit of card 1.35 (`widget-kit.ts`,
+// `golden.ts`) uses it for all the cases [PROPOSED, ADR-0018].
 
 /** The fixed wall-clock time of the kit: a widget test cannot use `Date` (lint of card 1.4). */
 export const kitNow = '2026-12-04T12:00:00Z';

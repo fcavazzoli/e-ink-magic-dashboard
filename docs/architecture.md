@@ -136,7 +136,8 @@ Source: [ADR-0015](adr/0015-types-package-and-dependencies.md). The graph has no
 | `display/adapters` | `types`, `display`; Node: `node:fs/promises`, `node:path` (the file adapter) **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md)). Server only |
 | `plugin-testing` | `types`, `capabilities`, `sdk`, `renderer`, `display` (`.`), `fonts` |
 | `*.test.ts` in `widgets/src/<id>/` and `providers/src/<id>/` | the same as its folder + `plugin-testing` (development dependency) |
-| `server` | all `packages/*` except `plugin-testing` |
+| `*.test.ts` in `widgets/src/` (registry), `providers/src/` (registry) and `apps/server` | the same as its folder + `plugin-testing` (development dependency): the plugin check, the provider kit and the golden comparison (card 1.35) **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md), row "Lint: who can import the kit") |
+| `server` | all `packages/*` except `plugin-testing` (its tests: see above) |
 | `editor` | `types`, `capabilities`, `sdk/widget`, `fonts`, `widgets`, `providers/manifest` (never the provider runtime), `display` (`.`, only the pure entry) |
 
 `core` makes the `SlotState` of each widget (`snapshotKey` + `toSlotState`) and gives them to the renderer. The renderer does not know snapshots or capabilities. `core` and `renderer` do not import the registries (`WidgetRegistry`, list of providers). The composition root of the server (or the editor) makes them and **injects** them.
@@ -414,7 +415,7 @@ Full threat model: `docs/security/threat-model.md` (Phase 1 card, before the API
 
 Test observable behavior, not coverage (project rule).
 
-- **Widget kit** (`packages/plugin-testing`): full and minimal examples of each capability, stale/error/unbound states, missing glyphs, colors outside the theme, migrations, golden images with tolerance made in the CI container.
+- **Widget kit** (`packages/plugin-testing`): full and minimal examples of each capability, stale/error/unbound states, missing glyphs, colors outside the theme, migrations, golden images with tolerance made in the pinned container (card 1.35: there is no CI yet; [ADR-0018](adr/0018-phase-1-implementation-defaults.md), rows "Golden images" to "No CI for the kit").
 - **Provider kit**: recorded and redacted responses; valid data per capability; normalized 401/429/timeout; no host outside `hosts`.
 - **Scheduler**: two widgets with the same key → one fetch; with a `maxAgeMs` of 15 min and a large quota, the data is never older than 15 min; with a small quota, the interval becomes longer and the system emits a warning.
 - **Coordinator**: the transition function with inputs; with a fake clock and the HAT E policy, the cases of [ADR-0005](adr/0005-refresh-coordinator.md) (coalescing, cooldown of 180 s from the end of `present()`, `sleep()` on all paths, never two `present()` at the same time, a wall-clock jump does not make the cooldown shorter, start-up rule).

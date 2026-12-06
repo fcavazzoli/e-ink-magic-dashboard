@@ -138,9 +138,12 @@ export const dependencies = {
     ]),
     policy('providers', to(['provider', 'sdk-provider', 'sdk-manifest', 'capabilities', 'types'])),
 
-    // The tests of a widget or a provider can also use the kit.
+    // The tests of a widget or a provider can also use the kit. The tests of the registries
+    // (`widgets`, `providers`) use its plugin check, and the tests of the server use its provider
+    // kit (system provider) and its golden comparison (card 1.35) [PROPOSED, ADR-0018]. The
+    // code (not the tests) of the server never imports the kit.
     {
-      from: { element: { type: ['widget', 'provider'] }, file: { categories: 'test' } },
+      from: { element: { type: ['widget', 'provider', 'widgets', 'providers', 'server'] }, file: { categories: 'test' } },
       allow: { to: to('plugin-testing') },
     },
 

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { createServer as createNetServer } from 'node:net';
 import { join } from 'node:path';
 
+import { compareImages, decodePng, goldenModeOf } from '@magicdashboard/plugin-testing';
 import { expand, findMissingGlyphs, findOffThemeColors, walkTexts } from '@magicdashboard/renderer';
 import { renderWidget } from '@magicdashboard/sdk/widget';
 import { registry } from '@magicdashboard/widgets';
@@ -479,7 +480,7 @@ describe('welcome dashboard (card 1.27)', () => {
   it('with an empty store at start-up, the server makes and activates it; the API gives device.info with adminUrl, and the frame shows the URL as text', async () => {
     const h = harness();
     const config = configOf();
-    const server = await createServer({ ...h.options, config, clock: h.clock, systemHost: host });
+    const server = await createServer({ ...h.options, config, clock: h.clock, systemHost: host, version: '1.0.0' });
     await server.start();
     await run(server, h.timers, 15 * S);
 
@@ -523,6 +524,23 @@ describe('welcome dashboard (card 1.27)', () => {
     for (let index = 0; index < png.data.length; index += png.channels) colors.add(hex(png.data.subarray(index, index + 3)));
     expect(colors).toContain(theme.colors.bg);
     expect(colors).toContain(theme.colors.accent);
+    // The frame matches the golden image `first-boot` of the welcome widget (card 1.35): the same
+    // data (above) and the same render context (es-AR, synced clock), in the tolerance of the kit.
+    expect(slots.slots['device']?.value).toEqual({
+      hostname: 'magicdashboard',
+      ips: [],
+      adminUrl: 'http://localhost:0/',
+      version: '1.0.0',
+      network: { online: true },
+      clock: { synced: true },
+    });
+    expect(renderContextOf(server.clock, server.settings.get())).toMatchObject({ locale: 'es-AR', now: new Date(WALL) });
+    // `MAGICDASHBOARD_GOLDEN=skip` turns off each golden comparison on a host that draws differently (ADR-0018).
+    if (goldenModeOf() !== 'skip') {
+      const golden = decodePng(await nodeFs.readFile(new URL('../../../packages/widgets/src/welcome/__golden__/first-boot.png', import.meta.url)));
+      const comparison = compareImages(golden, decodePng(await nodeFs.readFile(join(dataDir, FRAME_FILE))));
+      expect(comparison).toMatchObject({ sameSize: true, pass: true });
+    }
     expect(warnings(h)).toEqual([]);
     await server.stop();
   });

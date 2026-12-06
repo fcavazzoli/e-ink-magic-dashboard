@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { deviceInfo } from '@magicdashboard/capabilities';
-import { createWidgetKit, ctxAt, examplesOf, okSlot, sizesOf, staleSlot, unsyncedCtx, type WidgetKit } from '@magicdashboard/plugin-testing';
+import { createWidgetKit, ctxAt, examplesOf, okSlot, sizesOf, staleSlot, unsyncedCtx, testGoldens, testWidget, type WidgetKit } from '@magicdashboard/plugin-testing';
 import type { AnyWidget } from '@magicdashboard/sdk/widget';
 import welcomeWidget from './index.js';
 
@@ -68,5 +68,38 @@ describe('welcome content', () => {
   it('draws stale data with the stale badge', async () => {
     const { texts } = await kit.render(widget, { data: { device: staleSlot(examples.full, '2026-12-04T09:30:00Z') }, size, ctx: ctxAt({ locale: 'en-US' }) });
     expect(texts.join(' ')).toMatch(/Stale · 09:30/);
+  });
+});
+
+describe('welcome with the widget kit (card 1.35)', () => {
+  it('draws each example, size and state without a failure, a missing glyph or a color outside the theme; the migrations pass', async () => {
+    const report = await testWidget(widget, { kit });
+    expect(report.problems).toEqual([]);
+  });
+
+  it('matches its golden images (full, minimal, loading, stale, error, unbound, first-boot)', async () => {
+    const report = await testGoldens(widget, {
+      kit,
+      // The first boot of the server test of card 1.27 (apps/server/src/server.test.ts): its frame
+      // must match this file. The data and the context of that test, written out in full.
+      extraCases: [
+        {
+          name: 'first-boot',
+          data: {
+            device: okSlot({
+              hostname: 'magicdashboard',
+              ips: [],
+              adminUrl: 'http://localhost:0/',
+              version: '1.0.0',
+              network: { online: true },
+              clock: { synced: true },
+            }),
+          },
+          size: { w: 800, h: 480 },
+          ctx: ctxAt({ locale: 'es-AR', timeZone: 'America/Buenos_Aires', now: '2026-12-05T10:00:00.000Z' }),
+        },
+      ],
+    });
+    expect(report.problems).toEqual([]);
   });
 });

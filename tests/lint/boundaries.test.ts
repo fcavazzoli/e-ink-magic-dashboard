@@ -204,6 +204,20 @@ describe('a widget or provider file that is not a test', () => {
   });
 });
 
+describe('the tests of the registries and of the server (card 1.35)', () => {
+  it('can import the plugin-testing kit', async () => {
+    expect(await failingRules('packages/widgets/src/index.test.ts', importOf('@magicdashboard/plugin-testing'))).toEqual([]);
+    expect(await failingRules('packages/providers/src/index.test.ts', importOf('@magicdashboard/plugin-testing'))).toEqual([]);
+    expect(await failingRules('apps/server/src/server.test.ts', importOf('@magicdashboard/plugin-testing'))).toEqual([]);
+  });
+
+  it('the code of the registries and of the server cannot import the kit', async () => {
+    expect(await failingRules('packages/widgets/src/index.ts', importOf('@magicdashboard/plugin-testing'))).toEqual([boundary]);
+    expect(await failingRules('packages/providers/src/index.ts', importOf('@magicdashboard/plugin-testing'))).toEqual([boundary]);
+    expect(await failingRules('apps/server/src/server.ts', importOf('@magicdashboard/plugin-testing'))).toEqual([boundary]);
+  });
+});
+
 describe('the `pnpm render` CLI (apps/server/scripts)', () => {
   it('uses the pure display and the server composition', async () => {
     expect(await failingRules('apps/server/scripts/render.ts', importOf('@magicdashboard/display'))).toEqual([]);

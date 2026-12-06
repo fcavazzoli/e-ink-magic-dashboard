@@ -8,3 +8,4 @@ coverage/
 .dev-data/
 test-results/
 playwright-report/
+.golden-diff/

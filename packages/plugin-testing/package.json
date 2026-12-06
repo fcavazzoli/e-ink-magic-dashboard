@@ -19,9 +19,11 @@
     "@magicdashboard/display": "workspace:*",
     "@magicdashboard/renderer": "workspace:*",
     "@magicdashboard/sdk": "workspace:*",
-    "@magicdashboard/types": "workspace:*"
+    "@magicdashboard/types": "workspace:*",
+    "fast-png": "8.0.0"
   },
   "devDependencies": {
+    "@magicdashboard/capabilities": "workspace:*",
     "@types/node": "22.20.7"
   }
 }

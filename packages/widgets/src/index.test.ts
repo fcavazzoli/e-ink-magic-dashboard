@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testWidgetRegistry } from '@magicdashboard/plugin-testing';
 import { registry, widgets } from './index.js';
 
 describe('the widget registry', () => {
@@ -19,5 +20,11 @@ describe('the widget registry', () => {
     const ids = registry.list().map((widget) => widget.id);
     expect(ids).toEqual([...ids].sort());
     expect(new Set(ids).size).toBe(widgets.length);
+  });
+});
+
+describe('the plugin check (card 1.35)', () => {
+  it('has no widget removed, no version decreased, each migration and fixture, and a snapshot equal to the registry', async () => {
+    expect(await testWidgetRegistry(widgets)).toEqual([]);
   });
 });

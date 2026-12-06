@@ -10,6 +10,8 @@ import {
   testAssets,
   unsyncedCtx,
   type WidgetKit,
+  testGoldens,
+  testWidget,
 } from '@magicdashboard/plugin-testing';
 import type { AnyWidget } from '@magicdashboard/sdk/widget';
 import priceWidget from './index.js';
@@ -154,5 +156,17 @@ describe('price content', () => {
 
   it('rejects a config with an unknown change window', async () => {
     await expect(kit.render(price, { data: { quote: okSlot(examples.full) }, config: { changeWindow: '30d' }, size })).rejects.toThrow();
+  });
+});
+
+describe('price with the widget kit (card 1.35)', () => {
+  it('draws each example, size and state without a failure, a missing glyph or a color outside the theme; the migrations pass', async () => {
+    const report = await testWidget(price, { kit });
+    expect(report.problems).toEqual([]);
+  });
+
+  it('matches its golden images (full, minimal, loading, stale, error, unbound)', async () => {
+    const report = await testGoldens(price, { kit });
+    expect(report.problems).toEqual([]);
   });
 });

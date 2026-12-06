@@ -14,5 +14,11 @@
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@magicdashboard/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@magicdashboard/plugin-testing": "workspace:*"
   }
 }

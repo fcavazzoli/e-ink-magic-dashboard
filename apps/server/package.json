@@ -31,6 +31,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@magicdashboard/plugin-testing": "workspace:*",
     "@types/node": "22.20.7"
   }
 }

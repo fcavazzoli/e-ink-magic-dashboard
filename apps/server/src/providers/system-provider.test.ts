@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { NetworkInterfaceInfo } from 'node:os';
 
 import { deviceInfo } from '@magicdashboard/capabilities';
+import { testProvider } from '@magicdashboard/plugin-testing';
 import { runProvider, type HttpClient } from '@magicdashboard/sdk/provider';
 import { describe, expect, it } from 'vitest';
 
@@ -123,5 +124,20 @@ describe('readServerVersion', () => {
   it('gives 0.0.0 when the file cannot be read or has no version', async () => {
     expect(await readServerVersion(() => Promise.reject(new Error('ENOENT')))).toBe('0.0.0');
     expect(await readServerVersion(() => Promise.resolve('{}'))).toBe('0.0.0');
+  });
+});
+
+describe('system provider with the provider kit (card 1.35)', () => {
+  it('gives valid device.info and sends no request, so no host and no 401/429/timeout can reach it', async () => {
+    const provider = createSystemProvider({
+      network: { isOnline: () => true },
+      timeSync: { isSynced: () => true },
+      version: '1.2.3',
+      adminUrl: 'http://magicdashboard.local:8080/',
+      host,
+    });
+    const report = await testProvider(provider, { cases: [{ name: 'device', capability: deviceInfo, query: {} }] });
+    expect(report.problems).toEqual([]);
+    expect(report.cases).toEqual([{ name: 'device', requests: 0, errors: { '401': 'not-applicable', '429': 'not-applicable', timeout: 'not-applicable' } }]);
   });
 });

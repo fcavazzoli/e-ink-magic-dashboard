@@ -48,7 +48,7 @@ Full guide: [ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md) (and `
 - **To change or remove a plugin**, a migration (`config` and `bindings`) and a fixture of the previous version are necessary. CI checks this.
 - Each file in `assets/` declares its license.
 - A provider `manifest.ts` must not import network code: the editor uses it.
-- Each widget and each provider must pass the kit of `packages/plugin-testing` (full and minimal examples, loading/stale/error/unbound, glyphs, theme colors, golden images in the CI container; recorded responses, 401/429/timeout, hosts).
+- Each widget and each provider must pass the kit of `packages/plugin-testing` (full and minimal examples, loading/stale/error/unbound, glyphs, theme colors, migrations, golden images made in the pinned container; recorded responses, 401/429/timeout, hosts).
 
 ## How to write code
 
@@ -65,7 +65,7 @@ Full guide: [ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md) (and `
 - Use the injected `Clock` for time. Never use a real `sleep` in tests.
 - The state machine of the coordinator is a pure function: test it with events, without hardware.
 - Each new provider must pass `testProvider` of `packages/plugin-testing`. Each new display is a `DisplayProfile` ([ADR-0012](docs/adr/0012-display-profile.md)) that does not duplicate dashboard logic.
-- Golden images: make and update them only with `pnpm golden:update` (it runs in the CI container).
+- Golden images: make and update them only with `pnpm golden:update` (it runs in the pinned container; there is no CI).
 
 ## Commands
 
@@ -83,6 +83,9 @@ pnpm licenses:check                         # each file in an assets/ folder has
 pnpm fonts:subset <folder>                  # make the subset fonts of packages/fonts from the static Inter TTF files
 pnpm render <dashboard.json> --now <iso>    # 800×480 PNG of a dashboard with mock data (example: apps/server/scripts/examples/price.json)
 pnpm dev:server                             # the server on this machine with mock data: PNG in .dev-data/frame.png, API on http://127.0.0.1:8080/api, built editor on http://127.0.0.1:8080/ (cards 1.24, 1.25, 1.28)
+pnpm --filter @magicdashboard/widgets test <id>  # the tests of one widget, with the plugin-testing kit and its golden images (card 1.35)
+pnpm golden:update                          # make the golden images again in the pinned container (needs Docker, card 1.35)
+pnpm golden:check                           # compare the golden images in the container; a failure writes the diff to .golden-diff/<id>/
 pnpm --filter @magicdashboard/editor dev    # the editor with Vite and HMR on http://localhost:5173, /api forwarded to the server (card 1.28)
 pnpm e2e                                    # build, then the Playwright E2E tests of e2e/ (card 1.28); not part of pnpm turbo test
 ```
@@ -106,6 +109,8 @@ The server serves the production build of the editor (`apps/editor/dist`, `vite 
 
 `pnpm e2e` runs the Playwright tests of `e2e/` with `@playwright/test` 1.60.0 and its Chromium (revision 1223) from the Playwright cache. It starts the built server and the Vite dev server on free local ports. It never downloads a browser: if the browser is missing, `pnpm exec playwright install chromium` installs the version of the lockfile (ADR-0018, row "Editor E2E").
 
+The kit of `packages/plugin-testing` (card 1.35, [ADR-0018](docs/adr/0018-phase-1-implementation-defaults.md), rows "Widget kit" to "Welcome frame and its golden image"): `testWidget` and `testGoldens` for a widget, `testProvider` for a provider (recordings in `recordings/*.jsonl`, one redacted request/response pair for each line), and the plugin check against `packages/widgets/plugins.snapshot.json` and `packages/providers/plugins.snapshot.json`. A new or changed widget or provider changes its snapshot entry in the same PR; a removal removes the entry (the maintainer approves that line). A widget at version N needs `migrations[2..N]` and `fixtures/v<n>.json` for each version `1..N-1`. The golden images (`__golden__/<case>.png`) are made only with `pnpm golden:update`, in `node:22-bookworm-slim` pinned by digest on `linux/amd64`. `pnpm turbo test` also compares them on the host (the host images are equal to the container images); tolerance 0.1 % of different pixels; a failure writes `<case>.actual.png` and `<case>.diff.png` to `.golden-diff/<id>/`. There is no CI: these checks are local.
+
 `pnpm turbo test` also runs the repo tests in `tests/` (for example, the `allowBuilds` check, the license check of the assets, the glyph coverage of the fonts and the check that the editor bundle has no provider runtime; for that check, it builds the editor first). Run them through pnpm: they use the pnpm that runs them.
 
 A dependency with an install script must be in `allowBuilds` of `pnpm-workspace.yaml`, or `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS`. To add an entry, a review by the maintainer is necessary ([ADR-0001](docs/adr/0001-monorepo-turborepo.md)).
@@ -116,8 +121,6 @@ These commands are planned. They are **not available yet**:
 pnpm turbo dev                 # server + editor in development mode in one command (cards 1.24, 1.28); for now `pnpm dev:server` and `pnpm --filter @magicdashboard/editor dev`
 pnpm turbo gen widget|provider|capability   # make and register a plugin (card 1.36)
 pnpm preview <widget>          # PNGs of a widget with its examples (card 1.36)
-pnpm --filter @magicdashboard/widgets test <id>  # plugin-testing kit for a widget (card 1.35)
-pnpm golden:update             # make the golden images again (container, card 1.35)
 pnpm record <provider>         # record redacted responses (card 1.36)
 ```
 
