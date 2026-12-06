@@ -2,7 +2,7 @@ import { dashboardWriteSchema, type Dashboard } from '@magicdashboard/types';
 import { registry } from '@magicdashboard/widgets';
 import { describe, expect, it } from 'vitest';
 
-import { addInstance, fromDashboard, moveInstance, resizeInstance, setLayer, toWriteBody } from './document';
+import { addInstance, fromDashboard, moveInstance, resizeInstance, setConfig, setLayer, setQuery, toWriteBody } from './document';
 
 const price = registry.get('price')!;
 
@@ -68,5 +68,35 @@ describe('layout changes stay valid for the server', () => {
     const document = withPrice();
     expect(moveInstance(document, 'new-1', { x: 0, y: 0 })).toBe(document);
     expect(moveInstance(document, 'unknown', { x: 10, y: 10 })).toBe(document);
+  });
+});
+
+describe('configuration and query changes (card 1.30)', () => {
+  it('a new configuration goes to the server in the body', () => {
+    const changed = setConfig(withPrice(), 'new-1', { changeWindow: '7d' });
+    expect(toWriteBody(changed).widgets[0]?.config).toEqual({ changeWindow: '7d' });
+  });
+
+  it('a new query changes only the query of its slot: the provider stays', () => {
+    const changed = setQuery(withPrice(), 'new-1', 'quote', null, { symbol: 'BTC', currency: 'EUR' });
+    expect(toWriteBody(changed).widgets[0]?.bindings).toEqual({ quote: { providerId: 'mock:market.quote', query: { symbol: 'BTC', currency: 'EUR' } } });
+  });
+
+  it('a new query of one item of a many slot changes only that item', () => {
+    const document = withPrice();
+    const two = { ...document, widgets: [{ ...document.widgets[0]!, bindings: { quote: [{ providerId: 'mock:market.quote', query: { symbol: 'BTC' } }, { providerId: 'mock:market.quote', query: { symbol: 'ETH' } }] } }] };
+    const changed = setQuery(two, 'new-1', 'quote', 1, { symbol: 'SOL' });
+    expect(changed.widgets[0]?.bindings['quote']).toEqual([
+      { providerId: 'mock:market.quote', query: { symbol: 'BTC' } },
+      { providerId: 'mock:market.quote', query: { symbol: 'SOL' } },
+    ]);
+    expect(setQuery(two, 'new-1', 'quote', 5, { symbol: 'SOL' })).toBe(two);
+  });
+
+  it('the same value in a different key order, or a slot with no binding, gives the same document (no history entry)', () => {
+    const document = withPrice();
+    expect(setConfig(document, 'new-1', { changeWindow: '24h' })).toBe(document);
+    expect(setQuery(document, 'new-1', 'quote', null, { currency: 'USD', symbol: 'BTC' })).toBe(document);
+    expect(setQuery(document, 'new-1', 'missing', null, { symbol: 'ETH' })).toBe(document);
   });
 });

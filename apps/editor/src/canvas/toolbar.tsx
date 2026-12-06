@@ -9,6 +9,7 @@ export function Toolbar() {
   const widgets = meta.registry.list();
   const [widgetType, setWidgetType] = useState(widgets[0]?.id ?? '');
   const selectId = useId();
+  const blockedId = useId();
   const { dispatch } = actions;
 
   useEffect(() => {
@@ -55,11 +56,15 @@ export function Toolbar() {
       <button type="button" onClick={() => dispatch({ type: 'redo' })} disabled={!state.canRedo}>
         Redo
       </button>
-      <button type="button" className="primary" onClick={() => void actions.save()} disabled={!state.dirty || state.save.status === 'saving'}>
+      <button type="button" className="primary" onClick={() => void actions.save()} disabled={!state.dirty || state.save.status === 'saving' || state.invalidForm} aria-describedby={state.invalidForm ? blockedId : undefined}>
         {state.save.status === 'saving' ? 'Saving…' : 'Save'}
       </button>
       <span className="muted" role="status" aria-label="Save status">
         {state.dirty ? 'Unsaved changes' : 'Saved'}
+      </span>
+      {/* A live region that is always there, so a screen reader says the message when it shows. */}
+      <span id={blockedId} className="form-blocked" aria-live="polite">
+        {state.invalidForm ? 'Correct the value in the form before you save.' : null}
       </span>
       {state.save.status === 'error' ? <ApiErrorMessage error={state.save.error} /> : null}
     </div>

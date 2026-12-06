@@ -1,3 +1,4 @@
+import { canonicalJson } from '@magicdashboard/capabilities';
 import type { AnySlot, AnyWidget } from '@magicdashboard/sdk/widget';
 import type { Binding, Dashboard, DashboardWrite, WidgetInstanceInput } from '@magicdashboard/types';
 
@@ -127,3 +128,33 @@ export const removeInstance = (document: EditorDocument, key: string): EditorDoc
   const widgets = document.widgets.filter((instance) => instance.key !== key);
   return widgets.length === document.widgets.length ? document : { ...document, widgets };
 };
+
+/** `true` when two JSON values are equal (the order of the keys does not count). */
+const sameJson = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
+
+/**
+ * Replaces the configuration of an instance (card 1.30). The editor gives only a value that the
+ * Zod schema of the widget accepts. The same document if the value does not change (no history
+ * entry): rjsf can give the value again with its defaults when it draws the form.
+ */
+export const setConfig = (document: EditorDocument, key: string, config: Record<string, unknown>): EditorDocument =>
+  replace(document, key, (instance) => (sameJson(instance.config, config) ? instance : { ...instance, config }));
+
+/**
+ * Replaces the query of the binding of one slot (card 1.30); `index` is the item of a `many`
+ * slot (a list of bindings), `null` for a slot with one binding. The provider stays (its
+ * selection is card 1.31). The same document if the query does not change, or if the slot has no
+ * such binding.
+ */
+export const setQuery = (document: EditorDocument, key: string, slot: string, index: number | null, query: Record<string, unknown>): EditorDocument =>
+  replace(document, key, (instance) => {
+    const current = instance.bindings[slot];
+    if (current === undefined || current === null) return instance;
+    if (Array.isArray(current)) {
+      const item = index === null ? undefined : current[index];
+      if (item === undefined || sameJson(item.query, query)) return instance;
+      return { ...instance, bindings: { ...instance.bindings, [slot]: current.map((binding, at) => (at === index ? { ...binding, query } : binding)) } };
+    }
+    if (index !== null || sameJson(current.query, query)) return instance;
+    return { ...instance, bindings: { ...instance.bindings, [slot]: { ...current, query } } };
+  });

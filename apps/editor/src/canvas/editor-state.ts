@@ -1,7 +1,7 @@
 import type { AnyWidget } from '@magicdashboard/sdk/widget';
 import type { Dashboard } from '@magicdashboard/types';
 
-import { addInstance, fromDashboard, moveInstance, removeInstance, resizeInstance, setLayer, type EditorDocument } from './document';
+import { addInstance, fromDashboard, moveInstance, removeInstance, resizeInstance, setConfig, setLayer, setQuery, type EditorDocument } from './document';
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from './history';
 
 /**
@@ -23,6 +23,10 @@ export type EditorAction =
   | { readonly type: 'resize'; readonly key: string; readonly widget: Pick<AnyWidget, 'size'>; readonly w: number; readonly h: number }
   | { readonly type: 'layer'; readonly key: string; readonly zIndex: number }
   | { readonly type: 'remove'; readonly key: string }
+  /** A valid value of the configuration form (card 1.30). */
+  | { readonly type: 'config'; readonly key: string; readonly config: Record<string, unknown> }
+  /** A valid value of the query form of a slot; `index` is the item of a `many` slot, else `null` (card 1.30). */
+  | { readonly type: 'query'; readonly key: string; readonly slot: string; readonly index: number | null; readonly query: Record<string, unknown> }
   | { readonly type: 'select'; readonly key: string | null }
   | { readonly type: 'undo' }
   | { readonly type: 'redo' }
@@ -66,6 +70,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return change(state, resizeInstance(document, action.key, action.widget, action));
     case 'layer':
       return change(state, setLayer(document, action.key, action.zIndex));
+    case 'config':
+      return change(state, setConfig(document, action.key, action.config));
+    case 'query':
+      return change(state, setQuery(document, action.key, action.slot, action.index, action.query));
     case 'remove': {
       const next = change(state, removeInstance(document, action.key));
       return next.selected === action.key ? { ...next, selected: null } : next;

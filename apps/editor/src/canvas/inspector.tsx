@@ -1,7 +1,14 @@
+import type { AnyWidget } from '@magicdashboard/sdk/widget';
 import { useId, useState } from 'react';
+import type { z } from 'zod';
 
+import { formOf } from '../forms/form-schema';
+import { SchemaFormView } from '../forms/schema-form-view';
 import { MAX_LAYER, MIN_LAYER, type DraftInstance } from './document';
 import { useDashboardEditor } from './editor-context';
+
+/** One binding as the editor document has it: the input type of the write body of `@magicdashboard/types`. */
+type DraftBinding = Exclude<NonNullable<DraftInstance['bindings'][string]>, readonly unknown[]>;
 
 /**
  * A number field that changes the document when the user leaves it or presses Enter: one
@@ -70,11 +77,96 @@ function InstanceFields({ instance }: { instance: DraftInstance }) {
         </button>
       </div>
       </fieldset>
+      {widget === undefined ? null : (
+        <>
+          <ConfigSection instance={instance} widget={widget} />
+          <DataSection instance={instance} widget={widget} />
+        </>
+      )}
     </>
   );
 }
 
-/** The layout fields of the selected widget. The configuration and query forms come with card 1.30. */
+/** The configuration form of the widget (`config` of the widget, card 1.30). No section for a widget with no configuration. */
+function ConfigSection({ instance, widget }: { instance: DraftInstance; widget: AnyWidget }) {
+  const { state, actions } = useDashboardEditor();
+  if (formOf(widget.config).empty) return null;
+  const { key } = instance;
+  return (
+    <section className="form-section" aria-label="Configuration">
+      <h3>Configuration</h3>
+      <SchemaFormView
+        idPrefix={`config-${key}`}
+        schema={widget.config}
+        value={instance.config}
+        disabled={!state.editable}
+        onCommit={(config) => actions.dispatch({ type: 'config', key, config })}
+        onValidity={(valid) => actions.setFormValidity(`config:${key}`, valid)}
+      />
+    </section>
+  );
+}
+
+/**
+ * The binding of each slot: its provider and the form of its query (the `query` of the capability,
+ * card 1.30). A new slot is bound to the mock of its capability (card 1.29), so the user can edit
+ * the query before a provider is selected; the selection of the provider is card 1.31.
+ */
+function DataSection({ instance, widget }: { instance: DraftInstance; widget: AnyWidget }) {
+  const slots = Object.entries(widget.data);
+  if (slots.length === 0) return null;
+  return (
+    <section className="form-section" aria-label="Data">
+      <h3>Data</h3>
+      {slots.map(([name, slot]) => {
+        const binding = instance.bindings[name];
+        const bindings: { item: DraftBinding; index: number | null }[] =
+          binding === undefined || binding === null ? [] : Array.isArray(binding) ? binding.map((item, index) => ({ item, index })) : [{ item: binding, index: null }];
+        return (
+          <div key={name} className="slot" role="group" aria-label={`Slot ${name}`}>
+            <h4>
+              {name} <span className="muted">({slot.capability.id})</span>
+            </h4>
+            {bindings.length === 0 ? <p className="muted">No provider.</p> : null}
+            {bindings.map(({ item, index }) => (
+              <QueryForm key={index ?? 'one'} instance={instance} slot={name} index={index} binding={item} schema={slot.capability.query} />
+            ))}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function QueryForm({ instance, slot, index, binding, schema }: { instance: DraftInstance; slot: string; index: number | null; binding: DraftBinding; schema: z.ZodType }) {
+  const { state, actions } = useDashboardEditor();
+  const { key } = instance;
+  // A slot name can have any character: a key from a list has no collision (slot "a-0" and item 0
+  // of slot "a" are two keys), and the ids of the fields come from useId.
+  const formKey = JSON.stringify(['query', key, slot, index]);
+  const idPrefix = `query${useId()}`;
+  return (
+    <div className="binding">
+      <p className="binding-provider">
+        Provider: <code>{binding.providerId}</code>
+      </p>
+      {formOf(schema).empty ? (
+        <p className="muted">This data has no query.</p>
+      ) : (
+        <SchemaFormView
+          idPrefix={idPrefix}
+          schema={schema}
+          value={binding.query}
+          disabled={!state.editable}
+          onCommit={(query) => actions.dispatch({ type: 'query', key, slot, index, query })}
+          onValidity={(valid) => actions.setFormValidity(formKey, valid)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The fields of the selected widget: layout and layer, the configuration form and the query form of each slot. */
 export function Inspector() {
   const { state } = useDashboardEditor();
   const instance = state.document.widgets.find((candidate) => candidate.key === state.selected);

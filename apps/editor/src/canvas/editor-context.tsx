@@ -29,10 +29,18 @@ export type DashboardEditorContextValue = {
      * controls, so the user sees that the document cannot change now. Selection still works.
      */
     readonly editable: boolean;
+    /**
+     * `true` while a form of the inspector shows a value that its Zod schema rejects (card 1.30).
+     * That value is not in the document; Save is disabled, so the user does not save the document
+     * and think that the typed value is saved.
+     */
+    readonly invalidForm: boolean;
   };
   readonly actions: {
     readonly dispatch: (action: EditorAction) => void;
     readonly save: () => Promise<void>;
+    /** A form tells whether its value is valid now; `formId` identifies the form. */
+    readonly setFormValidity: (formId: string, valid: boolean) => void;
   };
   readonly meta: {
     readonly dashboardId: string;
@@ -61,6 +69,7 @@ export function DashboardEditorProvider({ dashboard, registry, ctx, children }: 
   const client = useApiClient();
   const [state, dispatch] = useReducer(editorReducer, dashboard, initialEditorState);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ status: 'idle' });
+  const [invalidForms, setInvalidForms] = useState<ReadonlySet<string>>(() => new Set());
   const document = state.history.present;
 
   const save = useCallback(async () => {
@@ -74,6 +83,16 @@ export function DashboardEditorProvider({ dashboard, registry, ctx, children }: 
     }
   }, [client, dashboard.id, document]);
 
+  const setFormValidity = useCallback((formId: string, valid: boolean) => {
+    setInvalidForms((current) => {
+      if (current.has(formId) === !valid) return current;
+      const next = new Set(current);
+      if (valid) next.delete(formId);
+      else next.add(formId);
+      return next;
+    });
+  }, []);
+
   const value = useMemo<DashboardEditorContextValue>(() => {
     const editable = saveStatus.status !== 'saving';
     return {
@@ -85,13 +104,14 @@ export function DashboardEditorProvider({ dashboard, registry, ctx, children }: 
         dirty: isDirty(state),
         save: saveStatus,
         editable,
+        invalidForm: invalidForms.size > 0,
       },
       // The controls are disabled while the server saves; this also stops a change from a
       // keyboard shortcut in that time.
-      actions: { dispatch: editable ? dispatch : selectOnly(dispatch), save },
+      actions: { dispatch: editable ? dispatch : selectOnly(dispatch), save, setFormValidity },
       meta: { dashboardId: dashboard.id, registry, ctx, widgetOf: (widgetType) => registry.get(widgetType) },
     };
-  }, [document, state, saveStatus, save, dashboard.id, registry, ctx]);
+  }, [document, state, saveStatus, invalidForms, save, setFormValidity, dashboard.id, registry, ctx]);
 
   return <DashboardEditorContext value={value}>{children}</DashboardEditorContext>;
 }

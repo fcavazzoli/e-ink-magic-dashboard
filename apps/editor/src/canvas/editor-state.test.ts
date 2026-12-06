@@ -92,3 +92,30 @@ describe('the keys of new widgets', () => {
     expect(new Set(allKeys).size).toBe(3);
   });
 });
+
+describe('form changes (card 1.30)', () => {
+  const configOf = (state: EditorState) => state.history.present.widgets[0]?.config;
+  const queryOf = (state: EditorState) => (state.history.present.widgets[0]?.bindings['quote'] as { query: unknown } | undefined)?.query;
+
+  it('undo and redo cover a change of the configuration and of the query', () => {
+    const state = run(
+      { type: 'add', widget: price },
+      { type: 'config', key: 'new-1', config: { changeWindow: '7d' } },
+      { type: 'query', key: 'new-1', slot: 'quote', index: null, query: { symbol: 'BTC', currency: 'EUR' } },
+    );
+    expect(configOf(state)).toEqual({ changeWindow: '7d' });
+    expect(queryOf(state)).toEqual({ symbol: 'BTC', currency: 'EUR' });
+    const undone = editorReducer(state, { type: 'undo' });
+    expect(queryOf(undone)).toEqual({ symbol: 'BTC', currency: 'USD' });
+    expect(configOf(undone)).toEqual({ changeWindow: '7d' });
+    const twice = editorReducer(undone, { type: 'undo' });
+    expect(configOf(twice)).toEqual({ changeWindow: '24h' });
+    expect(queryOf(editorReducer(editorReducer(twice, { type: 'redo' }), { type: 'redo' }))).toEqual({ symbol: 'BTC', currency: 'EUR' });
+  });
+
+  it('the value that the instance already has makes no history entry and does not make the document dirty', () => {
+    const saved = run({ type: 'add', widget: price });
+    const state = editorReducer(saved, { type: 'config', key: 'new-1', config: { changeWindow: '24h' } });
+    expect(state).toBe(saved);
+  });
+});

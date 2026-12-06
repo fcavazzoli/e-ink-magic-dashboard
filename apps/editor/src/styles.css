@@ -211,14 +211,15 @@ button.primary {
   font-size: 1rem;
 }
 
-.field {
+/* The layout fields only: the rjsf forms also use the class `field`. */
+.fields > .field {
   display: grid;
   grid-template-columns: 5rem 1fr;
   align-items: center;
   margin-bottom: 0.375rem;
 }
 
-.field input {
+.fields > .field input {
   width: 6rem;
 }
 
@@ -249,4 +250,76 @@ button.primary {
 .unsaved-changes p {
   margin: 0;
   flex: 1;
+}
+
+/* --- Forms from schemas (card 1.30): the plain HTML of the default rjsf theme --- */
+
+.form-section {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #d2d2d7;
+}
+
+.form-section h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.form-section h4 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 0.875rem;
+}
+
+.form-section fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.form-section .form-group {
+  margin-bottom: 0.5rem;
+}
+
+.form-section label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.form-section input,
+.form-section select {
+  width: 100%;
+  max-width: 14rem;
+  box-sizing: border-box;
+}
+
+.form-section .field-description {
+  margin: 0.125rem 0;
+  color: #6e6e73;
+  font-size: 0.8125rem;
+}
+
+.form-section .has-error input,
+.form-section .has-error select {
+  border-color: #b3261e;
+  outline-color: #b3261e;
+}
+
+.form-section .error-detail {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: #8c1d18;
+  font-size: 0.8125rem;
+}
+
+.binding-provider {
+  margin: 0 0 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.form-blocked {
+  color: #8c1d18;
+  font-size: 0.875rem;
 }
