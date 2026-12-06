@@ -334,3 +334,30 @@ button.primary {
   color: #8c1d18;
   font-size: 0.875rem;
 }
+
+/* --- Server preview (card 1.32) --- */
+
+.preview {
+  margin-top: 1rem;
+}
+
+.preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.preview-bar h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.preview-image {
+  display: block;
+  outline: 1px solid #d2d2d7;
+}
+
+.preview-outdated {
+  opacity: 0.5;
+}

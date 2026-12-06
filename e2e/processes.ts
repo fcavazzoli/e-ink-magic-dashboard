@@ -55,11 +55,19 @@ const stopper = (child: ChildProcess) => async () => {
   await exited;
 };
 
-/** The built server with the file profile on `port` (development environment, no seed). */
-export async function startServer(options: { dataDir: string; port: number }): Promise<Running> {
+/**
+ * The built server with the file profile on `port` (development environment, no seed).
+ * `simulateHatE`: the 180 s refresh policy of the HAT (E) (card 1.32).
+ */
+export async function startServer(options: { dataDir: string; port: number; simulateHatE?: boolean }): Promise<Running> {
   const { child, output } = startProcess(process.execPath, [join(repoRoot, 'apps/server/dist/main.js')], {
     cwd: repoRoot,
-    env: { MAGICDASHBOARD_DATA_DIR: options.dataDir, MAGICDASHBOARD_PORT: String(options.port), NODE_ENV: 'development' },
+    env: {
+      MAGICDASHBOARD_DATA_DIR: options.dataDir,
+      MAGICDASHBOARD_PORT: String(options.port),
+      MAGICDASHBOARD_SIMULATE_HAT_E: String(options.simulateHatE ?? false),
+      NODE_ENV: 'development',
+    },
   });
   await waitForOk(`http://127.0.0.1:${options.port}/api/health`, child, output);
   return { output, stop: stopper(child) };

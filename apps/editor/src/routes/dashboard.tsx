@@ -11,12 +11,14 @@ import { DashboardEditorProvider } from '../canvas/editor-context';
 import { Inspector } from '../canvas/inspector';
 import { Toolbar } from '../canvas/toolbar';
 import { UnsavedChangesGuard } from '../canvas/unsaved-changes';
+import { PreviewPanel } from '../preview/preview-panel';
 import type { ProvidersResponse } from '../providers/provider-options';
 
 /**
- * One dashboard in the editor (card 1.29): the toolbar, the canvas and the fields of the
- * selected widget. The editor reads the dashboard one time: a later `dashboard.changed` (also
- * the one of its own save) does not replace the document that the user edits.
+ * One dashboard in the editor (card 1.29): the toolbar, the canvas, the fields of the selected
+ * widget and the server preview (card 1.32). The editor reads the dashboard one time: a later
+ * `dashboard.changed` (also the one of its own save) does not replace the document that the user
+ * edits.
  */
 function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
   // One render context for the editor session: the canvas does not draw again each minute.
@@ -37,6 +39,7 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
         <Canvas />
         <Inspector />
       </div>
+      <PreviewPanel />
     </DashboardEditorProvider>
   );
 }

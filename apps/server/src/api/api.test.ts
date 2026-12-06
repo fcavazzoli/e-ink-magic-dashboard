@@ -40,13 +40,13 @@ afterEach(async () => {
   await nodeFs.rm(widgetsDir, { recursive: true, force: true });
 });
 
-const configOf = (): ServerConfig => ({
+const configOf = (options: { simulateHatE?: boolean } = {}): ServerConfig => ({
   port: 0,
   bindHost: '127.0.0.1',
   allowedHosts: ['localhost', '127.0.0.1'],
   dataDir,
   profile: 'file',
-  simulateHatE: false,
+  simulateHatE: options.simulateHatE ?? false,
   environment: 'development',
 });
 
@@ -86,12 +86,12 @@ afterEach(async () => {
   open = [];
 });
 
-const make = async (options: { start?: boolean } = {}): Promise<Harness> => {
+const make = async (options: { start?: boolean; simulateHatE?: boolean } = {}): Promise<Harness> => {
   const clock = createFakeClock({ wall: WALL, bootId: 'boot-api' });
   const timers = createFakeTimers(clock);
   const chunks: string[] = [];
   const server = await createServer({
-    config: configOf(),
+    config: configOf({ simulateHatE: options.simulateHatE ?? false }),
     clock,
     timers,
     random: () => 0,
@@ -461,6 +461,75 @@ describe('POST /api/dashboards/:id/preview', () => {
     expect(completed).toEqual([]);
     expect((await nodeFs.readFile(join(dataDir, FRAME_FILE))).equals(frameBefore)).toBe(true);
     expect(h.server.store.dashboards.get(created.id as never)?.name).toBe('Prices');
+  });
+
+  it('with simulateHatE (180 s policy), previews in the cooldown answer at once and do not request, delay or reset a refresh', async () => {
+    const h = await make({ simulateHatE: true });
+    const completed: number[] = [];
+    h.server.bus.subscribe('refresh.completed', () => void completed.push(h.clock.monotonicNow()));
+    const advance = async (ms: number) => {
+      for (let done = 0; done < ms; done += S) {
+        h.timers.advance(S);
+        await flush(h.server);
+      }
+    };
+    const preview = async (name: string) => {
+      const response = await call(h.server, 'POST', `/api/dashboards/${WELCOME_DASHBOARD_ID}/preview?profile=file`, newBoard(name));
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toBe('image/png');
+      return response;
+    };
+    const displayState = async () => (await call(h.server, 'GET', '/api/display/state')).json() as unknown;
+
+    // The boot refresh of the welcome dashboard.
+    for (let second = 0; second < 60 && completed.length === 0; second += 1) await advance(S);
+    expect(completed).toHaveLength(1);
+    const firstAt = completed[0] as number;
+    const frameAfterFirst = await nodeFs.readFile(join(dataDir, FRAME_FILE));
+
+    // IDLE: previews (10 s after the refresh, so in the cooldown) answer with no time step, and
+    // the coordinator gets no request from them: no refresh comes in the next 200 s.
+    await advance(10 * S);
+    const idle = h.server.coordinator.state();
+    expect(idle).toEqual({ name: 'IDLE' });
+    const idleDisplay = await displayState();
+    await preview('One');
+    await preview('Two');
+    expect(h.server.coordinator.state()).toEqual(idle);
+    expect(await displayState()).toEqual(idleDisplay);
+    await advance(200 * S);
+    expect(completed).toHaveLength(1);
+    expect((await nodeFs.readFile(join(dataDir, FRAME_FILE))).equals(frameAfterFirst)).toBe(true);
+
+    // WAITING: a forced refresh 10 s after a new refresh waits for the cooldown. Previews in that
+    // time do not change the state or the next refresh time, and the refresh comes when the
+    // cooldown of the last real refresh ends, not 180 s after a preview.
+    await h.server.dispatch({ type: 'display.refresh' }, 'api');
+    for (let second = 0; second < 60 && completed.length === 1; second += 1) await advance(S);
+    expect(completed).toHaveLength(2);
+    const secondAt = completed[1] as number;
+    expect(secondAt - firstAt).toBeGreaterThanOrEqual(180 * S);
+    await advance(10 * S);
+    await h.server.dispatch({ type: 'display.refresh' }, 'api');
+    await flush(h.server);
+    const waiting = h.server.coordinator.state();
+    expect(waiting).toEqual({ name: 'WAITING' });
+    const waitingDisplay = await displayState();
+    await advance(60 * S);
+    const previewedAt = h.clock.monotonicNow();
+    await preview('Three');
+    await advance(S);
+    await preview('Four');
+    expect(h.server.coordinator.state()).toEqual(waiting);
+    expect(await displayState()).toEqual(waitingDisplay);
+    expect(completed).toHaveLength(2);
+    for (let second = 0; second < 200 && completed.length === 2; second += 1) await advance(S);
+    expect(completed).toHaveLength(3);
+    const thirdAt = completed[2] as number;
+    // The cooldown counts from the second refresh only (with the 1 s steps of the test).
+    expect(thirdAt - secondAt).toBeGreaterThanOrEqual(180 * S);
+    expect(thirdAt - secondAt).toBeLessThanOrEqual(181 * S);
+    expect(thirdAt - previewedAt).toBeLessThan(180 * S);
   });
 
   it('?profile=hat-e gets 422 because the HAT (E) work is deferred; an unknown profile gets 400; an invalid body gets 400', async () => {
