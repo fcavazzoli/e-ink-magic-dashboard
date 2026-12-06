@@ -85,7 +85,8 @@ describe('pnpm preview', () => {
   it('refuses an unknown widget and names the widgets of the registry', async () => {
     const { files, stderr, deps } = memory();
     expect(await runPreviewCli(['nope'], deps)).toBe(2);
-    expect(stderr.join('\n')).toContain('The registry has: device-status, price, welcome');
+    // The list comes from the registry, so a widget that a PR adds is also in it (card 1.37).
+    expect(stderr.join('\n')).toContain(`The registry has: ${registry.list().map((widget) => widget.id).join(', ')}`);
     expect(files.size).toBe(0);
   });
 });

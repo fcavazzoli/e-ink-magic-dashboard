@@ -36,7 +36,9 @@
         "tests/**", "tools/**", "vitest.config.ts", "eslint.config.js", "pnpm-workspace.yaml", "apps/*/package.json", "packages/*/package.json",
         "packages/*/src/**", "packages/*/plugins.snapshot.json", "packages/*/tsconfig*.json",
         "packages/fonts/**", "!packages/fonts/dist/**", "!packages/fonts/node_modules/**", "!packages/fonts/.turbo/**",
-        "packages/display/src/**", "apps/**/assets/**", "packages/**/assets/**"
+        "packages/display/src/**", "apps/**/assets/**", "packages/**/assets/**",
+        "docs/**", "!docs/research/**", "*.md", "LICENSE", ".github/**", "package.json", "pnpm-lock.yaml",
+        "apps/*/src/**", "apps/*/scripts/**", "apps/*/*.ts"
       ]
     }
   }

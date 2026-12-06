@@ -477,6 +477,8 @@ export default defineProvider(manifest, {
 6. Each `assets/` folder declares the license of its files (branded logos, icons, OFL fonts). CI checks it.
 7. The PR includes preview screenshots. `docs/plugins.md` and `CONTRIBUTING.md` explain all of this with `price` as the example.
 
+> **Note (2026-12-06, card 1.37):** the commands are `pnpm gen widget|provider|capability <id>`, not `pnpm turbo gen` (ADR-0018, row "Plugin generators"), and the widgets use the `el()` element helper of their folder, not JSX. [`docs/plugins.md`](../plugins.md) and [`CONTRIBUTING.md`](../../CONTRIBUTING.md) describe the commands and the code that exist, with a new widget of `market.quote` as the example. There is no CI and no gitleaks: the checks are local. These are **[PROPOSED]** defaults ([ADR-0018](0018-phase-1-implementation-defaults.md), rows "Contributor documents" to "Repository tests and new plugins").
+
 ## Consequences
 
 - A widget is a folder with a component and a schema. The example data comes from the capability.

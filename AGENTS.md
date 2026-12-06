@@ -39,7 +39,7 @@ Widgets and providers are **plugins**: any dev can add one with a PR that makes 
 
 ## Widgets and providers (plugins)
 
-Full guide: [ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md) (and `docs/plugins.md` when it exists).
+Full guide for contributors: [`docs/plugins.md`](docs/plugins.md) (card 1.37). The design: [ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md). Widgets use the `el()` element helper of their folder, not JSX.
 
 - **A widget is a folder** in `packages/widgets/src/<id>/`. **A provider** is a folder in `packages/providers/src/<id>/`. Make them with `pnpm gen widget|provider|capability <id>` (card 1.36). This command also registers them in alphabetical order and adds the entry to `plugins.snapshot.json`. A new widget has no golden images: run `pnpm golden:update` after it (its golden test fails with `golden-missing` until then). A new capability needs a review by the maintainer. `pnpm turbo gen` is not available: `@turbo/gen` needs an `allowBuilds` entry for `esbuild` (ADR-0018, row "Plugin generators").
 - **Widgets:** a pure function `({ data, config, size, theme, assets, ctx }) → JSX` that obeys the Satori rules of ADR-0011 (inline styles, `<img>` with a size, only fonts from `packages/fonts`, [ADR-0016](docs/adr/0016-fonts-and-themes.md)). No hooks, no state, no network, no Node APIs, no `Date` (use `ctx.now` and `fmt`), no `dangerouslySetInnerHTML`, no imports of other widgets. Each slot arrives as a `SlotState` (unbound/loading/ok/stale/error). In a required slot, the widget sees only ok/stale. Images come only through `assets`. Colors come only from `theme` tokens.
@@ -87,7 +87,7 @@ pnpm --filter @magicdashboard/widgets test <id>  # the tests of one widget, with
 pnpm golden:update                          # make the golden images again in the pinned container (needs Docker, card 1.35)
 pnpm gen widget <id> [--capability <id>]    # make and register a widget (also: gen provider <id> [--capability <id>] [--host <host>], gen capability <id>; card 1.36)
 pnpm preview <widget>                       # PNGs of a widget with its examples at the min, default and max sizes, in .preview/<widget>/; --config <json> for its configuration (card 1.36)
-pnpm record <provider>                      # record redacted responses to recordings/<capability>.jsonl; credential from MAGICDASHBOARD_RECORD_TOKEN or --token-file (card 1.36)
+pnpm record <provider>                      # record redacted responses to recordings/<capability>.jsonl; credential from MAGICDASHBOARD_RECORD_TOKEN, --token-env or --token-file (card 1.36)
 pnpm golden:check                           # compare the golden images in the container; a failure writes the diff to .golden-diff/<id>/
 pnpm --filter @magicdashboard/editor dev    # the editor with Vite and HMR on http://localhost:5173, /api forwarded to the server (card 1.28)
 pnpm e2e                                    # build, then the Playwright E2E tests of e2e/ (card 1.28); not part of pnpm turbo test
@@ -133,7 +133,9 @@ pnpm turbo gen widget|provider|capability   # blocked: @turbo/gen depends on esb
 - **Do not sign commits** in this repo (`commit.gpgsign false`).
 - Push over SSH with the alias `github.com-fcavazzoli`: `git push git@github.com-fcavazzoli:fcavazzoli/e-ink-magic-dashboard.git <branch>`. The 1Password keys authenticate with a different account that has no write permission.
 - One branch for each card. Commits in English with a conventional prefix (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
-- The description of each PR states: **scope, changed contract, tests, hardware risk and acceptance criteria** (RFP §19.15). If the PR touches a decision, it links the ADR. A widget or provider PR includes screenshots from `pnpm preview`.
+- The description of each PR states: **scope, changed contract, tests, hardware risk and acceptance criteria** (RFP §19.15). If the PR touches a decision, it links the ADR. A widget or provider PR includes screenshots from `pnpm preview`. The template is [`.github/pull_request_template.md`](.github/pull_request_template.md); the rules for contributors are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- [`.github/CODEOWNERS`](.github/CODEOWNERS) names the maintainer for capabilities, providers, plugin snapshots, dependencies, the security areas and `docs/adr/`. It enforces nothing: there is no branch protection (card 1.37).
+- A change to an asset, a trust boundary or a security control updates [`docs/security/threat-model.md`](docs/security/threat-model.md) in the same PR.
 
 ## Available skills
 

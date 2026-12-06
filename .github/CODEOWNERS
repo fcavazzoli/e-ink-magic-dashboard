@@ -1,0 +1,49 @@
+# Code owners (card 1.37) [PROPOSED, ADR-0018, row "CODEOWNERS"].
+#
+# GitHub requests a review from the owner when a PR changes one of these paths. LIMIT: this file
+# enforces nothing alone. A review of a code owner is required only when branch protection of
+# `master` has "Require review from Code Owners", and the repository has no branch protection now
+# (owner decision pending). Until then, the review of the maintainer is the only control on these
+# paths, also for the plugin check of card 1.35 (a PR that removes a plugin and its entry in
+# `plugins.snapshot.json` passes `pnpm turbo test`). See CONTRIBUTING.md.
+#
+# The last matching line wins. Each line names the maintainer; there is no default owner, so a
+# widget PR (packages/widgets/src/<id>/) gets the normal review only.
+
+# Capabilities: the contract between all widgets and all providers (ADR-0011).
+/packages/capabilities/                     @fcavazzoli
+
+# Providers: trusted code in the server process, next to the secrets (ADR-0011).
+/packages/providers/                        @fcavazzoli
+
+# Plugin check: a removed entry removes a plugin from saved dashboards (ADR-0011, card 1.35).
+/packages/widgets/plugins.snapshot.json     @fcavazzoli
+/packages/providers/plugins.snapshot.json   @fcavazzoli
+/packages/plugin-testing/                   @fcavazzoli
+
+# Supply chain: install scripts (allowBuilds), the lockfile and the dependencies (ADR-0001).
+/pnpm-workspace.yaml                        @fcavazzoli
+/pnpm-lock.yaml                             @fcavazzoli
+package.json                                @fcavazzoli
+
+# Security areas. The vault, the connections and the authentication do not exist yet: ADR-0006
+# is Pending. These are the paths that exist now: the API checks (Host, Origin, rate limit, CSP,
+# auth hook), the HTTP client of the providers, the redaction of the logs, the SDK parts that
+# apply credentials, and the recording tool that redacts them.
+/apps/server/src/api/                       @fcavazzoli
+/apps/server/src/http/                      @fcavazzoli
+/apps/server/src/logger/                    @fcavazzoli
+/apps/server/scripts/record*                @fcavazzoli
+/apps/editor/dev-csp.ts                     @fcavazzoli
+/packages/sdk/src/provider/                 @fcavazzoli
+/packages/sdk/src/manifest/                 @fcavazzoli
+
+# The lint rules that enforce the plugin limits (ESLint is not a security boundary, ADR-0011).
+/eslint.config.js                           @fcavazzoli
+/tools/eslint/                              @fcavazzoli
+
+# Decisions and the rules of the project.
+/docs/adr/                                  @fcavazzoli
+/docs/security/                             @fcavazzoli
+/AGENTS.md                                  @fcavazzoli
+/.github/                                   @fcavazzoli

@@ -41,6 +41,21 @@ const tsc = (project: string) =>
 const gen = (...args: string[]) => run([join(copy, 'tools/gen/gen.ts'), ...args]);
 const read = (path: string) => readFileSync(join(copy, path), 'utf8');
 
+// The registries of the copy also have the plugins of the branch (a contributor PR adds one), so
+// the checks look at the order of the generated lines, not at the lines next to them (card 1.37).
+/** Each part is in `text`, and each one is after the part before it. */
+const expectInOrder = (text: string, parts: readonly string[]): void => {
+  expect(parts.filter((part) => !text.includes(part))).toEqual([]);
+  const at = parts.map((part) => text.indexOf(part));
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+};
+/** The ids of a `plugins.snapshot.json` list: they are in alphabetical order and include `ids`. */
+const expectSnapshotIds = (entries: readonly { id: string }[], ids: readonly string[]): void => {
+  const all = entries.map((entry) => entry.id);
+  expect(all).toEqual([...all].sort());
+  expect(all).toEqual(expect.arrayContaining([...ids]));
+};
+
 type VitestReport = { testResults: { assertionResults: { title: string; status: string; failureMessages: string[] }[] }[] };
 /** Runs Vitest in one package of the copy, and gives each test with its status. */
 const vitest = (pkg: string, ...filters: string[]): VitestReport['testResults'][number]['assertionResults'] => {
@@ -73,46 +88,48 @@ describe('pnpm gen in a copy of the repo', () => {
     const capability = gen('capability', 'energy.reading');
     ok(capability);
     expect(capability.output).toMatch(/review by the maintainer/);
-    expect(read('packages/capabilities/src/index.ts')).toContain(
-      "export { deviceInfo } from './device-info.js';\nexport { energyReading } from './energy-reading.js';\nexport { marketQuote } from './market-quote.js';",
-    );
+    expectInOrder(read('packages/capabilities/src/index.ts'), [
+      "export { deviceInfo } from './device-info.js';\n",
+      "export { energyReading } from './energy-reading.js';\n",
+      "export { marketQuote } from './market-quote.js';\n",
+    ]);
     tsc('packages/capabilities/tsconfig.build.json');
 
     // A widget of the new capability: between `device-status` and `price`.
     const widget = gen('widget', 'gauge', '--capability', 'energy.reading');
     ok(widget);
     expect(widget.output).toMatch(/pnpm golden:update/);
-    expect(read('packages/widgets/src/index.ts')).toContain(
-      "import deviceStatus from './device-status/index.js';\nimport gauge from './gauge/index.js';\nimport price from './price/index.js';",
-    );
+    expectInOrder(read('packages/widgets/src/index.ts'), [
+      "import deviceStatus from './device-status/index.js';\n",
+      "import gauge from './gauge/index.js';\n",
+      "import price from './price/index.js';\n",
+    ]);
     // A widget with the default capability (`market.quote`, a query with values): between `price` and `welcome`.
     ok(gen('widget', 'ticker'));
-    expect(read('packages/widgets/src/index.ts')).toContain('= [\n  deviceStatus,\n  gauge,\n  price,\n  ticker,\n  welcome,\n];');
-    expect(JSON.parse(read('packages/widgets/plugins.snapshot.json'))).toEqual({
-      widgets: [
-        { id: 'device-status', version: 1 },
-        { id: 'gauge', version: 1 },
-        { id: 'price', version: 1 },
-        { id: 'ticker', version: 1 },
-        { id: 'welcome', version: 1 },
-      ],
-    });
+    expectInOrder(read('packages/widgets/src/index.ts'), ['= [\n', '  deviceStatus,\n', '  gauge,\n', '  price,\n', '  ticker,\n', '  welcome,\n', '];']);
+    const widgetSnapshot = JSON.parse(read('packages/widgets/plugins.snapshot.json')) as { widgets: { id: string }[] };
+    expect(widgetSnapshot.widgets).toEqual(expect.arrayContaining([{ id: 'gauge', version: 1 }, { id: 'ticker', version: 1 }]));
+    expectSnapshotIds(widgetSnapshot.widgets, ['device-status', 'gauge', 'price', 'ticker', 'welcome']);
 
-    // A provider of the new capability: the first one of the registry.
+    // A provider of the new capability.
     const provider = gen('provider', 'energy-meter', '--capability', 'energy.reading', '--host', 'api.energy.example');
     ok(provider);
     expect(read('packages/providers/src/index.ts')).toContain("import energyMeter from './energy-meter/index.js';");
-    expect(JSON.parse(read('packages/providers/plugins.snapshot.json'))).toEqual({ providers: [{ id: 'energy-meter', provides: ['energy.reading'] }] });
+    expect((JSON.parse(read('packages/providers/plugins.snapshot.json')) as { providers: unknown[] }).providers).toEqual(
+      expect.arrayContaining([{ id: 'energy-meter', provides: ['energy.reading'] }]),
+    );
     expect(read('packages/providers/src/energy-meter/recordings/energy-reading.jsonl')).toContain('"url":"https://api.energy.example/v1/energy.reading"');
     // A provider with the defaults (`market.quote`, `api.example.com`): its recording has the query of the example. It sorts before `energy-meter`.
     ok(gen('provider', 'coin-quotes'));
-    expect(read('packages/providers/src/index.ts')).toContain('= [\n  coinQuotes,\n  energyMeter,\n];');
-    expect(JSON.parse(read('packages/providers/plugins.snapshot.json'))).toEqual({
-      providers: [
+    expectInOrder(read('packages/providers/src/index.ts'), ['= [\n', '  coinQuotes,\n', '  energyMeter,\n', '];']);
+    const providerSnapshot = JSON.parse(read('packages/providers/plugins.snapshot.json')) as { providers: { id: string }[] };
+    expect(providerSnapshot.providers).toEqual(
+      expect.arrayContaining([
         { id: 'coin-quotes', provides: ['market.quote'] },
         { id: 'energy-meter', provides: ['energy.reading'] },
-      ],
-    });
+      ]),
+    );
+    expectSnapshotIds(providerSnapshot.providers, ['coin-quotes', 'energy-meter']);
     expect(read('packages/providers/src/coin-quotes/recordings/market-quote.jsonl')).toContain('"url":"https://api.example.com/v1/market.quote?symbol=BTC&currency=USD"');
 
     // They compile and pass the lint of the repo (widget and provider rules, boundaries).
@@ -144,7 +161,7 @@ describe('pnpm gen in a copy of the repo', () => {
     expect(others.filter((test) => test.status !== 'passed')).toEqual([]);
 
     // The provider: the provider kit with the generated recording and the registry tests pass.
-    const providerTests = vitest('packages/providers');
+    const providerTests = vitest('packages/providers', 'src/energy-meter/', 'src/coin-quotes/', 'src/index.test.ts');
     const providerKit = 'gives valid data from its recording, normalizes 401, 429 and a timeout, and requests only its hosts';
     expect(providerTests.filter((test) => test.title === providerKit)).toHaveLength(2);
     expect(providerTests.filter((test) => test.status !== 'passed')).toEqual([]);
