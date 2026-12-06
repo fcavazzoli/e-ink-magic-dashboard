@@ -63,8 +63,8 @@ Measured on the Pi of tano, 2026-12-04.
 | USB Wi-Fi adapter (model, AP support) | Realtek RTL8188CUS (0bda:8176), 2.4 GHz only, AP mode supported; NetworkManager 1.52.1 with dnsmasq-base 2.91, no hostapd |
 | 7" LCD (model, DSI/HDMI interface, resolution) | Not detected: fb0 is vc4drmfb 1920x1080 16 bpp on HDMI-A-1 (an HDMI screen). Model still to identify |
 | 5 V power supply (measured current rating) | Not measured. `vcgencmd get_throttled` = `0x50000`: under-voltage and throttling occurred since boot. Use a better supply (2.5 A or more) |
-| HAT (E) revision | — (HAT work parked) |
-| Measured panel colors (`measuredRgb`) | — (HAT work parked) |
+| HAT (E) revision | — (not recorded yet) |
+| Measured panel colors (`measuredRgb`) | — (not measured yet: card 0.5; until then `measuredRgb` = `nominalRgb`) |
 
 ### Software on the Pi (measured 2026-12-04)
 

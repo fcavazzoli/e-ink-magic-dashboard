@@ -21,7 +21,7 @@ The RFP prohibits an invented encoding: first, reproduce the official demo. The 
 | Refresh sequence | `0x04` power on → `0x12` refresh → `0x02` power off |
 | Sleep | `0x07 0xA5`, wait 2 s, cut `PWR` |
 | Pins | RST 17, DC 25, CS 8 (CE0), BUSY 24, **PWR 18**, confirmed against `epdconfig.py`; active SPI also reserves CE1 (GPIO 7). Full list: [pinout](../hardware/pinout.md) |
-| Refresh time | The sources do not agree: 12 s (product page), ~25 s (wiki), ~19–20 s measured by a user on the Core Electronics forum. **Measure it in Phase 0** |
+| Refresh time | The sources do not agree: 12 s (product page), ~25 s (wiki), ~19–20 s measured by a user on the Core Electronics forum. **Measure it in Phase 0.** Measured on our panel: about 30.3 s with the driver default (see "Measured on the panel") |
 | Partial refresh | The official driver does not implement it. The window command `0x83` exists on the sibling panel, not tested on the HAT (E): see [ADR-0017](0017-prepare-partial-refresh.md) |
 | "24 bits" in the wiki | Refers only to the input BMP of the demo |
 
@@ -42,6 +42,20 @@ The RFP prohibits an invented encoding: first, reproduce the official demo. The 
 2. Test `spi-device` on Node 22 armhf: it compiles in the CI container, loads on the Pi and sends the 192 KB buffer in chunks (card 0.8).
 3. Show an image with 6 stripes, one for each color, and **measure the real colors** (photo with fixed white balance, or colorimeter). Store `measuredRgb`.
 4. Store as a fixture a known index buffer and the bytes that the driver packs (`getbuffer` with an image that has only colors of the nominal palette), in `packages/display/src/hat-e/__fixtures__/` **[PROPOSED]**. `measuredRgb` goes in `packages/display/src/hat-e/measured.json` **[PROPOSED]**.
+
+## Measured on the panel
+
+Note (2026-12-06). These are facts from tano's own clock on the real panel (2026-12-03). They are not decisions.
+
+| Setting | One full refresh | Whole update |
+|---|---|---|
+| Driver default (register `0x30` = `0x03`) | about 30.3 s | about 34 s |
+| "FAST" (register `0x30` = `0x07`) | about 15.3 s | about 18.6 s |
+
+- tano found the colors fine in FAST.
+- The Pi reported under-voltage during these runs. Check the power supply (card 0.2) before more measurements.
+- Card 3.2 can use FAST as an option **[PROPOSED]** ([ADR-0018](0018-phase-1-implementation-defaults.md), row "HAT (E) refresh mode for card 3.2"). The driver default stays the reference until card 3.2 decides. The BUSY timeout must be longer than the slowest measured refresh.
+- The encoding of this ADR is validated: the `getbuffer` bytes of the official driver (card 0.6 fixture, 2026-12-06) are equal to the output of `packNibbles` (card 3.1).
 
 ## Open questions
 

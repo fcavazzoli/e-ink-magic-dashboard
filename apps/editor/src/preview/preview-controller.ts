@@ -3,7 +3,7 @@ import { ApiError, type ApiClient } from '../api/api-client';
 /**
  * The server preview of the dashboard editor (card 1.32) [PROPOSED, ADR-0018, row "Editor server
  * preview"]. The editor sends the document as it is now (also unsaved) to
- * `POST /api/dashboards/:id/preview?profile=file` and shows the PNG of the answer through a
+ * `POST /api/dashboards/:id/preview?profile=<file|hat-e>` and shows the PNG of the answer through a
  * `blob:` URL (the strict CSP allows `img-src blob:`). The controller owns each URL that it makes:
  * it revokes the URL of the previous image when a new image replaces it, and when the panel
  * closes.
@@ -15,6 +15,8 @@ export type PreviewImage = {
   readonly url: string;
   /** The JSON of the body that the server rendered: the panel compares it with the document of now. */
   readonly body: string;
+  /** The profile of the image: the panel compares it with the profile that the user selected. */
+  readonly profile: PreviewProfile;
 };
 
 export type PreviewState = {
@@ -23,7 +25,7 @@ export type PreviewState = {
     | { readonly status: 'idle' }
     | { readonly status: 'loading' }
     /** `body`: the JSON of the body of the failed request: the panel shows the error only while the document is the same. */
-    | { readonly status: 'error'; readonly error: ApiError; readonly body: string };
+    | { readonly status: 'error'; readonly error: ApiError; readonly body: string; readonly profile: PreviewProfile };
 };
 
 export type ObjectUrls = {
@@ -35,7 +37,7 @@ export type PreviewController = {
   state(): PreviewState;
   subscribe(listener: () => void): () => void;
   /** Requests the preview of `body` (the write body of the document). Only the answer of the last request shows. */
-  request(dashboardId: string, body: unknown): Promise<void>;
+  request(dashboardId: string, body: unknown, profile: PreviewProfile): Promise<void>;
   /**
    * The panel is on the screen: the result closes it (it revokes the URL and drops the image).
    * An answer that comes while the panel is closed makes no URL.
@@ -43,10 +45,15 @@ export type PreviewController = {
   attach(): () => void;
 };
 
-/** The only profile of the preview now: `hat-e` gets 422 `profile_deferred` (the HAT (E) work is parked). */
-export const PREVIEW_PROFILE = 'file';
+/**
+ * The profiles of the preview: `file` (free RGB) and `hat-e` (the frame quantized to the 6 colors
+ * of the HAT (E), each painted with its measured color; card 1.32).
+ */
+export const PREVIEW_PROFILES = ['file', 'hat-e'] as const;
+export type PreviewProfile = (typeof PREVIEW_PROFILES)[number];
 
-export const previewPath = (dashboardId: string): string => `/api/dashboards/${encodeURIComponent(dashboardId)}/preview?profile=${PREVIEW_PROFILE}`;
+export const previewPath = (dashboardId: string, profile: PreviewProfile): string =>
+  `/api/dashboards/${encodeURIComponent(dashboardId)}/preview?profile=${profile}`;
 
 const IDLE: PreviewState = { image: null, request: { status: 'idle' } };
 
@@ -69,22 +76,22 @@ export function createPreviewController(deps: { client: Pick<ApiClient, 'sendFor
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    request: async (dashboardId, body) => {
+    request: async (dashboardId, body, profile) => {
       latest += 1;
       const id = latest;
       const json = JSON.stringify(body);
       set({ ...state, request: { status: 'loading' } });
       let blob: Blob;
       try {
-        blob = await deps.client.sendForImage(previewPath(dashboardId), body);
+        blob = await deps.client.sendForImage(previewPath(dashboardId, profile), body);
       } catch (error) {
-        if (id === latest && attached > 0) set({ ...state, request: { status: 'error', error: toApiError(error), body: json } });
+        if (id === latest && attached > 0) set({ ...state, request: { status: 'error', error: toApiError(error), body: json, profile } });
         return;
       }
       // An older answer never replaces a newer one, and a closed panel keeps no URL.
       if (id !== latest || attached === 0) return;
       const previous = state.image;
-      const image: PreviewImage = { url: deps.urls.create(blob), body: json };
+      const image: PreviewImage = { url: deps.urls.create(blob), body: json, profile };
       set({ image, request: { status: 'idle' } });
       if (previous !== null) deps.urls.revoke(previous.url);
     },

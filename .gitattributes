@@ -1,0 +1,3 @@
+# Binary files: no text detection, no end-of-line conversion.
+*.bin binary
+*.png binary

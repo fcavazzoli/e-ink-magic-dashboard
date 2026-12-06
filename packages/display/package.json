@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -15,7 +18,7 @@
   },
   "scripts": {
     "build": "tsc --project tsconfig.build.json",
-    "typecheck": "tsc --project tsconfig.json --noEmit && tsc --project src/adapters/tsconfig.json",
+    "typecheck": "tsc --project tsconfig.json --noEmit && tsc --project src/adapters/tsconfig.json && tsc --project src/hat-e/tsconfig.driver-fixture.json",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests"
   },

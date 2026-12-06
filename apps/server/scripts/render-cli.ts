@@ -4,12 +4,12 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { canonicalJson } from '@magicdashboard/capabilities';
 import { readInstance, resolveSlots, validateDashboardWrite, type ProviderCatalog } from '@magicdashboard/core';
-import { fileProfile } from '@magicdashboard/display';
+import { encodeFramePng, encodeIndexedFramePng, fileProfile, hatE } from '@magicdashboard/display';
 import { loadFonts, renderDashboard } from '@magicdashboard/renderer';
 import { resvgRasterize } from '@magicdashboard/renderer/resvg';
 import { mockProviders, runProvider, systemTimers, type AnyProvider, type HttpClient, type Timers } from '@magicdashboard/sdk/provider';
 import type { AnyCapability, Assets, WidgetRegistry } from '@magicdashboard/sdk/widget';
-import { dashboardSchema, type Clock, type Ctx, type Dashboard, type Frame, type Snapshot, type SnapshotKey } from '@magicdashboard/types';
+import { dashboardSchema, type Clock, type Ctx, type Dashboard, type Frame, type Snapshot, type SnapshotKey, type Theme } from '@magicdashboard/types';
 import { registry as widgetRegistry } from '@magicdashboard/widgets';
 
 // The `pnpm render <dashboard.json> --now <iso>` CLI (card 1.13) [PROPOSED, ADR-0018:
@@ -18,16 +18,24 @@ import { registry as widgetRegistry } from '@magicdashboard/widgets';
 // profile `encode`. It uses only the pure part of the profile: it never makes an adapter
 // (lint of card 1.4), and it never touches a display.
 
-export const usage = `Usage: pnpm render <dashboard.json> --now <iso> [--out <file.png>] [--profile file] [--locale <bcp47>] [--time-zone <iana>]
+export const usage = `Usage: pnpm render <dashboard.json> --now <iso> [--out <file.png>] [--profile file|hat-e] [--locale <bcp47>] [--time-zone <iana>]
 
   --now        The wall-clock time of the render, ISO 8601 with Z or an offset (for example 2026-12-04T12:00:00Z). Required.
   --out        The PNG to write. Default: <dashboard file name>.png in the current folder.
-  --profile    The display profile. Only "file" (free RGB PNG) exists now.
+  --profile    The display profile: "file" (free RGB PNG, the default) or "hat-e" (the HAT (E) preview:
+               the frame quantized to the 6 panel colors, each painted with its measured color).
   --locale     The locale of the widgets (BCP 47). Default: en-US.
   --time-zone  The time zone of the widgets (IANA). Default: UTC.`;
 
-/** The profiles of the CLI. `hat-e` is deferred: the HAT (E) work is parked (card 1.7, ADR-0018). */
-const profiles = { file: fileProfile } as const;
+/**
+ * The profiles of the CLI: the theme to draw with and the PNG of the final frame. `hat-e` is
+ * the preview of the panel (card 1.13; ADR-0018, row "`hat-e` preview as PNG"): `toPalette`,
+ * then each panel code painted with its `measuredRgb`. Only pure parts: never a display.
+ */
+const profiles: { readonly [id in 'file' | 'hat-e']: { readonly theme: Theme; readonly png: (frame: Frame) => Uint8Array } } = {
+  file: { theme: fileProfile.theme, png: (frame) => encodeFramePng(fileProfile.toPalette(frame)) },
+  'hat-e': { theme: hatE.theme, png: (frame) => encodeIndexedFramePng(hatE.toPalette(frame)) },
+};
 type ProfileId = keyof typeof profiles;
 
 export type RenderArgs = {
@@ -58,12 +66,8 @@ export const parseNow = (value: string): number | null => {
   return Number.isNaN(ms) ? null : ms;
 };
 
-const profileOf = (value: string): ProfileId | string => {
-  if (value === 'hat-e') {
-    return 'The profile "hat-e" is not available: the HAT (E) work is deferred (card 1.7, ADR-0018), so there is no HAT E palette or toPalette. Use --profile file.';
-  }
-  return Object.hasOwn(profiles, value) ? (value as ProfileId) : `Unknown profile "${value}". Available profiles: ${Object.keys(profiles).join(', ')}.`;
-};
+const profileOf = (value: string): ProfileId | string =>
+  Object.hasOwn(profiles, value) ? (value as ProfileId) : `Unknown profile "${value}". Available profiles: ${Object.keys(profiles).join(', ')}.`;
 
 /**
  * Reads the command line. Relative paths are resolved from `cwd` (the folder where the user
@@ -272,7 +276,7 @@ export const renderFile = async (args: RenderArgs, deps: RenderDeps = {}): Promi
     // The error can contain secrets: only the instance id goes to the output.
     onTileError: (instanceId) => deps.warn?.(`The widget ${instanceId} failed: its box shows the error tile.`),
   });
-  return { frame, bytes: profile.encode(profile.toPalette(frame)) };
+  return { frame, bytes: profile.png(frame) };
 };
 
 export type CliIo = {

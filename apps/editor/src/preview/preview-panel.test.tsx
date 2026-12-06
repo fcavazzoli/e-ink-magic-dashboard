@@ -2,13 +2,22 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '../api/api-client';
-import type { PreviewState } from './preview-controller';
+import type { PreviewProfile, PreviewState } from './preview-controller';
 import { PreviewView } from './preview-panel';
 
-const render = (state: PreviewState, options: { current?: string; invalidForm?: boolean } = {}) =>
-  renderToStaticMarkup(<PreviewView state={state} current={options.current ?? '{}'} invalidForm={options.invalidForm ?? false} onRequest={() => undefined} />);
+const render = (state: PreviewState, options: { current?: string; profile?: PreviewProfile; invalidForm?: boolean } = {}) =>
+  renderToStaticMarkup(
+    <PreviewView
+      state={state}
+      current={options.current ?? '{}'}
+      profile={options.profile ?? 'file'}
+      invalidForm={options.invalidForm ?? false}
+      onRequest={() => undefined}
+      onProfileChange={() => undefined}
+    />,
+  );
 
-const image = { url: 'blob:http://localhost/1', body: '{}' };
+const image = { url: 'blob:http://localhost/1', body: '{}', profile: 'file' as const };
 
 describe('the server preview panel', () => {
   it('shows the PNG of the server from its blob: URL at 800×480', () => {
@@ -20,7 +29,14 @@ describe('the server preview panel', () => {
   it('marks an image of an earlier version of the document', () => {
     const html = render({ image, request: { status: 'idle' } }, { current: '{"name":"Changed"}' });
     expect(html).toContain('class="preview-image preview-outdated"');
-    expect(html).toContain('The dashboard changed after this preview.');
+    expect(html).toContain('The dashboard or the profile changed after this preview.');
+  });
+
+  it('offers the file and the HAT (E) profiles, and marks an image of the other profile as out of date', () => {
+    const html = render({ image, request: { status: 'idle' } }, { profile: 'hat-e' });
+    expect(html).toContain('<option value="file">File (RGB)</option>');
+    expect(html).toMatch(/<option value="hat-e" selected="">HAT \(E\): the 6 colors of the panel<\/option>/);
+    expect(html).toContain('class="preview-image preview-outdated"');
   });
 
   it('says that a new preview loads while the last image stays on the screen', () => {
@@ -37,17 +53,17 @@ describe('the server preview panel', () => {
     expect(blocked).toContain('Correct the value in the form before you request a preview.');
   });
 
-  it('shows the error of the server, for example the 422 of the deferred HAT (E) profile', () => {
-    const error = new ApiError(422, 'profile_deferred', 'the HAT (E) work is deferred');
-    const html = render({ image: null, request: { status: 'error', error, body: '{}' } });
+  it('shows the error of the server, for example a 400 of an unknown profile', () => {
+    const error = new ApiError(400, 'unknown_profile', 'the profile must be one of: file, hat-e');
+    const html = render({ image: null, request: { status: 'error', error, body: '{}', profile: 'file' } });
     expect(html).toContain('role="alert"');
-    expect(html).toContain('the HAT (E) work is deferred');
-    expect(html).toContain('<code>profile_deferred</code>');
+    expect(html).toContain('the profile must be one of: file, hat-e');
+    expect(html).toContain('<code>unknown_profile</code>');
   });
 
   it('does not show the error of a request after the user changed the document', () => {
     const error = new ApiError(400, 'invalid_dashboard', 'the dashboard is not valid');
-    const html = render({ image: null, request: { status: 'error', error, body: '{"name":""}' } }, { current: '{"name":"Fixed"}' });
+    const html = render({ image: null, request: { status: 'error', error, body: '{"name":""}', profile: 'file' } }, { current: '{"name":"Fixed"}' });
     expect(html).not.toContain('role="alert"');
     expect(html).not.toContain('the dashboard is not valid');
   });

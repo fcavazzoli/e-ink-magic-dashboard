@@ -1,10 +1,16 @@
 // @magicdashboard/display, entry "." (pure, works in the browser): the display contract of
-// ADR-0012, `diffBounds`, the file profile and its theme, and the HAT E refresh policy (only
-// the policy: card 1.13b, `simulateHatE`). Future work: the LCD and HAT E profiles, palettes
-// and `toPalette` (the HAT E parts of card 1.7 are deferred, ADR-0018). The adapters are in
-// the entry "./adapters" (server only): this entry never exports them.
+// ADR-0012, `diffBounds`, the file profile and its theme, and the pure parts of the HAT (E)
+// profile (card 1.7: palette, theme, `toPalette`, `packNibbles`, refresh policy, and the
+// painter of the preview). Future work: the LCD profile. The adapters are in the entry
+// "./adapters" (server only): this entry never exports them. The HAT (E) adapter is card 3.2.
 export { diffBounds } from './diff.js';
 export { encodeFramePng, fileProfile } from './file-profile.js';
+export { packNibbles } from './hat-e/pack-nibbles.js';
+export { SPECTRA6 } from './hat-e/palette.js';
+export { encodeIndexedFramePng, paintIndexedFrame } from './hat-e/preview.js';
+export { hatE } from './hat-e/profile.js';
 export { hatERefreshPolicy } from './hat-e/refresh-policy.js';
+export { DIRECT_MAPPING_DISTANCE, ditherToPalette } from './hat-e/to-palette.js';
+export type { DitherOptions } from './hat-e/to-palette.js';
 export type { DisplayAdapter, DisplayDevice, DisplayProfile } from './profile.js';
-export { fileTheme } from './themes.js';
+export { fileTheme, spectra6Theme } from './themes.js';

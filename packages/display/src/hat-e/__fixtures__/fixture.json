@@ -1,0 +1,15 @@
+{
+  "pillow": "11.1.0",
+  "python": "3.13.5",
+  "driver_sha256": "8fcb4d2c0d9e30444463ec93854d7ae270548167042c698a018ed6c61cb3add6",
+  "pixels": {
+    "bytes": 192000,
+    "sha256": "21dc0ab85f53a18efad4b797efe08d69c75c3a9285170d08de1a0eb2a4b0f03f",
+    "first16": "01235601235601235601235601235601"
+  },
+  "gradient": {
+    "bytes": 192000,
+    "sha256": "e4b816b4181054bbf33cf3a160eb0f1074e334d5a5ae8dc72bea50088e0bff1a",
+    "first16": "50505050505050505050505050505050"
+  }
+}

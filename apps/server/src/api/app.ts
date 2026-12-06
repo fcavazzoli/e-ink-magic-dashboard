@@ -2,16 +2,15 @@ import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 
 import { readInstance, resolveSlots, type CommandDispatcher, type ProviderCatalog } from '@magicdashboard/core';
-import { encodeFramePng, fileProfile, type DisplayProfile } from '@magicdashboard/display';
+import { encodeFramePng, encodeIndexedFramePng, fileProfile, hatE } from '@magicdashboard/display';
 import { renderDashboard, type Rasterize, type RendererFont } from '@magicdashboard/renderer';
 import type { Assets, WidgetRegistry } from '@magicdashboard/sdk/widget';
-import type { Clock, Command, Dashboard, DashboardId, DomainEvent, Frame, WidgetInstance } from '@magicdashboard/types';
+import type { Clock, Command, Dashboard, DashboardId, DomainEvent, Frame, Theme, WidgetInstance } from '@magicdashboard/types';
 import { fastify, LogController, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 import type { EventBus, Unsubscribe } from '../bus/event-bus.js';
 import { publishDelivered } from '../bus/publish-delivered.js';
-import { HAT_E_DEFERRED_MESSAGE } from '../config/server-config.js';
 import { renderContextOf, type RefreshCoordinator } from '../coordinator/coordinator.js';
 import type { ImageCache } from '../images/image-cache.js';
 import type { LogLevel, Logger } from '../logger/logger.js';
@@ -50,12 +49,14 @@ void allDestructiveTypesListed;
 export const DESTRUCTIVE_COMMAND_TYPES: ReadonlySet<string> = new Set(destructiveCommandTypes);
 
 /**
- * The profiles of the preview. `hat-e` is deferred (the HAT (E) work is parked, row "HAT (E)
- * parts of card 1.7" of ADR-0018): a preview with `?profile=hat-e` gets 422 [PROPOSED, ADR-0018].
- * Each profile gives a PNG of its final frame (the `encode` of a panel is not a PNG).
+ * The profiles of the preview [PROPOSED, ADR-0018, row "Preview profiles"]: the theme to draw
+ * with, and the PNG of the final frame of the profile (the `encode` of a panel is not a PNG).
+ * Only pure parts: `hat-e` quantizes with `toPalette` and paints each panel code with its
+ * `measuredRgb` (card 1.32); it never encodes for the panel or touches an adapter.
  */
-const previewProfiles: Readonly<Record<string, { profile: DisplayProfile<Frame>; png: (frame: Frame) => Uint8Array }>> = {
-  file: { profile: fileProfile, png: encodeFramePng },
+const previewProfiles: Readonly<Record<string, { theme: Theme; png: (frame: Frame) => Uint8Array }>> = {
+  file: { theme: fileProfile.theme, png: (frame) => encodeFramePng(fileProfile.toPalette(frame)) },
+  'hat-e': { theme: hatE.theme, png: (frame) => encodeIndexedFramePng(hatE.toPalette(frame)) },
 };
 
 /** The status of the process for `GET /api/health`. */
@@ -304,8 +305,7 @@ export function createApi(options: ApiOptions): Api {
     const query = previewQuery.safeParse(request.query);
     if (!query.success) return send(reply, 400, errorBody('bad_request', 'the query is not valid'));
     const profileId = query.data.profile ?? 'file';
-    if (profileId === 'hat-e') return send(reply, 422, errorBody('profile_deferred', HAT_E_DEFERRED_MESSAGE));
-    const preview = previewProfiles[profileId];
+    const preview = Object.hasOwn(previewProfiles, profileId) ? previewProfiles[profileId] : undefined;
     if (preview === undefined) return send(reply, 400, errorBody('unknown_profile', `the profile must be one of: ${Object.keys(previewProfiles).join(', ')}`));
     // The unsaved dashboard of the body, with the same rules as a save; nothing is saved.
     const built = buildDashboard(request.body, { id: saved.id, saved, updatedAt: clock.wallNow().toISOString(), newId, registry });
@@ -317,14 +317,14 @@ export function createApi(options: ApiOptions): Api {
       const slots = resolveSlots(built.dashboard, snapshots, { registry, providers: options.providers.catalog, ctx });
       const frame = await renderDashboard(built.dashboard, slots, {
         registry,
-        theme: preview.profile.theme,
+        theme: preview.theme,
         fonts: options.fonts,
         assetsFor: options.assetsFor,
         ctx,
         rasterize: options.rasterize,
         onTileError: (instanceId) => request.log.warn({ instanceId }, 'preview: a widget failed: its box shows the error tile'),
       });
-      return preview.png(preview.profile.toPalette(frame));
+      return preview.png(frame);
     });
     previewQueue = run.catch(() => undefined);
     const png = await run;

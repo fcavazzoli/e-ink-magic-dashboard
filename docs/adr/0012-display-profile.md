@@ -72,16 +72,17 @@ export const diffBounds = <F extends Frame | IndexedFrame>(prev: F, next: F): Re
 };
 
 declare const SPECTRA6: readonly PaletteEntry[];
+declare const DIRECT_MAPPING_DISTANCE: number;          // 24 (ADR-0016)
 declare const spectra6Theme: Theme;
 declare const fileTheme: Theme;
-declare const ditherToPalette: (f: Frame, p: readonly PaletteEntry[], o: { diffuseOnlyOffPalette: boolean }) => IndexedFrame;
+declare const ditherToPalette: (f: Frame, p: readonly PaletteEntry[], o: { directDistance: number }) => IndexedFrame; // ADR-0018, row "HAT (E) dithering details"
 declare const packNibbles: (f: IndexedFrame) => Uint8Array;
 declare const encodePng: (f: Frame) => Uint8Array;   // fast-png (pure JS, also runs in the browser)
 
 export const hatE: DisplayProfile<IndexedFrame> = {
   id: 'hat-e',
   palette: SPECTRA6,
-  toPalette: (frame) => ditherToPalette(frame, SPECTRA6, { diffuseOnlyOffPalette: true }),
+  toPalette: (frame) => ditherToPalette(frame, SPECTRA6, { directDistance: DIRECT_MAPPING_DISTANCE }),
   encode: packNibbles,                                    // Phase 1 (pure); validated against the Phase 0 fixture in Phase 3
   refreshPolicy: { minIntervalMs: 180_000, maintenanceEveryMs: 24 * 3_600_000, maxPartialsBeforeFull: 0 },
   capabilities: { partial: false },

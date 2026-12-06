@@ -5,5 +5,5 @@
     "outDir": "dist"
   },
   "include": ["src"],
-  "exclude": ["src/adapters"]
+  "exclude": ["src/adapters", "src/hat-e/driver-fixture.test.ts"]
 }

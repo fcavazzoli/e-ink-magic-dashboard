@@ -10,8 +10,8 @@ import { toReactNode } from './widget-node';
 
 /**
  * The theme of the canvas: the theme of the file profile [PROPOSED, ADR-0018, row "Editor
- * canvas"]. The HAT (E) theme waits for its palette; the server preview (card 1.32) shows the
- * PNG of a profile.
+ * canvas"]. The canvas does not use the HAT (E) theme (`spectra6Theme`); the server preview
+ * (card 1.32, `?profile=hat-e`) shows the PNG of the HAT (E) profile.
  */
 const theme: Theme = fileTheme;
 

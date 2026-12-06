@@ -382,7 +382,9 @@ export default defineConfig(
   },
   // `display` (`.`): pure, it also runs in the browser (editor). Only `fast-png`, for the
   // `encode` of the file profile [PROPOSED, ADR-0018, card 1.13]: no Node API. Its tests can
-  // also import `vitest`. The adapters (`src/adapters/`, server only) have their own list below.
+  // also import `vitest`, and `node:fs/promises` to read the driver fixture of the HAT (E)
+  // (card 3.1): the tests run in Node and are not in the build [PROPOSED, ADR-0018]. The
+  // adapters (`src/adapters/`, server only) have their own list below.
   {
     files: [sourcesIn('packages/display/src')],
     ignores: [sourcesIn('packages/display/src/adapters')],
@@ -391,7 +393,9 @@ export default defineConfig(
   {
     files: [testsIn('packages/display/src')],
     ignores: [sourcesIn('packages/display/src/adapters')],
-    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['fast-png', 'vitest'], leafImports('display', '`fast-png`'))) },
+    rules: {
+      'no-restricted-imports': restrictedImports(onlyExternal(['fast-png', 'vitest', 'node:fs/promises'], leafImports('display', '`fast-png`'))),
+    },
   },
   // `display/adapters` (server only): the closed list above. The GPIO and SPI adapters will
   // add to it with their own card.

@@ -102,7 +102,7 @@ test('the preview shows the server PNG of the unsaved dashboard and does not cha
   // An edit marks the image as an earlier version; a new preview replaces it and revokes the old URL.
   await page.getByLabel('X', { exact: true }).fill('200');
   await page.getByLabel('X', { exact: true }).press('Enter');
-  await expect(status).toHaveText('The dashboard changed after this preview. Request a new preview to see the changes.');
+  await expect(status).toHaveText('The dashboard or the profile changed after this preview. Request a new preview to see the changes.');
   await button.click();
   await expect(status).toHaveText('The preview shows the dashboard as it is now.');
   await expect.poll(async () => (await shownImage(page)).src).not.toBe(first.src);
@@ -122,6 +122,18 @@ test('the preview shows the server PNG of the unsaved dashboard and does not cha
     );
   expect(await loads(second.src)).toBe(true);
   expect(await loads(first.src)).toBe(false);
+
+  // The HAT (E) profile: the editor asks for the quantized preview of the same document.
+  await preview.getByLabel('Profile').selectOption('hat-e');
+  await expect(status).toHaveText('The dashboard or the profile changed after this preview. Request a new preview to see the changes.');
+  const sentHatE = page.waitForRequest((request) => request.url().includes('/preview'));
+  await button.click();
+  const hatERequest = await sentHatE;
+  expect(new URL(hatERequest.url()).search).toBe('?profile=hat-e');
+  await expect(status).toHaveText('The preview shows the dashboard as it is now.');
+  await expect.poll(async () => (await shownImage(page)).src).not.toBe(second.src);
+  await expect.poll(async () => (await shownImage(page)).complete).toBe(true);
+  expect([(await shownImage(page)).width, (await shownImage(page)).height]).toEqual([800, 480]);
 
   // An invalid value of a form: no preview (the value is not in the document).
   await currency.fill('eu');

@@ -21,7 +21,7 @@ The assets, from the most sensitive:
 | Wi-Fi password | NetworkManager, through a privileged helper ([ADR-0007](../adr/0007-onboarding-wifi.md)) | No. ADR-0007 is Pending |
 | Control of the device: dashboards, settings, commands | The JSON store in `dataDir` and the HTTP API | Yes |
 | The browser session of the administrator | The editor, served by the server | Yes, with no authentication (ADR-0006 is Pending) |
-| The display hardware | The coordinator and the display adapter (180 s minimum between refreshes, sleep after each refresh) | Yes for the file profile. The HAT (E) adapter is deferred |
+| The display hardware | The coordinator and the display adapter (180 s minimum between refreshes, sleep after each refresh) | Yes for the file profile. The HAT (E) adapter is card 3.2 (not built yet); only the pure parts of its profile exist |
 | Availability of the device on the LAN | The server on the Raspberry Pi 2 | Yes |
 
 Personal data: the device stores no personal data now. A future Gmail provider ([ADR-0014](../adr/0014-oauth-google-gmail.md), Pending) would read email metadata.

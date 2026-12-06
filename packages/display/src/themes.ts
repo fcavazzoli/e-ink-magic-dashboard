@@ -9,8 +9,7 @@ const interBold = 'inter-700' as FontId;
 
 /**
  * Theme of the file profile (PNG) [PROPOSED, ADR-0016: values for free RGB]. The LCD profile
- * uses the same values when it exists. The HAT (E) theme waits for its nominal palette
- * (ADR-0018: the HAT E parts of card 1.7 are deferred).
+ * uses the same values when it exists.
  */
 export const fileTheme: Theme = {
   colors: {
@@ -21,6 +20,25 @@ export const fileTheme: Theme = {
     negative: '#cf222e',
     accent: '#0969da',
     warning: '#bf8700',
+  },
+  fonts: { body: interRegular, display: interBold },
+};
+
+/**
+ * Theme of the HAT (E) profile [PROPOSED, ADR-0016]: each token is a color of the nominal
+ * Spectra 6 palette (`SPECTRA6`), so text and backgrounds of the theme map directly to a panel
+ * code with no dithering. `muted` is black: the palette has no gray, and a dithered gray makes
+ * small text hard to read.
+ */
+export const spectra6Theme: Theme = {
+  colors: {
+    fg: '#000000',
+    bg: '#ffffff',
+    muted: '#000000',
+    positive: '#00ff00',
+    negative: '#ff0000',
+    accent: '#0000ff',
+    warning: '#ffff00',
   },
   fonts: { body: interRegular, display: interBold },
 };

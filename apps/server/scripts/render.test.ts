@@ -60,11 +60,10 @@ describe('pnpm render <dashboard.json> --now <iso>', () => {
     expect(() => readFileSync(path.join(other, 'inherited.png'))).toThrow();
   }, 60_000);
 
-  it('exits with an error and writes nothing for --profile hat-e', async () => {
-    await expect(render('hat-e.png', '--profile', 'hat-e')).rejects.toMatchObject({
-      code: 2,
-      stderr: expect.stringContaining('"hat-e" is not available'),
-    });
-    expect(() => readFileSync(path.join(dir, 'hat-e.png'))).toThrow();
+  it('writes the 800×480 HAT (E) preview for --profile hat-e, and an unknown profile writes nothing', async () => {
+    await render('hat-e.png', '--profile', 'hat-e');
+    expect(pngSize(readFileSync(path.join(dir, 'hat-e.png')))).toEqual({ signature: '89504e470d0a1a0a', width: 800, height: 480 });
+    await expect(render('lcd.png', '--profile', 'lcd')).rejects.toMatchObject({ code: 2, stderr: expect.stringContaining('Unknown profile "lcd"') });
+    expect(() => readFileSync(path.join(dir, 'lcd.png'))).toThrow();
   }, 60_000);
 });

@@ -40,8 +40,8 @@ const fieldNames = Object.keys(CONFIG_ENV) as FieldName[];
  */
 export type ServerEnvironment = 'production' | 'development';
 
-export const HAT_E_DEFERRED_MESSAGE =
-  'the profile "hat-e" is not available yet: the HAT (E) work is deferred (card 1.7, ADR-0018). Use "file" (with simulateHatE: true for the 180 s policy)';
+export const HAT_E_NO_ADAPTER_MESSAGE =
+  'the profile "hat-e" is not available yet: the HAT (E) adapter (SPI and GPIO, card 3.2) does not exist, only the pure parts of the profile (card 1.7, ADR-0018). Use "file" (with simulateHatE: true for the 180 s policy)';
 
 /** The display profiles that the server can start with now. */
 export const SERVER_PROFILES = ['file'] as const;
@@ -92,7 +92,7 @@ const configSchema = z.strictObject({
   dataDir: z.string().min(1).refine((value) => isAbsolute(value), 'must be an absolute path'),
   profile: z
     .string()
-    .refine((value) => value !== 'hat-e', HAT_E_DEFERRED_MESSAGE)
+    .refine((value) => value !== 'hat-e', HAT_E_NO_ADAPTER_MESSAGE)
     .refine((value) => value === 'hat-e' || (SERVER_PROFILES as readonly string[]).includes(value), `must be one of: ${SERVER_PROFILES.join(', ')}`),
   simulateHatE: z.boolean(),
   editorDir: z

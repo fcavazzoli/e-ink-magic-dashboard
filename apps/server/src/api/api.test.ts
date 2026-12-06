@@ -612,13 +612,29 @@ describe('POST /api/dashboards/:id/preview', () => {
     expect(thirdAt - previewedAt).toBeLessThan(180 * S);
   });
 
-  it('?profile=hat-e gets 422 because the HAT (E) work is deferred; an unknown profile gets 400; an invalid body gets 400', async () => {
+  it('?profile=hat-e gives the quantized preview: only the 6 panel colors, drawn with the HAT (E) theme', async () => {
     const h = await make();
     const created = await create(h.server);
-    const hatE = await call(h.server, 'POST', `/api/dashboards/${created.id}/preview?profile=hat-e`, newBoard());
-    expect(hatE.statusCode).toBe(422);
-    expect(hatE.json()).toMatchObject({ code: 'profile_deferred', message: expect.stringContaining('deferred') });
+    const stateBefore = h.server.coordinator.state();
+    const response = await call(h.server, 'POST', `/api/dashboards/${created.id}/preview?profile=hat-e`, { ...newBoard('Unsaved'), canvas: { width: 800, height: 480, background: 'accent' } });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toBe('image/png');
+    const png = decode(response.rawPayload);
+    expect([png.width, png.height, png.channels]).toEqual([800, 480, 3]);
+    const panelColors = new Set(['0,0,0', '255,255,255', '255,255,0', '255,0,0', '0,0,255', '0,255,0']);
+    const colors = new Set<string>();
+    for (let p = 0; p < 800 * 480; p += 1) colors.add(`${png.data[p * 3]},${png.data[p * 3 + 1]},${png.data[p * 3 + 2]}`);
+    expect([...colors].filter((color) => !panelColors.has(color))).toEqual([]);
+    // The background token `accent` is blue in the HAT (E) theme; a corner has no widget.
+    expect([...png.data.subarray(0, 3)]).toEqual([0, 0, 255]);
+    expect(h.server.coordinator.state()).toEqual(stateBefore);
+  });
+
+  it('an unknown profile gets 400; an invalid body gets 400', async () => {
+    const h = await make();
+    const created = await create(h.server);
     expect((await call(h.server, 'POST', `/api/dashboards/${created.id}/preview?profile=lcd`, newBoard())).statusCode).toBe(400);
+    expect((await call(h.server, 'POST', `/api/dashboards/${created.id}/preview?profile=constructor`, newBoard())).statusCode).toBe(400);
     expect((await call(h.server, 'POST', `/api/dashboards/${created.id}/preview`, { name: '' })).statusCode).toBe(400);
   });
 });

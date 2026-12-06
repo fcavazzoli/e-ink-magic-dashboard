@@ -62,12 +62,12 @@ describe('API client', () => {
     expect(seen[0]?.body).toBe(JSON.stringify({ name: 'Unsaved' }));
   });
 
-  it('gives the API error of an image request: an invalid dashboard (400) and a deferred profile (422)', async () => {
+  it('gives the API error of an image request: an invalid dashboard and an unknown profile (400)', async () => {
     const issues = [{ path: ['widgets', 0, 'layout', 'x'], message: 'too big' }];
     const invalid = createApiClient({ fetch: respond(400, JSON.stringify({ code: 'invalid_dashboard', message: 'the dashboard is not valid', issues })) });
     await expect(invalid.sendForImage('/api/dashboards/x/preview', {})).rejects.toMatchObject({ status: 400, code: 'invalid_dashboard', issues });
-    const deferred = createApiClient({ fetch: respond(422, JSON.stringify({ code: 'profile_deferred', message: 'the HAT (E) work is deferred' })) });
-    await expect(deferred.sendForImage('/api/dashboards/x/preview?profile=hat-e', {})).rejects.toMatchObject({ status: 422, code: 'profile_deferred' });
+    const unknown = createApiClient({ fetch: respond(400, JSON.stringify({ code: 'unknown_profile', message: 'the profile must be one of: file, hat-e' })) });
+    await expect(unknown.sendForImage('/api/dashboards/x/preview?profile=lcd', {})).rejects.toMatchObject({ status: 400, code: 'unknown_profile' });
   });
 
   it('rejects a 2xx answer that is not an image (a proxy page) and closes its body', async () => {

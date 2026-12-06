@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { diffBounds } from '@magicdashboard/display';
+import { decode } from 'fast-png';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseRenderArgs, renderFile, runRenderCli, type RenderArgs } from './render-cli.ts';
 
@@ -102,17 +103,23 @@ describe('pnpm render: the command line', () => {
     expect(parsed.ok && parsed.args.dashboardPath).toBe('/home/user/examples/price.json');
   });
 
-  it('rejects --profile hat-e with a clear message: the HAT (E) is deferred', async () => {
-    const result = await cli([path.join(examples, 'price.json'), '--now', '2026-12-04T12:00:00Z', '--profile', 'hat-e']);
-    expect(result.code).toBe(2);
-    expect(result.stderr).toContain('"hat-e" is not available');
-    expect(result.stderr).toContain('deferred');
+  it('writes the HAT (E) preview with --profile hat-e: only the 6 panel colors', async () => {
+    const result = await cli([path.join(examples, 'price.json'), '--now', '2026-12-04T12:00:00Z', '--profile', 'hat-e', '--out', 'hat-e.png']);
+    expect(result.code).toBe(0);
+    const png = decode(readFileSync(path.join(dir, 'hat-e.png')));
+    expect([png.width, png.height, png.channels]).toEqual([800, 480, 3]);
+    const panelColors = new Set(['0,0,0', '255,255,255', '255,255,0', '255,0,0', '0,0,255', '0,255,0']);
+    const colors = new Set<string>();
+    for (let p = 0; p < 800 * 480; p += 1) colors.add(`${png.data[p * 3]},${png.data[p * 3 + 1]},${png.data[p * 3 + 2]}`);
+    expect([...colors].filter((color) => !panelColors.has(color))).toEqual([]);
+    // Text in theme colors (fg black, negative red, on white) gets no dots of other panel colors.
+    expect([...colors].sort()).toEqual(['0,0,0', '255,0,0', '255,255,255']);
   });
 
   it('rejects an unknown profile and names the profiles that exist', async () => {
     const result = await cli([path.join(examples, 'price.json'), '--now', '2026-12-04T12:00:00Z', '--profile', 'lcd']);
     expect(result.code).toBe(2);
-    expect(result.stderr).toContain('Unknown profile "lcd". Available profiles: file.');
+    expect(result.stderr).toContain('Unknown profile "lcd". Available profiles: file, hat-e.');
   });
 
   it.each([

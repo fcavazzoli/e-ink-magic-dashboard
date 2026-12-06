@@ -97,7 +97,7 @@ pnpm artifact:armv7:check [file]            # start the artifact in the armv7 ru
 
 `pnpm gen`, `pnpm preview` and `pnpm record` (card 1.36, ADR-0018, rows "Plugin generators", "pnpm preview" and "pnpm record"): `pnpm gen` builds `packages/capabilities`, then writes the plugin from a template, its registry line and its `plugins.snapshot.json` entry; it writes nothing when a check fails. `pnpm preview` uses the real renderer with the theme of the file profile, a fixed time (`--now`, default `2026-12-04T12:00:00Z`) and a gray placeholder for data images. `pnpm record` runs the provider once through the SDK runner with the `http` of the server (HTTPS to the manifest hosts only; the loopback client is only for tests); the credential comes from an environment variable or a file, never from an argument; each copy of it (also URL-encoded) is `REDACTED`, and the CLI writes nothing if a copy is still in the output or the provider gave no valid data.
 
-`pnpm render` builds the packages that it needs, runs the mock providers and writes `<dashboard file name>.png` in the current folder (`--out <file.png>` to change it). Options: `--profile file` (the only profile now: `hat-e` is deferred), `--locale` (default `en-US`) and `--time-zone` (default `UTC`). It never reads the machine time and never touches a display.
+`pnpm render` builds the packages that it needs, runs the mock providers and writes `<dashboard file name>.png` in the current folder (`--out <file.png>` to change it). Options: `--profile file` (the default) or `--profile hat-e` (the HAT (E) preview: the frame quantized to the 6 panel colors), `--locale` (default `en-US`) and `--time-zone` (default `UTC`). It never reads the machine time and never touches a display.
 
 `pnpm dev:server` runs the server on this machine (card 1.24): file profile, mock providers, development clock on macOS (each start is a new `bootId`, ADR-0018 row "Clock of the host"). It builds the server, saves the example dashboard `apps/server/scripts/examples/price.json` when the store is empty, and writes each frame to `<dataDir>/frame.png`. It serves the HTTP API of card 1.25 on `bindHost`:`port` (default `http://127.0.0.1:8080/api`, for example `curl http://127.0.0.1:8080/api/health`) and writes that URL to stderr. The API accepts only a `Host` and an `Origin` of `allowedHosts`, and a mutation only with `Content-Type: application/json` (ADR-0018, row "API request checks and their order"). Stop it with Ctrl+C (SIGINT) or SIGTERM. `pnpm --filter @magicdashboard/server start` runs the built server (`dist/main.js`) without the seed. The configuration is a JSON file and environment variables (ADR-0018, rows "Server configuration" and "Configuration fields"):
 
@@ -108,7 +108,7 @@ pnpm artifact:armv7:check [file]            # start the artifact in the armv7 ru
 | `MAGICDASHBOARD_PORT` | `port` | `8080` |
 | `MAGICDASHBOARD_BIND_HOST` | `bindHost` | `127.0.0.1` |
 | `MAGICDASHBOARD_ALLOWED_HOSTS` | `allowedHosts` (comma-separated) | `localhost,127.0.0.1` |
-| `MAGICDASHBOARD_PROFILE` | `profile` (only `file`: `hat-e` is deferred) | `file` |
+| `MAGICDASHBOARD_PROFILE` | `profile` (only `file`: `hat-e` needs the HAT (E) adapter of card 3.2) | `file` |
 | `MAGICDASHBOARD_SIMULATE_HAT_E` | `simulateHatE` (`true` or `false`: the 180 s policy) | `false` |
 | `MAGICDASHBOARD_EDITOR_DIR` | `editorDir` (absolute, optional): the folder of the editor build | the `dist` folder of `@magicdashboard/editor` |
 
