@@ -55,6 +55,8 @@ Note (2026-12-06). These are facts from tano's own clock on the real panel (2026
 
 - tano found the colors fine in FAST.
 - The Pi reported under-voltage during these runs. Check the power supply (card 0.2) before more measurements.
+
+Note (2026-12-06). The same panel through our helper ([ADR-0021](0021-hat-e-through-the-official-python-driver.md)), started from Node by `panel-check` (checklist item 4), measured from the start of Python to the PWR cut: 35.5 s with the driver default and 20.4 s with FAST. These times include the Python start, the init, the transfer and the sleep. The Pi still reported under-voltage.
 - Card 3.2 can use FAST as an option **[PROPOSED]** ([ADR-0018](0018-phase-1-implementation-defaults.md), row "HAT (E) refresh mode for card 3.2"). The driver default stays the reference until card 3.2 decides. The BUSY timeout must be longer than the slowest measured refresh.
 - The encoding of this ADR is validated: the `getbuffer` bytes of the official driver (card 0.6 fixture, 2026-12-06) are equal to the output of `packNibbles` (card 3.1).
 
