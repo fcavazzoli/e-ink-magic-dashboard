@@ -183,6 +183,14 @@ describe('a request to a declared host', () => {
     await expect(response.json()).rejects.toMatchObject({ code: 'schema' });
   });
 
+  it('bytes() gives the body unchanged, also bytes that are not UTF-8 (an image, card 1.20)', async () => {
+    const binary = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80]);
+    const server = await startServer((_req, res) => res.end(binary));
+    const { client } = setup();
+    const response = await client.request(`${server.base}/logo.png`, { signal: signal() });
+    expect([...(await response.bytes())]).toEqual([...binary]);
+  });
+
   it('asks for no compression, so the limit counts the real body', async () => {
     const server = await startServer((_req, res) => res.end('ok'));
     const { client } = setup();

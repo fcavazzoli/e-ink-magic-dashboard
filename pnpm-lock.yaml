@@ -76,6 +76,9 @@ importers:
       '@magicdashboard/widgets':
         specifier: workspace:*
         version: link:../../packages/widgets
+      fast-png:
+        specifier: 8.0.0
+        version: 8.0.0
       pino:
         specifier: 10.4.0
         version: 10.4.0

@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path';
 
 /** An open file: the part of a `FileHandle` of `node:fs/promises` that the store uses. */
 export type StoreFile = {
-  writeFile(data: string): Promise<void>;
+  writeFile(data: string | Uint8Array): Promise<void>;
   sync(): Promise<void>;
   close(): Promise<void>;
 };
@@ -33,7 +33,7 @@ const errorCode = (error: unknown): string | undefined =>
   error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
 
 /** `fsync` of a folder, so that a rename or a removal in it is durable. */
-export const syncFolder = async (fs: StoreFs, folder: string): Promise<void> => {
+export const syncFolder = async (fs: Pick<StoreFs, 'open'>, folder: string): Promise<void> => {
   const handle = await fs.open(folder, 'r');
   try {
     await handle.sync();
@@ -48,7 +48,7 @@ export const syncFolder = async (fs: StoreFs, folder: string): Promise<void> => 
 };
 
 /**
- * Replaces the file at `path` with `text` atomically: temporary file `.<name>.tmp` in the same
+ * Replaces the file at `path` with `text` (or bytes, for the image cache of card 1.20) atomically: temporary file `.<name>.tmp` in the same
  * folder → write → `fsync` → `rename` → `fsync` of the folder (the steps of the file adapter of
  * card 1.13b). If a step before the rename fails, the previous file stays unchanged, the
  * temporary file is removed and the function rejects with the first error. If only the `fsync` of
@@ -56,7 +56,12 @@ export const syncFolder = async (fs: StoreFs, folder: string): Promise<void> => 
  * that `fsync`), so a caller can keep its memory equal to the file also when the function rejects.
  * The caller makes sure that only one write to the same path runs at a time (one fixed temporary name).
  */
-export const writeFileAtomic = async (fs: StoreFs, path: string, text: string, onReplaced?: () => void): Promise<void> => {
+export const writeFileAtomic = async (
+  fs: Pick<StoreFs, 'open' | 'rename' | 'rm'>,
+  path: string,
+  text: string | Uint8Array,
+  onReplaced?: () => void,
+): Promise<void> => {
   const folder = dirname(path);
   const temporary = join(folder, `.${basename(path)}.tmp`);
   try {

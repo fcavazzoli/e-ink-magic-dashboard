@@ -47,6 +47,7 @@ const response = (status: number, body: unknown = {}, headers: Record<string, st
   headers,
   text: () => Promise.resolve(JSON.stringify(body)),
   json: () => Promise.resolve(body),
+  bytes: () => Promise.resolve(Uint8Array.from(JSON.stringify(body), (char) => char.charCodeAt(0))),
 });
 
 /** An `HttpClient` that answers each request with `answer` and records the signals it receives. */

@@ -23,6 +23,7 @@
     "@magicdashboard/sdk": "workspace:*",
     "@magicdashboard/types": "workspace:*",
     "@magicdashboard/widgets": "workspace:*",
+    "fast-png": "8.0.0",
     "pino": "10.4.0",
     "zod": "4.6.7"
   },

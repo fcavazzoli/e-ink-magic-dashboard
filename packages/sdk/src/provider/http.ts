@@ -26,6 +26,8 @@ export type HttpResponse = {
   readonly headers: Readonly<Record<string, string>>;
   text(): Promise<string>;
   json(): Promise<unknown>;
+  /** The raw bytes of the body, for example an image (card 1.20) [PROPOSED, ADR-0018]. */
+  bytes(): Promise<Uint8Array>;
 };
 
 /**

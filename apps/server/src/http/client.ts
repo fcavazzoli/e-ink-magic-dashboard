@@ -125,6 +125,7 @@ const toResponse = (status: number, raw: IncomingHttpHeaders, body: Buffer): Htt
         throw new ProviderError('schema', 'The response is not valid JSON.');
       }
     },
+    bytes: async () => new Uint8Array(body),
   };
 };
 
