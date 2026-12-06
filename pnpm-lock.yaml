@@ -122,6 +122,9 @@ importers:
       '@magicdashboard/editor':
         specifier: workspace:*
         version: link:../editor
+      '@magicdashboard/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
       '@magicdashboard/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
@@ -221,6 +224,9 @@ importers:
 
   packages/providers:
     dependencies:
+      '@magicdashboard/capabilities':
+        specifier: workspace:*
+        version: link:../capabilities
       '@magicdashboard/sdk':
         specifier: workspace:*
         version: link:../sdk

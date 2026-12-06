@@ -9,6 +9,9 @@
     "typecheck": {
       "dependsOn": ["^build"]
     },
+    "@magicdashboard/server#typecheck": {
+      "dependsOn": ["^build", "build"]
+    },
     "lint": {},
     "test": {
       "dependsOn": ["^build"],
@@ -25,9 +28,13 @@
       "inputs": ["tests/**", "tools/**", "e2e/**", "vitest.config.ts", "eslint.config.js", "playwright.config.ts"]
     },
     "//#test": {
-      "dependsOn": ["@magicdashboard/types#build", "@magicdashboard/editor#build"],
+      "dependsOn": [
+        "@magicdashboard/types#build", "@magicdashboard/editor#build",
+        "@magicdashboard/plugin-testing#build", "@magicdashboard/widgets#build", "@magicdashboard/providers#build"
+      ],
       "inputs": [
         "tests/**", "tools/**", "vitest.config.ts", "eslint.config.js", "pnpm-workspace.yaml", "apps/*/package.json", "packages/*/package.json",
+        "packages/*/src/**", "packages/*/plugins.snapshot.json", "packages/*/tsconfig*.json",
         "packages/fonts/**", "!packages/fonts/dist/**", "!packages/fonts/node_modules/**", "!packages/fonts/.turbo/**",
         "packages/display/src/**", "apps/**/assets/**", "packages/**/assets/**"
       ]

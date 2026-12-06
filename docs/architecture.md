@@ -108,6 +108,7 @@ packages/
   renderer/          # JSX → tile (Satori + rasterizer, ADR-0003), frame composition
   display/           # "." pure: profiles, palettes, toPalette, themes, diffBounds. "./adapters": file, fb0, SPI, gpio (server only)
 turbo/generators/    # turbo gen widget | provider | capability
+tools/gen/           # [PROPOSED] pnpm gen widget | provider | capability, while turbo gen is blocked (ADR-0018, row "Plugin generators")
 infra/
   systemd/           # Service units
   scripts/           # Installation, update (ADR-0013), diagnostics, hardware demos

@@ -16,6 +16,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@magicdashboard/capabilities": "workspace:*",
     "@magicdashboard/sdk": "workspace:*"
   },
   "devDependencies": {

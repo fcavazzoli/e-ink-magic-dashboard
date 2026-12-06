@@ -52,7 +52,7 @@ export const elements = [
   folder('display', 'packages/display'),
   folder('plugin-testing', 'packages/plugin-testing'),
 
-  // The `pnpm render` CLI [PROPOSED, ADR-0018: `apps/server/scripts`].
+  // The CLIs `pnpm render`, `pnpm preview` and `pnpm record` [PROPOSED, ADR-0018: `apps/server/scripts`].
   folder('render-cli', 'apps/server/scripts'),
   folder('server', 'apps/server'),
   folder('editor', 'apps/editor'),
@@ -140,10 +140,11 @@ export const dependencies = {
 
     // The tests of a widget or a provider can also use the kit. The tests of the registries
     // (`widgets`, `providers`) use its plugin check, and the tests of the server use its provider
-    // kit (system provider) and its golden comparison (card 1.35) [PROPOSED, ADR-0018]. The
-    // code (not the tests) of the server never imports the kit.
+    // kit (system provider) and its golden comparison (card 1.35) [PROPOSED, ADR-0018]. The tests
+    // of the CLIs in `apps/server/scripts` read a recording with `parseRecording` (card 1.36). The
+    // code (not the tests) of the server and of the CLIs never imports the kit.
     {
-      from: { element: { type: ['widget', 'provider', 'widgets', 'providers', 'server'] }, file: { categories: 'test' } },
+      from: { element: { type: ['widget', 'provider', 'widgets', 'providers', 'server', 'render-cli'] }, file: { categories: 'test' } },
       allow: { to: to('plugin-testing') },
     },
 

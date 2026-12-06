@@ -47,7 +47,7 @@ const isoWithZone = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{
  * The time of `--now` in milliseconds, or `null`. `Date.parse` rolls over fields that do not
  * exist (2026-02-30 becomes 2026-03-02, T24:00 the next day), so each field is checked first.
  */
-const parseNow = (value: string): number | null => {
+export const parseNow = (value: string): number | null => {
   const match = isoWithZone.exec(value);
   if (match === null) return null;
   const [year, month, day, hour, minute, second = 0, offsetHour = 0, offsetMinute = 0] = match.slice(1).map((field) => (field === undefined ? undefined : Number(field)));

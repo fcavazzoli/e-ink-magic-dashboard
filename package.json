@@ -17,7 +17,10 @@
     "dev:server": "turbo run build --filter=@magicdashboard/server... --output-logs=errors-only && node apps/server/dist/dev-main.js",
     "e2e": "turbo run build --filter=@magicdashboard/server... --output-logs=errors-only && playwright test",
     "golden:update": "node tools/golden/run.ts update",
-    "golden:check": "node tools/golden/run.ts check"
+    "golden:check": "node tools/golden/run.ts check",
+    "gen": "turbo run build --filter=@magicdashboard/capabilities --output-logs=errors-only && node tools/gen/gen.ts",
+    "preview": "turbo run build --filter=@magicdashboard/server^... --output-logs=errors-only && node apps/server/scripts/preview.ts",
+    "record": "turbo run build --filter=@magicdashboard/server... --output-logs=errors-only && node apps/server/scripts/record.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

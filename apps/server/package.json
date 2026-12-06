@@ -21,6 +21,7 @@
     "@magicdashboard/core": "workspace:*",
     "@magicdashboard/display": "workspace:*",
     "@magicdashboard/editor": "workspace:*",
+    "@magicdashboard/providers": "workspace:*",
     "@magicdashboard/renderer": "workspace:*",
     "@magicdashboard/sdk": "workspace:*",
     "@magicdashboard/types": "workspace:*",

@@ -22,8 +22,8 @@ import { HttpClientError, type HttpFailure } from './errors.js';
 import type { ResolvedAddress, Resolver } from './resolver.js';
 
 // The provider `http` with an allowlist (architecture §7, ADR-0011 "Restricted network", card
-// 1.17). This module is internal: the server uses `createHttpClient` (http-client.ts), and only
-// tests and the recording tool use `createLoopbackHttpClient` (loopback.ts).
+// 1.17). This module is internal: the server and `pnpm record` (card 1.36) use `createHttpClient`
+// (http-client.ts), and only tests use `createLoopbackHttpClient` (loopback.ts).
 
 /** A request with no complete response in 10 s fails with `timeout` [PROPOSED, ADR-0018]. */
 export const HTTP_TIMEOUT_MS = 10_000;

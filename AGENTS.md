@@ -41,7 +41,7 @@ Widgets and providers are **plugins**: any dev can add one with a PR that makes 
 
 Full guide: [ADR-0011](docs/adr/0011-widgets-and-providers-as-plugins.md) (and `docs/plugins.md` when it exists).
 
-- **A widget is a folder** in `packages/widgets/src/<id>/`. **A provider** is a folder in `packages/providers/src/<id>/`. Make them with `pnpm turbo gen widget|provider|capability`. This command also registers them (in alphabetical order).
+- **A widget is a folder** in `packages/widgets/src/<id>/`. **A provider** is a folder in `packages/providers/src/<id>/`. Make them with `pnpm gen widget|provider|capability <id>` (card 1.36). This command also registers them in alphabetical order and adds the entry to `plugins.snapshot.json`. A new widget has no golden images: run `pnpm golden:update` after it (its golden test fails with `golden-missing` until then). A new capability needs a review by the maintainer. `pnpm turbo gen` is not available: `@turbo/gen` needs an `allowBuilds` entry for `esbuild` (ADR-0018, row "Plugin generators").
 - **Widgets:** a pure function `({ data, config, size, theme, assets, ctx }) → JSX` that obeys the Satori rules of ADR-0011 (inline styles, `<img>` with a size, only fonts from `packages/fonts`, [ADR-0016](docs/adr/0016-fonts-and-themes.md)). No hooks, no state, no network, no Node APIs, no `Date` (use `ctx.now` and `fmt`), no `dangerouslySetInnerHTML`, no imports of other widgets. Each slot arrives as a `SlotState` (unbound/loading/ok/stale/error). In a required slot, the widget sees only ok/stale. Images come only through `assets`. Colors come only from `theme` tokens.
 - **Providers:** they only request and normalize. They use the `http` that they receive, never the global `fetch`, and they only go to the `hosts` of their manifest. They declare `quota`, `auth` and `configSchema`. The SDK applies timeouts, retries, quota, validation and auth: do not implement them again. Record responses only with `pnpm record` (it redacts credentials).
 - **A widget and a provider do not know each other**: a capability of `packages/capabilities` connects them. The capability defines the query, the data, the field semantics and the examples. Changes to capabilities must only add (optional data, queries with a default). An incompatible change is a new capability. To add or change a capability, a review by the maintainer is necessary.
@@ -85,10 +85,15 @@ pnpm render <dashboard.json> --now <iso>    # 800×480 PNG of a dashboard with m
 pnpm dev:server                             # the server on this machine with mock data: PNG in .dev-data/frame.png, API on http://127.0.0.1:8080/api, built editor on http://127.0.0.1:8080/ (cards 1.24, 1.25, 1.28)
 pnpm --filter @magicdashboard/widgets test <id>  # the tests of one widget, with the plugin-testing kit and its golden images (card 1.35)
 pnpm golden:update                          # make the golden images again in the pinned container (needs Docker, card 1.35)
+pnpm gen widget <id> [--capability <id>]    # make and register a widget (also: gen provider <id> [--capability <id>] [--host <host>], gen capability <id>; card 1.36)
+pnpm preview <widget>                       # PNGs of a widget with its examples at the min, default and max sizes, in .preview/<widget>/; --config <json> for its configuration (card 1.36)
+pnpm record <provider>                      # record redacted responses to recordings/<capability>.jsonl; credential from MAGICDASHBOARD_RECORD_TOKEN or --token-file (card 1.36)
 pnpm golden:check                           # compare the golden images in the container; a failure writes the diff to .golden-diff/<id>/
 pnpm --filter @magicdashboard/editor dev    # the editor with Vite and HMR on http://localhost:5173, /api forwarded to the server (card 1.28)
 pnpm e2e                                    # build, then the Playwright E2E tests of e2e/ (card 1.28); not part of pnpm turbo test
 ```
+
+`pnpm gen`, `pnpm preview` and `pnpm record` (card 1.36, ADR-0018, rows "Plugin generators", "pnpm preview" and "pnpm record"): `pnpm gen` builds `packages/capabilities`, then writes the plugin from a template, its registry line and its `plugins.snapshot.json` entry; it writes nothing when a check fails. `pnpm preview` uses the real renderer with the theme of the file profile, a fixed time (`--now`, default `2026-12-04T12:00:00Z`) and a gray placeholder for data images. `pnpm record` runs the provider once through the SDK runner with the `http` of the server (HTTPS to the manifest hosts only; the loopback client is only for tests); the credential comes from an environment variable or a file, never from an argument; each copy of it (also URL-encoded) is `REDACTED`, and the CLI writes nothing if a copy is still in the output or the provider gave no valid data.
 
 `pnpm render` builds the packages that it needs, runs the mock providers and writes `<dashboard file name>.png` in the current folder (`--out <file.png>` to change it). Options: `--profile file` (the only profile now: `hat-e` is deferred), `--locale` (default `en-US`) and `--time-zone` (default `UTC`). It never reads the machine time and never touches a display.
 
@@ -119,9 +124,7 @@ These commands are planned. They are **not available yet**:
 
 ```bash
 pnpm turbo dev                 # server + editor in development mode in one command (cards 1.24, 1.28); for now `pnpm dev:server` and `pnpm --filter @magicdashboard/editor dev`
-pnpm turbo gen widget|provider|capability   # make and register a plugin (card 1.36)
-pnpm preview <widget>          # PNGs of a widget with its examples (card 1.36)
-pnpm record <provider>         # record redacted responses (card 1.36)
+pnpm turbo gen widget|provider|capability   # blocked: @turbo/gen depends on esbuild, which needs an allowBuilds entry (maintainer review); use `pnpm gen` (card 1.36)
 ```
 
 ## Git and PRs

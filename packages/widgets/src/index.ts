@@ -4,12 +4,16 @@ import price from './price/index.js';
 import welcome from './welcome/index.js';
 
 // The widget registry (ADR-0011). One import and one entry for each widget, in alphabetical
-// order of the id. The composition root of the server and the editor inject `registry` into
-// `core` and the renderer [PROPOSED, ADR-0018]. Until `pnpm turbo gen widget` exists (card
-// 1.36), a new widget is added here by hand.
+// order of the id, one entry for each line. The composition root of the server and the editor
+// inject `registry` into `core` and the renderer [PROPOSED, ADR-0018]. `pnpm gen widget <id>`
+// (card 1.36) adds a new widget here and to `plugins.snapshot.json`.
 
 /** All the widgets, in alphabetical order of the id. */
-export const widgets: readonly AnyWidget[] = [deviceStatus, price, welcome];
+export const widgets: readonly AnyWidget[] = [
+  deviceStatus,
+  price,
+  welcome,
+];
 
 const byId = new Map(widgets.map((widget) => [widget.id, widget]));
 
