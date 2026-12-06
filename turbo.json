@@ -21,7 +21,7 @@
       "dependsOn": ["@magicdashboard/types#build", "@magicdashboard/server#build", "@magicdashboard/plugin-testing#build"],
       "inputs": [
         "tests/**", "tools/**", "tsconfig.json", "tsconfig.base.json", "vitest.config.ts", "eslint.config.js",
-        "packages/fonts/src/**", "packages/display/src/**", "e2e/**", "playwright.config.ts"
+        "packages/fonts/src/**", "packages/display/src/**", "apps/server/src/api/editor-files.ts", "e2e/**", "playwright.config.ts"
       ]
     },
     "//#lint": {
@@ -38,7 +38,7 @@
         "packages/fonts/**", "!packages/fonts/dist/**", "!packages/fonts/node_modules/**", "!packages/fonts/.turbo/**",
         "packages/display/src/**", "apps/**/assets/**", "packages/**/assets/**",
         "docs/**", "!docs/research/**", "*.md", "LICENSE", ".github/**", "package.json", "pnpm-lock.yaml",
-        "apps/*/src/**", "apps/*/scripts/**", "apps/*/*.ts"
+        "apps/*/src/**", "apps/*/scripts/**", "apps/*/*.ts", "infra/**"
       ]
     }
   }

@@ -20,6 +20,8 @@
     "golden:check": "node tools/golden/run.ts check",
     "gen": "turbo run build --filter=@magicdashboard/capabilities --output-logs=errors-only && node tools/gen/gen.ts",
     "preview": "turbo run build --filter=@magicdashboard/server^... --output-logs=errors-only && node apps/server/scripts/preview.ts",
+    "artifact:armv7": "node tools/artifact/armv7.ts build",
+    "artifact:armv7:check": "node tools/artifact/armv7.ts check",
     "record": "turbo run build --filter=@magicdashboard/server... --output-logs=errors-only && node apps/server/scripts/record.ts"
   },
   "devDependencies": {

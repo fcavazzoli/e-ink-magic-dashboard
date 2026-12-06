@@ -36,7 +36,7 @@ if (arg !== 'update' && arg !== 'check') {
 const mode = modes[arg];
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 
-const excluded = ['node_modules', 'dist', '.turbo', '.git', '.pnpm-store', 'test-results', 'playwright-report', '.dev-data', '.golden-diff', 'coverage', 'docs/research'];
+const excluded = ['node_modules', 'dist', '.turbo', '.git', '.pnpm-store', 'test-results', 'playwright-report', '.dev-data', '.golden-diff', 'coverage', 'docs/research', 'artifacts'];
 
 // Runs in the container. `set -e` stops at the first failure, except for the test runs, whose exit
 // code the script keeps until the files are copied back.
