@@ -82,9 +82,22 @@ pnpm add --filter @magicdashboard/<pkg> <dep>   # writes an exact version (saveE
 pnpm licenses:check                         # each file in an assets/ folder has an entry in its licenses.json
 pnpm fonts:subset <folder>                  # make the subset fonts of packages/fonts from the static Inter TTF files
 pnpm render <dashboard.json> --now <iso>    # 800×480 PNG of a dashboard with mock data (example: apps/server/scripts/examples/price.json)
+pnpm dev:server                             # the server on this machine with mock data: PNG in .dev-data/frame.png (card 1.24)
 ```
 
 `pnpm render` builds the packages that it needs, runs the mock providers and writes `<dashboard file name>.png` in the current folder (`--out <file.png>` to change it). Options: `--profile file` (the only profile now: `hat-e` is deferred), `--locale` (default `en-US`) and `--time-zone` (default `UTC`). It never reads the machine time and never touches a display.
+
+`pnpm dev:server` runs the server on this machine (card 1.24): file profile, mock providers, development clock on macOS (each start is a new `bootId`, ADR-0018 row "Clock of the host"). It builds the server, saves the example dashboard `apps/server/scripts/examples/price.json` when the store is empty, and writes each frame to `<dataDir>/frame.png`. Stop it with Ctrl+C (SIGINT) or SIGTERM. There is no HTTP server before card 1.25. `pnpm --filter @magicdashboard/server start` runs the built server (`dist/main.js`) without the seed. The configuration is a JSON file and environment variables (ADR-0018, rows "Server configuration" and "Configuration fields"):
+
+| Environment variable | Field | Default in development |
+|---|---|---|
+| `MAGICDASHBOARD_CONFIG` | path of a JSON config file with the fields below | none (in production: `/etc/magicdashboard/config.json`) |
+| `MAGICDASHBOARD_DATA_DIR` | `dataDir` (absolute) | with `pnpm dev:server`: the `dataDir` of the `MAGICDASHBOARD_CONFIG` file if there is one (then required in it), else `.dev-data/` in the repo root; required otherwise |
+| `MAGICDASHBOARD_PORT` | `port` | `8080` |
+| `MAGICDASHBOARD_BIND_HOST` | `bindHost` | `127.0.0.1` |
+| `MAGICDASHBOARD_ALLOWED_HOSTS` | `allowedHosts` (comma-separated) | `localhost,127.0.0.1` |
+| `MAGICDASHBOARD_PROFILE` | `profile` (only `file`: `hat-e` is deferred) | `file` |
+| `MAGICDASHBOARD_SIMULATE_HAT_E` | `simulateHatE` (`true` or `false`: the 180 s policy) | `false` |
 
 `pnpm turbo test` also runs the repo tests in `tests/` (for example, the `allowBuilds` check, the license check of the assets and the glyph coverage of the fonts). Run them through pnpm: they use the pnpm that runs them.
 
@@ -93,7 +106,7 @@ A dependency with an install script must be in `allowBuilds` of `pnpm-workspace.
 These commands are planned. They are **not available yet**:
 
 ```bash
-pnpm turbo dev                 # server + editor in development mode (cards 1.24, 1.28)
+pnpm turbo dev                 # server + editor in development mode (cards 1.24, 1.28); the server part is `pnpm dev:server` for now
 pnpm turbo gen widget|provider|capability   # make and register a plugin (card 1.36)
 pnpm preview <widget>          # PNGs of a widget with its examples (card 1.36)
 pnpm --filter @magicdashboard/widgets test <id>  # plugin-testing kit for a widget (card 1.35)

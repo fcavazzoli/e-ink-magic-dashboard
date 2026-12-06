@@ -1,0 +1,80 @@
+import type { Clock } from '@magicdashboard/types';
+
+import { createHostClock } from './clock/host-clock.js';
+import { createDevelopmentTimeSync } from './clock/time-sync.js';
+import { loadServerConfig, type LoadServerConfigOptions, type ServerConfig } from './config/server-config.js';
+import { createServer, type CreateServerOptions } from './server.js';
+
+/** The signals that stop the server cleanly. */
+export const STOP_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
+export type StopSignal = (typeof STOP_SIGNALS)[number];
+
+export type RunServerOptions = {
+  env: LoadServerConfigOptions['env'];
+  readFile?: LoadServerConfigOptions['readFile'];
+  /** Calls `handler` one time when the process gets the signal (`process.once`). */
+  onSignal: (signal: StopSignal, handler: () => void) => void;
+  /** One line for the person who started the server (start-up errors). */
+  stderr: (line: string) => void;
+  /** Default: `createHostClock` with the development `TimeSync` (the real one is card 2.3). */
+  clock?: (config: ServerConfig) => Clock;
+  /** The other options of `createServer` (tests). */
+  server?: Omit<CreateServerOptions, 'config' | 'clock'>;
+};
+
+/**
+ * The life of the server process: config → signal handlers → `createServer` (lock, backup →
+ * migrate) → `start()` → wait for SIGTERM or SIGINT → `stop()`. A signal during `createServer`
+ * skips `start()`. Resolves the exit code: 1 if the start-up fails (the message names the field
+ * or the file) or if a stop step fails (the lock is still released), 0 after a clean stop. The
+ * HTTP server is card 1.25.
+ */
+export async function runServer(options: RunServerOptions): Promise<number> {
+  let config: ServerConfig;
+  try {
+    config = await loadServerConfig({ env: options.env, ...(options.readFile === undefined ? {} : { readFile: options.readFile }) });
+  } catch (error) {
+    options.stderr(error instanceof Error ? error.message : String(error));
+    return 1;
+  }
+
+  // The signal handlers are set before `createServer`: a SIGTERM or SIGINT during the lock, the
+  // migration or the start-up does not kill the process; the server stops cleanly after the step
+  // in progress, and it does not start if the signal came before `start()`.
+  let received: StopSignal | undefined;
+  const stopRequested = new Promise<StopSignal>((resolve) => {
+    for (const signal of STOP_SIGNALS) {
+      options.onSignal(signal, () => {
+        received ??= signal;
+        resolve(signal);
+      });
+    }
+  });
+
+  const clock = (options.clock ?? (() => createHostClock({ timeSync: createDevelopmentTimeSync() })))(config);
+  let server;
+  try {
+    server = await createServer({ ...options.server, config, clock });
+  } catch (error) {
+    options.stderr(`The server did not start: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+  try {
+    if (received === undefined) await server.start();
+    const signal = await stopRequested;
+    server.logger.info({ signal }, 'stop signal received');
+  } catch (error) {
+    // The coordinator and scheduler failures already stopped the server; a different failure of
+    // `start()` did not. `stop()` gives the same promise for each call: the lock is released.
+    await server.stop().catch(() => undefined);
+    options.stderr(`The server did not start: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+  try {
+    await server.stop();
+  } catch (error) {
+    options.stderr(`The server did not stop cleanly: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+  return 0;
+}

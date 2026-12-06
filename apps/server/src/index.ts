@@ -63,3 +63,18 @@ export type { ProviderRuntime, Scheduler, SchedulerOptions } from './scheduler/s
 // The executor of the refresh coordinator (card 1.22b): the only module that touches the display.
 export { COORDINATOR_FAILURE_REASONS, createCoordinator } from './coordinator/coordinator.js';
 export type { CoordinatorOptions, RefreshCoordinator } from './coordinator/coordinator.js';
+// The composition root (card 1.24): the config, the clock of the host, the SPI lock, the buttons and `createServer`.
+export { createDevelopmentClock, createHostClock } from './clock/host-clock.js';
+export type { DevelopmentClockOptions, HostClockOptions } from './clock/host-clock.js';
+export { CONFIG_ENV, CONFIG_PATH_ENV, ConfigError, DEFAULT_CONFIG_PATH, HAT_E_DEFERRED_MESSAGE, SERVER_PROFILES, loadServerConfig } from './config/server-config.js';
+export type { LoadServerConfigOptions, ServerConfig, ServerEnvironment, ServerProfile } from './config/server-config.js';
+export { PRODUCTION_LOCK_DIR, SPI_LOCK_FILE, SpiLockError, acquireSpiLock, processIsAlive } from './lock/spi-lock.js';
+export type { AcquireSpiLockOptions, SpiLock, SpiLockFs } from './lock/spi-lock.js';
+export { createNoButtonInput } from './buttons/button-input.js';
+export type { ButtonEvent, ButtonInput } from './buttons/button-input.js';
+export { capabilitiesOf, createProviderSet } from './providers/provider-set.js';
+export type { ProviderSet } from './providers/provider-set.js';
+export { FRAME_FILE, createServer } from './server.js';
+export type { CreateServerOptions, Server } from './server.js';
+export { STOP_SIGNALS, runServer } from './run.js';
+export type { RunServerOptions, StopSignal } from './run.js';
