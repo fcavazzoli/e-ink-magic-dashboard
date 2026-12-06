@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import type { CommandDispatcher } from '@magicdashboard/core';
 import type { DisplayDevice } from '@magicdashboard/display';
 import { fileDevice } from '@magicdashboard/display/adapters';
-import { loadFonts } from '@magicdashboard/renderer';
-import { resvgRasterize } from '@magicdashboard/renderer/resvg';
+import { loadFonts, type Rasterize, type SyncRasterize } from '@magicdashboard/renderer';
 import { mockProviders, systemTimers, type AnyProvider, type Timers } from '@magicdashboard/sdk/provider';
 import type { Assets, WidgetRegistry } from '@magicdashboard/sdk/widget';
 import type { Clock, Command, Frame, WidgetInstance } from '@magicdashboard/types';
@@ -14,6 +13,7 @@ import { registry as defaultRegistry } from '@magicdashboard/widgets';
 import type { ButtonEvent, ButtonInput } from './buttons/button-input.js';
 import { createNoButtonInput } from './buttons/button-input.js';
 import { createApi, type Api, type HealthStatus } from './api/app.js';
+import type { RateLimiter } from './api/rate-limit.js';
 import { defaultEditorDir, loadEditorFiles } from './api/editor-files.js';
 import { defaultWidgetsSourceDir, loadWidgetAssets } from './api/widget-assets.js';
 import { createEventBus, type EventBus } from './bus/event-bus.js';
@@ -100,6 +100,26 @@ export type CreateServerOptions = {
    * serves. Default: the `src` folder of `@magicdashboard/widgets` [PROPOSED, ADR-0018].
    */
   widgetsDir?: string;
+  /**
+   * The rasterize port of the coordinator and of the preview of the API. Default:
+   * `resvgRasterize` [PROPOSED, ADR-0003]. Only the benchmark of card 1.40 gives a different one
+   * (`@resvg/resvg-wasm` or `sharp`).
+   */
+  rasterize?: Rasterize;
+  /**
+   * The synchronous rasterize port of the image cache. Default: `resvgRasterize`. Only the
+   * benchmark of card 1.40 gives one, so that its server run of `@resvg/resvg-wasm` or `sharp` does
+   * not load `@resvg/resvg-js` [PROPOSED, ADR-0018, card 1.40]. The server loads
+   * `@resvg/resvg-js` only when one of the two ports is not given.
+   */
+  imageRasterize?: SyncRasterize;
+  /**
+   * The rate limit of the API. Default: the limit of card 1.25 (60 requests for each IP address in
+   * one minute). Only the benchmark of card 1.40 gives a different one: its poller of
+   * `/api/health` on 127.0.0.1 sends more requests [PROPOSED, ADR-0018]. The entries of the
+   * server (`main.ts`, `dev-main.ts`) never set it.
+   */
+  rateLimiter?: RateLimiter;
 };
 
 /**
@@ -201,9 +221,12 @@ export async function createServer(options: CreateServerOptions): Promise<Server
     const httpFor = (provider: AnyProvider, httpLogger: Logger) => createHttpClient({ manifest: provider.manifest, resolver, timers, logger: httpLogger });
     const imageHttp = new Map(providers.providers.map((provider) => [provider.manifest.id as string, { hosts: provider.manifest.hosts, http: httpFor(provider, logger) }]));
 
+    // `@resvg/resvg-js` is a native module: it loads only when a port is not given (the benchmark
+    // of card 1.40 gives both).
+    const defaultRasterize = async (): Promise<SyncRasterize> => (await import('@magicdashboard/renderer/resvg')).resvgRasterize;
     const images = await openImageCache({
       dataDir: config.dataDir,
-      rasterize: resvgRasterize,
+      rasterize: options.imageRasterize ?? (await defaultRasterize()),
       providerOf: (id) => imageHttp.get(id),
       dataSchemaOf: (id) => providers.dataSchemaOf(id),
       logger,
@@ -234,6 +257,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
 
     // One list for the coordinator and the preview: Satori keeps its parsed fonts for the identity of the list.
     const fonts = await loadFonts();
+    const rasterize = options.rasterize ?? (await defaultRasterize());
     const assetsFor = (instance: WidgetInstance): Assets => ({
       resolve: images.resolverFor(instance),
       local: (file) => {
@@ -277,7 +301,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       registry,
       providers: providers.catalog,
       fonts,
-      rasterize: resvgRasterize,
+      rasterize,
       assetsFor,
     });
 
@@ -304,11 +328,12 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       registry,
       providers,
       fonts,
-      rasterize: resvgRasterize,
+      rasterize,
       assetsFor,
       widgetAssets: await loadWidgetAssets(options.widgetsDir ?? defaultWidgetsSourceDir()),
       editor,
       health: () => health,
+      ...(options.rateLimiter === undefined ? {} : { rateLimiter: options.rateLimiter }),
     });
     let listening = false;
 

@@ -9,6 +9,12 @@ import { join } from 'node:path';
 /** The tracked root folders that do not go into the build container. */
 export const EXCLUDED_ROOTS: readonly string[] = ['docs', '.claude'];
 
+/**
+ * The tracked files of an excluded root folder that go in: the benchmark dashboard of card 1.40,
+ * which the build puts in `examples/` of the artifact [PROPOSED, ADR-0018, row "Benchmark"].
+ */
+export const INCLUDED_FILES: readonly string[] = ['docs/examples/benchmark.json'];
+
 /** The workspace folders: the `dist` of each package in them goes in (the host built it). */
 const WORKSPACE_ROOTS: readonly string[] = ['apps', 'packages'];
 
@@ -30,14 +36,14 @@ const exists = (path: string): boolean => {
 
 /**
  * The paths (relative to `repo`) to copy into the build container: each tracked file that is on
- * the disk, outside `EXCLUDED_ROOTS`, plus the `dist` folder of each workspace package.
+ * the disk, outside `EXCLUDED_ROOTS` (or in `INCLUDED_FILES`), plus the `dist` folder of each workspace package.
  * Untracked and ignored files (a local `.env`, an uncommitted module) never go in.
  */
 export const stagePaths = (repo: string): string[] => {
   const tracked = git(repo, ['ls-files', '-z', '--cached'])
     .split('\0')
     .filter((path) => path !== '')
-    .filter((path) => !EXCLUDED_ROOTS.some((root) => path.startsWith(`${root}/`)))
+    .filter((path) => INCLUDED_FILES.includes(path) || !EXCLUDED_ROOTS.some((root) => path.startsWith(`${root}/`)))
     .filter((path) => exists(join(repo, path)));
   const dists = WORKSPACE_ROOTS.flatMap((root) =>
     existsSync(join(repo, root))

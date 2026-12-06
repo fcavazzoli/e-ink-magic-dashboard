@@ -87,7 +87,7 @@ const draw = async (tree: readonly ExpandedNode[], size: Size, options: RenderOp
   };
   // Satori's types expect a React node; the tree has the same shape.
   const svg = await satori(root as Parameters<typeof satori>[0], { width: size.w, height: size.h, fonts: satoriFonts(options.fonts) });
-  const rgba = options.rasterize(svg, size.w, size.h);
+  const rgba = await options.rasterize(svg, size.w, size.h);
   if (rgba.length !== size.w * size.h * 4) throw new RangeError(`rasterize returned ${rgba.length} bytes for ${size.w}×${size.h}`);
   return rgba;
 };

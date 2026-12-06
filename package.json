@@ -22,6 +22,7 @@
     "preview": "turbo run build --filter=@magicdashboard/server^... --output-logs=errors-only && node apps/server/scripts/preview.ts",
     "artifact:armv7": "node tools/artifact/armv7.ts build",
     "artifact:armv7:check": "node tools/artifact/armv7.ts check",
+    "artifact:armv7:bench": "node tools/artifact/armv7.ts bench",
     "record": "turbo run build --filter=@magicdashboard/server... --output-logs=errors-only && node apps/server/scripts/record.ts"
   },
   "devDependencies": {

@@ -9,7 +9,12 @@
 //   pnpm artifact:armv7:check   starts an artifact (default: the newest in `artifacts/`) in a new
 //                               runtime container (Debian + Node only, as on the Pi), as an
 //                               unprivileged user, and checks `GET /api/health`, `/` (the editor
-//                               and its CSP), one editor asset and the native rasterizer.
+//                               and its CSP), one editor asset and the three rasterizers of the
+//                               benchmark (card 1.40).
+//   pnpm artifact:armv7:bench   runs the benchmark of card 1.40 (`node app/dist/bench/main.js
+//                               --smoke`) from an artifact in a new runtime container and copies
+//                               the result to `artifacts/`. Under QEMU its times are NOT valid
+//                               results: it only proves that the benchmark runs on 32-bit ARM.
 //
 // Docker must run on this computer (`docker run --platform linux/arm/v7` with emulation). The
 // build container needs the npm registry; a Docker volume keeps the pnpm store between runs.
@@ -81,7 +86,15 @@ const buildOnHost = (): void => {
 function build(): void {
   console.error('artifact:armv7: clean build on the host');
   buildOnHost();
-  for (const file of ['apps/server/dist/main.js', 'apps/editor/dist/index.html', 'packages/renderer/dist/resvg/index.js']) {
+  for (const file of [
+    'apps/server/dist/main.js',
+    'apps/server/dist/bench/main.js',
+    'apps/editor/dist/index.html',
+    'packages/renderer/dist/resvg/index.js',
+    'packages/renderer/dist/resvg-wasm/index.js',
+    'packages/renderer/dist/sharp/index.js',
+    'docs/examples/benchmark.json',
+  ]) {
     if (!existsSync(join(repo, file))) fail(`${file} is missing after the build`);
   }
   const version = artifactVersion(repo);
@@ -124,6 +137,14 @@ function build(): void {
     'find "$stage/app" -type d -name __golden__ -prune -exec rm -rf {} +',
     'find "$stage/app" -type f \\( -name "*.test.ts" -o -name "*.test.tsx" \\) -delete',
     'test -n "$(find "$stage/app/node_modules/.pnpm" -maxdepth 1 -name "@resvg+resvg-js-linux-arm-gnueabihf@*")" || { echo "the armv7 binary of @resvg/resvg-js is missing" >&2; exit 1; }',
+    // The rasterizers of the benchmark (card 1.40): the linux-arm prebuilt of sharp with its
+    // libvips, and the `.wasm` file of resvg-wasm (loaded from the disk, no network).
+    'test -n "$(find "$stage/app/node_modules/.pnpm" -maxdepth 1 -name "@img+sharp-linux-arm@*")" || { echo "the linux-arm binary of sharp is missing" >&2; exit 1; }',
+    'test -n "$(find "$stage/app/node_modules/.pnpm" -maxdepth 1 -name "@img+sharp-libvips-linux-arm@*")" || { echo "the linux-arm libvips of sharp is missing" >&2; exit 1; }',
+    'test -n "$(find "$stage/app/node_modules/.pnpm" -path "*@resvg+resvg-wasm@*/index_bg.wasm")" || { echo "the .wasm file of @resvg/resvg-wasm is missing" >&2; exit 1; }',
+    // The benchmark dashboard of card 1.40: `app/dist/bench/main.js` reads it by default.
+    'mkdir "$stage/examples"',
+    'cp /work/docs/examples/benchmark.json "$stage/examples/benchmark.json"',
     'printf "%s\\n" "$MANIFEST" > "$stage/MANIFEST.json"',
     'cd /stage',
     `tar --sort=name --owner=0 --group=0 --numeric-owner -czf "/out/${name}.tar.gz.partial" "${name}"`,
@@ -176,13 +197,18 @@ const check = (condition: boolean, message: string): void => {
   if (!condition) failures.push(message);
 };
 
-// Rasterizes a small SVG with a text through `@magicdashboard/renderer/resvg` (the native module
-// and the font files of the artifact) and prints the first pixel.
+// Rasterizes a small SVG with a text with each rasterizer of the artifact: `@resvg/resvg-js` (the
+// default, native), `@resvg/resvg-wasm` (its `.wasm` file) and `sharp` (its linux-arm binary and
+// libvips) of card 1.40, with the font files of the artifact, and prints the first pixel of each.
 const rasterizeCheck = [
   "const { resvgRasterize } = await import('@magicdashboard/renderer/resvg');",
+  "const { createResvgWasmRasterize } = await import('@magicdashboard/renderer/resvg-wasm');",
+  "const { sharpRasterize } = await import('@magicdashboard/renderer/sharp');",
   "const svg = '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"#ff0000\"/><text x=\"2\" y=\"15\" font-family=\"Inter\" font-size=\"12\">Ag</text></svg>';",
-  'const rgba = resvgRasterize(svg, 40, 20);',
-  "console.log(JSON.stringify({ arch: process.arch, node: process.version, length: rgba.length, first: [...rgba.slice(0, 4)] }));",
+  "const rasterizers = { 'resvg-js': resvgRasterize, 'resvg-wasm': await createResvgWasmRasterize(), sharp: sharpRasterize };",
+  'const results = {};',
+  'for (const [name, rasterize] of Object.entries(rasterizers)) { const rgba = await rasterize(svg, 40, 20); results[name] = { length: rgba.length, first: [...rgba.slice(0, 4)] }; }',
+  "console.log(JSON.stringify({ arch: process.arch, node: process.version, results }));",
 ].join('\n');
 
 async function checkArtifact(tarballArgument: string | undefined): Promise<void> {
@@ -263,10 +289,17 @@ async function checkArtifact(tarballArgument: string | undefined): Promise<void>
       }
 
       const raster = spawnSync('docker', ['exec', '--user', `${RUN_UID}:${RUN_UID}`, '--workdir', `${releaseDir}/app`, container, 'node', '--input-type=module', '-e', rasterizeCheck], { encoding: 'utf8' });
-      const result = raster.status === 0 ? (JSON.parse(raster.stdout) as { arch: string; node: string; length: number; first: number[] }) : undefined;
+      type RasterResult = { length: number; first: number[] };
+      const result = raster.status === 0 ? (JSON.parse(raster.stdout) as { arch: string; node: string; results: Record<string, RasterResult | undefined> }) : undefined;
       if (result === undefined) console.error(raster.stderr);
       check(result?.arch === 'arm', `the artifact runs on 32-bit ARM (process.arch ${result?.arch ?? '?'}, Node ${result?.node ?? '?'})`);
-      check(result?.length === 40 * 20 * 4 && result.first.join(',') === '255,0,0,255', 'the native @resvg/resvg-js of the artifact rasterizes an SVG with the fonts of the artifact');
+      const rasterized = (name: string): boolean => {
+        const one = result?.results[name];
+        return one?.length === 40 * 20 * 4 && one.first.join(',') === '255,0,0,255';
+      };
+      check(rasterized('resvg-js'), 'the native @resvg/resvg-js of the artifact rasterizes an SVG with the fonts of the artifact');
+      check(rasterized('resvg-wasm'), 'the @resvg/resvg-wasm of the artifact rasterizes an SVG with its .wasm file and the fonts of the artifact');
+      check(rasterized('sharp'), 'the sharp of the artifact (linux-arm binary and libvips) rasterizes an SVG');
     }
     completed = true;
   } finally {
@@ -279,11 +312,51 @@ async function checkArtifact(tarballArgument: string | undefined): Promise<void>
   console.error(`artifact:armv7:check: ${file} passed`);
 }
 
+/**
+ * Runs the benchmark of card 1.40 from the artifact in a new runtime container, as uid 1000, with
+ * `--smoke`: under QEMU the times are not valid results. The result JSON goes to `artifacts/`.
+ */
+function benchArtifact(tarballArgument: string | undefined): void {
+  const tarball = tarballArgument === undefined ? newestArtifact() : resolve(process.env['INIT_CWD'] ?? process.cwd(), tarballArgument);
+  if (!existsSync(tarball)) fail(`${tarball} does not exist`);
+  verifyChecksum(tarball);
+  const file = basename(tarball);
+  const name = file.slice(0, -'.tar.gz'.length);
+  const releaseDir = `/opt/magicdashboard/releases/${name}`;
+  const resultFile = `${name}.bench-smoke.json`;
+  console.error(`artifact:armv7:bench: runtime image (${PLATFORM})`);
+  buildImage('runtime', RUNTIME_IMAGE);
+  // The same commands as on the Pi (docs/hardware/checklist.md, item 3), plus `--smoke`.
+  const script = [
+    'set -eu',
+    'cd /artifacts',
+    `sha256sum -c "${file}.sha256"`,
+    'mkdir -p /opt/magicdashboard/releases',
+    `tar -xzf "${file}" -C /opt/magicdashboard/releases`,
+    `install -d -o ${RUN_UID} -g ${RUN_UID} /bench`,
+    `cd "${releaseDir}/app"`,
+    `setpriv --reuid=${RUN_UID} --regid=${RUN_UID} --clear-groups node dist/bench/main.js --smoke --out "/bench/${resultFile}"`,
+    `cp "/bench/${resultFile}" /out/`,
+    `chown "$HOST_UID:$HOST_GID" "/out/${resultFile}"`,
+  ].join('\n');
+  run('docker', [
+    'run', '--rm', '--init', '--platform', PLATFORM,
+    '-v', `${dirname(tarball)}:/artifacts:ro`,
+    '-v', `${outDir}:/out`,
+    '-e', `HOST_UID=${String(process.getuid?.() ?? 0)}`,
+    '-e', `HOST_GID=${String(process.getgid?.() ?? 0)}`,
+    RUNTIME_IMAGE,
+    'sh', '-c', script,
+  ]);
+  console.log(join(outDir, resultFile));
+}
+
 const command = process.argv[2];
 try {
   if (command === 'build') build();
   else if (command === 'check') await checkArtifact(process.argv[3]);
-  else fail('usage: node tools/artifact/armv7.ts build|check [artifacts/<file>.tar.gz]');
+  else if (command === 'bench') benchArtifact(process.argv[3]);
+  else fail('usage: node tools/artifact/armv7.ts build|check|bench [artifacts/<file>.tar.gz]');
 } catch (error) {
   console.error(`artifact:armv7: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;

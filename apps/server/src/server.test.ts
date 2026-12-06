@@ -156,6 +156,26 @@ describe('createServer', () => {
     await server.stop();
   });
 
+  it('draws the frame with an injected asynchronous rasterizer (the benchmark of card 1.40)', async () => {
+    await seed(board('a'));
+    const h = harness();
+    // An asynchronous rasterizer (as sharp) that paints each tile opaque magenta.
+    const rasterize = async (_svg: string, w: number, h: number) => {
+      await tick();
+      const rgba = new Uint8Array(w * h * 4);
+      for (let i = 0; i < rgba.length; i += 4) rgba.set([255, 0, 255, 255], i);
+      return rgba;
+    };
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, rasterize });
+    await server.start();
+    await run(server, h.timers, 15 * S);
+    const png = decode(await nodeFs.readFile(join(dataDir, FRAME_FILE)));
+    let magenta = 0;
+    for (let index = 0; index < png.data.length; index += png.channels) if (png.data[index] === 255 && png.data[index + 1] === 0 && png.data[index + 2] === 255) magenta += 1;
+    expect(magenta).toBeGreaterThan(0);
+    await server.stop();
+  });
+
   it('the seed runs after the store opens and before the settings read the dashboards', async () => {
     const h = harness();
     const server = await createServer({ ...h.options, config: configOf(), clock: h.clock, seed: (store) => store.dashboards.put(board('seeded')) });

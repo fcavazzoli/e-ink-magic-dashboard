@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import * as nodeFs from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { Rasterize } from '@magicdashboard/renderer';
+import type { SyncRasterize } from '@magicdashboard/renderer';
 import type { HttpClient } from '@magicdashboard/sdk/provider';
 import type { CapabilityId, Clock, ImageRef, ProviderId, WidgetInstance } from '@magicdashboard/types';
 import type { Logger } from '../logger/logger.js';
@@ -64,8 +64,8 @@ export type ImageProvider = { readonly hosts: readonly string[]; readonly http: 
 
 export type ImageCacheOptions = {
   dataDir: string;
-  /** The rasterize port of the renderer (`resvgRasterize` by default in the composition root). */
-  rasterize: Rasterize;
+  /** A synchronous rasterize port of the renderer (always `resvgRasterize` in the composition root, card 1.40). */
+  rasterize: SyncRasterize;
   /** The provider of a snapshot, or `undefined` if it is not installed. */
   providerOf: (id: ProviderId) => ImageProvider | undefined;
   /** The data schema of a capability, or `undefined` if it is not known. */

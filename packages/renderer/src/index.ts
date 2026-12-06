@@ -7,7 +7,7 @@ export { composeFrame } from './compose.js';
 export { loadFonts } from './fonts.js';
 export type { RendererFont } from './fonts.js';
 export { encodePng } from './png.js';
-export type { Rasterize } from './rasterize.js';
+export type { Rasterize, SyncRasterize } from './rasterize.js';
 export { DisallowedTreeError, renderDashboard, renderTile } from './render.js';
 export type { DashboardSlots, InstanceSlots, RenderOptions } from './render.js';
 export { expand, walkTexts } from './tree.js';

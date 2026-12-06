@@ -105,9 +105,10 @@ const manifestImports =
 const leafImports = (name, allowed) =>
   `\`${name}\` imports no npm package or Node API other than ${allowed} (docs/architecture.md §4).`;
 
-// The external modules of `renderer` [PROPOSED, ADR-0018]: Satori, the default rasterizer, the
-// PNG encoder (ADR-0003) and the Node APIs that read the font files of `packages/fonts`.
-const rendererModules = ['satori', '@resvg/resvg-js', 'fast-png', 'node:fs/promises', 'node:module'];
+// The external modules of `renderer` [PROPOSED, ADR-0018]: Satori, the three rasterizers of the
+// benchmark (card 1.40; the default is `@resvg/resvg-js`), the PNG encoder (ADR-0003) and the
+// Node APIs that read the font files of `packages/fonts`.
+const rendererModules = ['satori', '@resvg/resvg-js', '@resvg/resvg-wasm', 'sharp', 'fast-png', 'node:fs/promises', 'node:module'];
 const rendererImports = leafImports('renderer', rendererModules.map((name) => `\`${name}\``).join(', '));
 
 // The external modules of `display/adapters` (server only) [PROPOSED, ADR-0018, card 1.13b]:

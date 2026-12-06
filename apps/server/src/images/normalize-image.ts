@@ -1,5 +1,5 @@
 import { encode } from 'fast-png';
-import type { Rasterize } from '@magicdashboard/renderer';
+import type { SyncRasterize } from '@magicdashboard/renderer';
 import { mediaTypes, sniffImage } from './image-format.js';
 
 // Card 1.20: each downloaded image is decoded and made smaller with the rasterize port of the
@@ -42,7 +42,7 @@ export const fitInside = (source: Size, max: Size): Size => {
 
 const toBase64 = (bytes: Uint8Array): string => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
 
-export type NormalizeOptions = { rasterize: Rasterize; maxSize?: Size };
+export type NormalizeOptions = { rasterize: SyncRasterize; maxSize?: Size };
 
 /** Decodes `bytes`, makes the image fit inside `maxSize` and encodes it as an RGBA PNG. */
 export const normalizeImage = (bytes: Uint8Array, { rasterize, maxSize = IMAGE_MAX_SIZE }: NormalizeOptions): NormalizeResult => {

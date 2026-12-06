@@ -287,7 +287,7 @@ describe('external modules: only the closed list of architecture §4', () => {
     ['packages/sdk/src/widget/fixture.ts', 'react'],
     ['packages/fonts/src/fixture.ts', 'zod'],
     ['packages/types/src/fixture.ts', 'vitest'],
-    ['packages/renderer/src/fixture.ts', 'sharp'],
+    ['packages/renderer/src/fixture.ts', 'canvas'],
     ['packages/renderer/src/fixture.ts', 'node:http'],
     ['packages/renderer/src/fixture.ts', 'vitest'],
     // `display` (`.`) runs in the browser: no Node API, only `fast-png` (ADR-0018, card 1.13).
@@ -316,6 +316,9 @@ describe('external modules: only the closed list of architecture §4', () => {
     // `renderer`: the closed list of ADR-0018 (ADR-0003 libraries, font file reading).
     ['packages/renderer/src/fixture.ts', 'satori'],
     ['packages/renderer/src/fixture.ts', '@resvg/resvg-js'],
+    // The other two rasterizers of the benchmark (card 1.40).
+    ['packages/renderer/src/fixture.ts', '@resvg/resvg-wasm'],
+    ['packages/renderer/src/fixture.ts', 'sharp'],
     ['packages/renderer/src/fixture.ts', 'fast-png'],
     ['packages/renderer/src/fixture.ts', 'node:fs/promises'],
     ['packages/renderer/src/fixture.ts', 'node:module'],

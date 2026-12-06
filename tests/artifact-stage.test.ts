@@ -33,6 +33,8 @@ beforeEach(() => {
   write('packages/widgets/src/clock/docs/notes.svg');
   write('packages/widgets/src/clock/artifacts/icon.svg');
   write('docs/rfp.md');
+  write('docs/examples/benchmark.json', '{}');
+  write('docs/examples/other.json', '{}');
   write('.claude/settings.json');
   git('add', '.');
   git('commit', '--quiet', '-m', 'init');
@@ -45,12 +47,13 @@ afterEach(() => {
 });
 
 describe('stagePaths', () => {
-  it('gives the tracked files and the dist folders, without the excluded root folders', () => {
+  it('gives the tracked files and the dist folders, without the excluded root folders except the benchmark dashboard', () => {
     expect(stagePaths(repo)).toEqual([
       '.gitignore',
       'apps/server/dist',
       'apps/server/package.json',
       'apps/server/src/main.ts',
+      'docs/examples/benchmark.json',
       'package.json',
       'packages/widgets/dist',
       'packages/widgets/src/clock/artifacts/icon.svg',

@@ -11,6 +11,14 @@
     "./resvg": {
       "types": "./dist/resvg/index.d.ts",
       "default": "./dist/resvg/index.js"
+    },
+    "./resvg-wasm": {
+      "types": "./dist/resvg-wasm/index.d.ts",
+      "default": "./dist/resvg-wasm/index.js"
+    },
+    "./sharp": {
+      "types": "./dist/sharp/index.d.ts",
+      "default": "./dist/sharp/index.js"
     }
   },
   "scripts": {
@@ -24,8 +32,10 @@
     "@magicdashboard/sdk": "workspace:*",
     "@magicdashboard/types": "workspace:*",
     "@resvg/resvg-js": "2.6.2",
+    "@resvg/resvg-wasm": "2.6.2",
     "fast-png": "8.0.0",
-    "satori": "0.64.3"
+    "satori": "0.64.3",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@types/node": "22.20.7"

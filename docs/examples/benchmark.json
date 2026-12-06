@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "benchmark",
+  "name": "Benchmark: four prices and the welcome widget",
+  "canvas": { "width": 800, "height": 480, "background": "bg" },
+  "widgets": [
+    {
+      "instanceId": "price-btc",
+      "widgetType": "price",
+      "widgetVersion": 1,
+      "layout": { "x": 0, "y": 0, "w": 240, "h": 240, "zIndex": 0 },
+      "config": { "changeWindow": "24h" },
+      "bindings": { "quote": { "providerId": "mock:market.quote", "query": { "symbol": "BTC", "currency": "USD" } } }
+    },
+    {
+      "instanceId": "price-eth",
+      "widgetType": "price",
+      "widgetVersion": 1,
+      "layout": { "x": 240, "y": 0, "w": 240, "h": 240, "zIndex": 0 },
+      "config": { "changeWindow": "7d" },
+      "bindings": { "quote": { "providerId": "mock:market.quote", "query": { "symbol": "ETH", "currency": "USD" } } }
+    },
+    {
+      "instanceId": "price-sol",
+      "widgetType": "price",
+      "widgetVersion": 1,
+      "layout": { "x": 0, "y": 240, "w": 240, "h": 240, "zIndex": 0 },
+      "config": { "changeWindow": "24h" },
+      "bindings": { "quote": { "providerId": "mock:market.quote", "query": { "symbol": "SOL", "currency": "USD" } } }
+    },
+    {
+      "instanceId": "price-btc-minimal",
+      "widgetType": "price",
+      "widgetVersion": 1,
+      "layout": { "x": 240, "y": 240, "w": 240, "h": 240, "zIndex": 0 },
+      "config": { "changeWindow": "7d" },
+      "bindings": { "quote": { "providerId": "mock:market.quote:minimal", "query": { "symbol": "BTC" } } }
+    },
+    {
+      "instanceId": "welcome",
+      "widgetType": "welcome",
+      "widgetVersion": 1,
+      "layout": { "x": 480, "y": 0, "w": 320, "h": 480, "zIndex": 0 },
+      "config": {},
+      "bindings": { "device": { "providerId": "system", "query": {} } }
+    }
+  ],
+  "updatedAt": "2026-12-06T12:00:00Z"
+}

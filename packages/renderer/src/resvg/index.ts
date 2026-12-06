@@ -1,5 +1,5 @@
 import { Resvg } from '@resvg/resvg-js';
-import type { Rasterize } from '../rasterize.js';
+import { checkSize, unpremultiply, type SyncRasterize } from '../rasterize.js';
 import { fontPaths } from '../fonts.js';
 
 // @magicdashboard/renderer/resvg: the default implementation of the rasterize port. It is a
@@ -12,20 +12,12 @@ import { fontPaths } from '../fonts.js';
  * `packages/fonts`. resvg gives premultiplied alpha; this function converts it to straight
  * alpha. An output of a different size is an error.
  */
-export const resvgRasterize: Rasterize = (svg, w, h) => {
+export const resvgRasterize: SyncRasterize = (svg, w, h) => {
   const image = new Resvg(svg, {
     fitTo: { mode: 'original' },
     font: { loadSystemFonts: false, fontFiles: [...fontPaths()], defaultFontFamily: 'Inter' },
     logLevel: 'off',
   }).render();
-  if (image.width !== w || image.height !== h) {
-    throw new RangeError(`rasterize: expected ${w}×${h} pixels, got ${image.width}×${image.height}`);
-  }
-  const rgba = new Uint8Array(image.pixels);
-  for (let i = 0; i < rgba.length; i += 4) {
-    const alpha = rgba[i + 3] as number;
-    if (alpha === 0 || alpha === 255) continue;
-    for (let c = i; c < i + 3; c++) rgba[c] = Math.min(255, Math.round(((rgba[c] as number) * 255) / alpha));
-  }
-  return rgba;
+  checkSize(image.width, image.height, w, h);
+  return unpremultiply(new Uint8Array(image.pixels));
 };
