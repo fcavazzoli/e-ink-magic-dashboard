@@ -1,4 +1,4 @@
-import type { CapabilityId, DashboardId, ProviderId, SnapshotKey } from '@magicdashboard/types';
+import { dashboardSchema, type CapabilityId, type DashboardId, type ProviderId, type SnapshotKey } from '@magicdashboard/types';
 import { z } from 'zod';
 
 // The shapes of the store files (validated on read, the edge of the store). The dashboards
@@ -6,8 +6,8 @@ import { z } from 'zod';
 
 const id = <T>() => z.string().min(1).max(256) as unknown as z.ZodType<T, string>;
 const isoDateTime = z.iso.datetime({ offset: true });
-/** The limit of `dashboardSchema` of `@magicdashboard/types` (1 to 64 characters). */
-const dashboardId = z.string().min(1).max(64) as unknown as z.ZodType<DashboardId, string>;
+/** The id schema of `dashboardSchema`: the store files and the dashboards have the same limit. */
+const dashboardId: z.ZodType<DashboardId, string> = dashboardSchema.shape.id;
 
 /** `true` when `Intl` accepts the value (a misspelled tag or zone would throw only at render time). */
 const accepted = (check: (value: string) => unknown) => (value: string) => {

@@ -329,6 +329,7 @@ The Pi 2 has no RTC. Until `time.synced`:
 
 - `confirmed` is `boolean` because it comes through HTTP or from a button: the dispatcher rejects `false` in the destructive commands (INV-017). This is validation at the edge, not a thing that the compiler can guarantee.
 - `command.issued` contains the **redacted** command (no `psk`).
+- The command dispatcher is the edge for commands: it parses its input with `commandSchema` of `packages/types` and gives a result code, never an exception (`unknown`, `invalid`, `unconfirmed`, `failed`). The dispatcher is in `core`, the handlers are in the server **[PROPOSED]** ([ADR-0018](adr/0018-phase-1-implementation-defaults.md), row "Command dispatcher").
 - `display.refresh` has its handler: it publishes `refresh.requested { force: true }`. The coordinator listens to `refresh.requested`, never to `command.issued` (that event is only for audit).
 - Validation occurs only at the edges (HTTP, provider responses, DB reads). The types come from the Zod schemas, and inside the system we trust the compiler.
 - The dashboard model of this block **supersedes** the draft of [RFP §5](rfp.md#5-domain-model-proposed). `core` adds the validations that need the widget registry: known `widgetType`, size within `size.min`/`size.max`, box within the canvas, bindings that match the slots.

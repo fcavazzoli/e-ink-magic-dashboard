@@ -1,19 +1,18 @@
 import { z } from 'zod';
-import type { Brand } from './ids.js';
+import { idSchema } from './ids.js';
 import { themeTokens } from './theme.js';
 
 // Dashboard model (schemaVersion 1). core adds the validations that need the widget registry.
-const id = <B extends string>() => z.string().min(1).max(64) as unknown as z.ZodType<Brand<string, B>, string>;
 
 export const bindingSchema = z.object({
-  providerId: id<'ProviderId'>(),
-  connectionId: id<'ConnectionId'>().optional(),
+  providerId: idSchema<'ProviderId'>(),
+  connectionId: idSchema<'ConnectionId'>().optional(),
   query: z.record(z.string(), z.unknown()),
 });
 export type Binding = z.infer<typeof bindingSchema>;
 
 export const widgetInstanceSchema = z.object({
-  instanceId: id<'WidgetInstanceId'>(),
+  instanceId: idSchema<'WidgetInstanceId'>(),
   widgetType: z.string().min(1), // plugin id, for example 'price'
   widgetVersion: z.number().int().positive(),
   layout: z.object({
@@ -30,7 +29,7 @@ export type WidgetInstance = z.infer<typeof widgetInstanceSchema>;
 
 export const dashboardSchema = z.object({
   schemaVersion: z.literal(1),
-  id: id<'DashboardId'>(),
+  id: idSchema<'DashboardId'>(),
   name: z.string().min(1).max(80),
   canvas: z.object({ width: z.literal(800), height: z.literal(480), background: z.enum(themeTokens) }),
   widgets: z

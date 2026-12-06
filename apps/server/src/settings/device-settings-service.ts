@@ -33,10 +33,32 @@ export type DeviceSettingsServiceOptions = {
   systemTimeZone: () => string;
 };
 
+/** The error for a dashboard id that is not in the order. It is a `RangeError`. */
+export class UnknownDashboardError extends RangeError {
+  constructor(id: DashboardId) {
+    super(`Unknown dashboard: ${id}`);
+    this.name = 'UnknownDashboardError';
+  }
+}
+
 export type DeviceSettingsService = {
   get(): DeviceSettings;
-  /** The handler of `dashboard.activate` (card 1.23) calls it. Rejects with a `RangeError` for an id that is not in the order. */
+  /** The handler of `dashboard.activate` (card 1.23) calls it. Rejects with an `UnknownDashboardError` for an id that is not in the order. */
   setActiveDashboard(id: DashboardId | null): Promise<void>;
+  /**
+   * The handler of a `dashboard.activate` from the system (card 1.23) calls it. Saves `id` only
+   * if no dashboard is active when the change runs, and gives `true` when it saved it. Rejects with
+   * an `UnknownDashboardError` if it would save an id that is not in the order [PROPOSED, ADR-0018].
+   */
+  setActiveDashboardIfNone(id: DashboardId): Promise<boolean>;
+  /**
+   * The handler of `dashboard.next` (`1`) and `dashboard.prev` (`-1`) calls it (card 1.23). Picks
+   * the dashboard after / before the active one, with a wrap-around, and saves it in the same
+   * change, so it sees all the earlier changes. With no active dashboard, `1` picks the first one
+   * and `-1` the last one [PROPOSED, ADR-0018]. Gives the saved id, or `null` (and saves nothing)
+   * when there are no dashboards.
+   */
+  stepActiveDashboard(offset: 1 | -1): Promise<DashboardId | null>;
   /** Rejects with a `RangeError` if `order` does not have the same dashboards as the current order. */
   setDashboardOrder(order: readonly DashboardId[]): Promise<void>;
   /** Rejects with a `RangeError` if `Intl` does not accept the BCP 47 tag. */
@@ -84,8 +106,10 @@ const throwErrors = (errors: readonly unknown[]): void => {
  * - `dashboard.deleted` removes the dashboard from the order. If it was the active dashboard, the
  *   active dashboard becomes `null` and the service emits `dashboard.activate` with the next
  *   dashboard in the order (after the last one, the first one) through `dispatch`. Only the
- *   handler (card 1.23) saves the new active dashboard (AGENTS.md rule 8). If no dashboard
- *   remains, nothing is emitted [PROPOSED, ADR-0018]. A dispatch with `ok: false` is reported.
+ *   handler (card 1.23) saves the new active dashboard (AGENTS.md rule 8), and only if no
+ *   dashboard is active when the command runs: a command that waited before it in the dispatcher
+ *   can activate a dashboard first. If no dashboard remains, nothing is emitted
+ *   [PROPOSED, ADR-0018]. A dispatch with `ok: false` is reported.
  * - The reactions to the bus events run one at a time, dispatch included, so a second delete sees
  *   the dashboard that the first one activated. If the write of a reaction fails, the memory still
  *   agrees with the saved dashboards, the error is reported, and the next change writes again.
@@ -198,9 +222,31 @@ export function createDeviceSettingsService(options: DeviceSettingsServiceOption
     get: () => structuredClone(current),
     setActiveDashboard: (id) =>
       change((settings) => {
-        if (id !== null && !settings.dashboardOrder.includes(id)) throw new RangeError(`Unknown dashboard: ${id}`);
+        if (id !== null && !settings.dashboardOrder.includes(id)) throw new UnknownDashboardError(id);
         return { ...settings, activeDashboardId: id };
       }),
+    setActiveDashboardIfNone: async (id) => {
+      let saved = false;
+      await change((settings) => {
+        if (settings.activeDashboardId !== null) return undefined;
+        if (!settings.dashboardOrder.includes(id)) throw new UnknownDashboardError(id);
+        saved = true;
+        return { ...settings, activeDashboardId: id };
+      });
+      return saved;
+    },
+    stepActiveDashboard: async (offset) => {
+      let target: DashboardId | null = null;
+      await change((settings) => {
+        const order = settings.dashboardOrder;
+        if (order.length === 0) return undefined;
+        const index = settings.activeDashboardId === null ? -1 : order.indexOf(settings.activeDashboardId);
+        const next = index === -1 ? (offset === 1 ? 0 : order.length - 1) : (index + offset + order.length) % order.length;
+        target = order[next] as DashboardId;
+        return { ...settings, activeDashboardId: target };
+      });
+      return target;
+    },
     setDashboardOrder: (input) => {
       const dashboardOrder = [...input];
       return change((settings) => {

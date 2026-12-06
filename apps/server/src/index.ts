@@ -42,5 +42,10 @@ export type {
   Store,
 } from './store/repositories.js';
 // The device settings (card 1.18): active dashboard, order, locale and time zone.
-export { DEFAULT_LOCALE, createDeviceSettingsService, readSystemTimeZone } from './settings/device-settings-service.js';
+export { DEFAULT_LOCALE, UnknownDashboardError, createDeviceSettingsService, readSystemTimeZone } from './settings/device-settings-service.js';
 export type { DeviceSettingsService, DeviceSettingsServiceOptions, Dispatch } from './settings/device-settings-service.js';
+// The command handlers and the server dispatcher (card 1.23). The dispatcher itself is in `core`.
+export { createCommandHandlers } from './commands/command-handlers.js';
+export type { CommandHandlersOptions } from './commands/command-handlers.js';
+export { createServerDispatcher } from './commands/server-dispatcher.js';
+export type { ServerDispatcherOptions } from './commands/server-dispatcher.js';
