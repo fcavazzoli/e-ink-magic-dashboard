@@ -51,6 +51,8 @@ const make = async (): Promise<{ server: Server; logText: () => string }> => {
     dataDir,
     profile: 'file',
     simulateHatE: false,
+    python: '/usr/bin/python3',
+    hatEFast: false,
     environment: 'development',
     editorDir,
   };

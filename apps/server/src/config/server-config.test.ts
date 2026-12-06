@@ -27,8 +27,20 @@ describe('loadServerConfig', () => {
       dataDir: '/tmp/md',
       profile: 'file',
       simulateHatE: false,
+      python: '/usr/bin/python3',
+      hatEFast: false,
       environment: 'development',
     });
+  });
+
+  it('accepts the profile hat-e with the interpreter and the FAST refresh of the HAT (E) helper (card 3.4)', async () => {
+    const fromFile = await loadServerConfig({
+      env: { MAGICDASHBOARD_CONFIG: '/etc/md.json' },
+      readFile: files({ '/etc/md.json': JSON.stringify({ dataDir: '/var/md', profile: 'hat-e', python: '/usr/local/bin/python3', hatEFast: true }) }),
+    });
+    expect(fromFile).toMatchObject({ profile: 'hat-e', python: '/usr/local/bin/python3', hatEFast: true });
+    const fromEnv = await loadServerConfig({ env: { MAGICDASHBOARD_DATA_DIR: '/tmp/md', MAGICDASHBOARD_PROFILE: 'hat-e', MAGICDASHBOARD_HAT_E_FAST: 'true' } });
+    expect(fromEnv).toMatchObject({ profile: 'hat-e', python: '/usr/bin/python3', hatEFast: true });
   });
 
   it('the environment variables override the values of the file', async () => {
@@ -57,9 +69,10 @@ describe('loadServerConfig', () => {
     [{ MAGICDASHBOARD_BIND_HOST: 'my host' }, 'bindHost', /"bindHost"/],
     [{ MAGICDASHBOARD_ALLOWED_HOSTS: 'http://magic.local' }, 'allowedHosts', /"allowedHosts".* at allowedHosts\.0/],
     [{ MAGICDASHBOARD_SIMULATE_HAT_E: 'yes' }, 'simulateHatE', /"simulateHatE"/],
-    [{ MAGICDASHBOARD_PROFILE: 'lcd' }, 'profile', /must be one of: file/],
+    [{ MAGICDASHBOARD_PROFILE: 'lcd' }, 'profile', /must be one of: file, hat-e/],
     [{ MAGICDASHBOARD_EDITOR_DIR: 'apps/editor/dist' }, 'editorDir', /"editorDir" \(from MAGICDASHBOARD_EDITOR_DIR\) is not valid: must be an absolute path/],
-    [{ MAGICDASHBOARD_PROFILE: 'hat-e' }, 'profile', /"hat-e" is not available yet/],
+    [{ MAGICDASHBOARD_PYTHON: 'python3' }, 'python', /"python" \(from MAGICDASHBOARD_PYTHON\) is not valid: must be an absolute path/],
+    [{ MAGICDASHBOARD_HAT_E_FAST: '1' }, 'hatEFast', /"hatEFast"/],
   ])('an invalid value %o fails and names the field %s', async (env, field, message) => {
     const error = await failure(loadServerConfig({ env: { MAGICDASHBOARD_DATA_DIR: '/tmp/md', ...env } }));
     expect(error.field).toBe(field);

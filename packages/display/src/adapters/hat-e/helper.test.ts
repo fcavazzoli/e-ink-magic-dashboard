@@ -173,6 +173,19 @@ describe.skipIf(!hasPython)(blockName, () => {
     expect(trace.events).toEqual([]);
   });
 
+  it('check: with the driver modules, exit 0 and no pin and no SPI touched (card 3.4)', async () => {
+    const { code, trace } = await runHelper({}, ['check']);
+    expect(code).toBe(0);
+    expect(trace.events).toEqual([]);
+  });
+
+  it('check: a missing module (no spidev) exits with 12 and names the module and its Debian package', async () => {
+    const { code, stderr, trace } = await runHelper({ fail: 'no-spidev' }, ['check']);
+    expect(code).toBe(12);
+    expect(stderr).toMatch(/missing Python modules: spidev \(install: sudo apt install python3-spidev\)/);
+    expect(trace.events).toEqual([]);
+  });
+
   it('power-off: no command on SPI, PWR low, exit 0', async () => {
     const { code, trace } = await runHelper({}, ['power-off']);
     expect(code).toBe(0);

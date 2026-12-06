@@ -28,6 +28,8 @@ export const CONFIG_ENV = {
   profile: 'MAGICDASHBOARD_PROFILE',
   simulateHatE: 'MAGICDASHBOARD_SIMULATE_HAT_E',
   editorDir: 'MAGICDASHBOARD_EDITOR_DIR',
+  python: 'MAGICDASHBOARD_PYTHON',
+  hatEFast: 'MAGICDASHBOARD_HAT_E_FAST',
 } as const;
 
 type FieldName = keyof typeof CONFIG_ENV;
@@ -40,11 +42,11 @@ const fieldNames = Object.keys(CONFIG_ENV) as FieldName[];
  */
 export type ServerEnvironment = 'production' | 'development';
 
-export const HAT_E_NO_ADAPTER_MESSAGE =
-  'the profile "hat-e" is not available yet: the server does not use the HAT (E) adapter of card 3.2 before card 3.4 (ADR-0021). Use "file" (with simulateHatE: true for the 180 s policy); to test the panel, run node app/dist/panel-check.js in the release folder (docs/hardware/checklist.md, item 4)';
-
-/** The display profiles that the server can start with now. */
-export const SERVER_PROFILES = ['file'] as const;
+/**
+ * The display profiles that the server can start with: `file` (the PNG in `dataDir`, the default)
+ * and `hat-e` (the HAT (E) panel through the Python helper of card 3.2, card 3.4) [PROPOSED, ADR-0018].
+ */
+export const SERVER_PROFILES = ['file', 'hat-e'] as const;
 export type ServerProfile = (typeof SERVER_PROFILES)[number];
 
 export type ServerConfig = {
@@ -57,8 +59,21 @@ export type ServerConfig = {
   /** The absolute folder of the store, the image cache and the PNG of the file profile. */
   readonly dataDir: string;
   readonly profile: ServerProfile;
-  /** The file profile with the 180 s refresh policy of the HAT (E) (card 1.13b). */
+  /**
+   * The file profile with the 180 s refresh policy of the HAT (E) (card 1.13b). Only for the
+   * profile `file`: the profile `hat-e` always has the 180 s policy, so the flag has no effect there.
+   */
   readonly simulateHatE: boolean;
+  /**
+   * Profile `hat-e` only (card 3.4) [PROPOSED, ADR-0018]: the absolute path of the Python 3
+   * interpreter that runs the helper. Default `/usr/bin/python3`.
+   */
+  readonly python: string;
+  /**
+   * Profile `hat-e` only (card 3.4) [PROPOSED, ADR-0018]: the FAST refresh of the panel (register
+   * 0x30 = 0x07, about 15 s) instead of the driver default (0x03, about 30 s). Default `false`.
+   */
+  readonly hatEFast: boolean;
   /**
    * The absolute folder of the editor build (card 1.28) [PROPOSED, ADR-0018]. Optional: the
    * default is the `dist` folder of the `@magicdashboard/editor` package.
@@ -90,11 +105,10 @@ const configSchema = z.strictObject({
   bindHost: z.union([z.ipv4(), z.ipv6(), z.literal('localhost')], { error: 'must be an IPv4 address, an IPv6 address or "localhost"' }),
   allowedHosts: z.array(hostName).min(1),
   dataDir: z.string().min(1).refine((value) => isAbsolute(value), 'must be an absolute path'),
-  profile: z
-    .string()
-    .refine((value) => value !== 'hat-e', HAT_E_NO_ADAPTER_MESSAGE)
-    .refine((value) => value === 'hat-e' || (SERVER_PROFILES as readonly string[]).includes(value), `must be one of: ${SERVER_PROFILES.join(', ')}`),
+  profile: z.string().refine((value) => (SERVER_PROFILES as readonly string[]).includes(value), `must be one of: ${SERVER_PROFILES.join(', ')}`),
   simulateHatE: z.boolean(),
+  python: z.string().min(1).refine((value) => isAbsolute(value), 'must be an absolute path'),
+  hatEFast: z.boolean(),
   editorDir: z
     .string()
     .min(1)
@@ -102,10 +116,13 @@ const configSchema = z.strictObject({
     .optional(),
 });
 
+/** The default interpreter of the HAT (E) helper (the Python 3 of Raspberry Pi OS). */
+export const DEFAULT_PYTHON = '/usr/bin/python3';
+
 const defaults = (environment: ServerEnvironment): Partial<Record<FieldName, unknown>> =>
   environment === 'development'
-    ? { port: 8080, bindHost: '127.0.0.1', allowedHosts: ['localhost', '127.0.0.1'], profile: 'file', simulateHatE: false }
-    : { port: 8080, profile: 'file', simulateHatE: false };
+    ? { port: 8080, bindHost: '127.0.0.1', allowedHosts: ['localhost', '127.0.0.1'], profile: 'file', simulateHatE: false, python: DEFAULT_PYTHON, hatEFast: false }
+    : { port: 8080, profile: 'file', simulateHatE: false, python: DEFAULT_PYTHON, hatEFast: false };
 
 /** The value of one environment variable as the type of its field. A bad text stays a text, so the schema rejects it. */
 const fromEnv = (field: FieldName, text: string): unknown => {
@@ -113,6 +130,7 @@ const fromEnv = (field: FieldName, text: string): unknown => {
     case 'port':
       return /^\d+$/.test(text) ? Number(text) : text;
     case 'simulateHatE':
+    case 'hatEFast':
       return text === 'true' ? true : text === 'false' ? false : text;
     case 'allowedHosts':
       return text

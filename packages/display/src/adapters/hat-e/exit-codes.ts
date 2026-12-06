@@ -18,6 +18,7 @@ export type HatEFailure =
   | 'terminated'
   | 'stopped-during-load'
   | 'power-not-cut'
+  | 'modules-missing'
   | 'crashed'
   | 'killed'
   | 'start-failed';
@@ -37,6 +38,7 @@ const EXIT_CODES: ReadonlyMap<number, Outcome> = new Map<number, Outcome>([
   [9, { failure: 'terminated', power: 'cut', message: 'the helper was stopped by a signal; PWR is cut' }],
   [10, { failure: 'power-not-cut', power: 'not-cut', message: 'PWR could not be cut' }],
   [11, { failure: 'stopped-during-load', power: 'unknown', message: 'the helper was stopped (timeout or signal) while the driver loaded; PWR is unknown' }],
+  [12, { failure: 'modules-missing', power: 'unchanged', message: 'a Python module of the driver is missing (the panel was not touched)' }],
 ]);
 
 /** The outcome of one run from its exit code or its signal. */

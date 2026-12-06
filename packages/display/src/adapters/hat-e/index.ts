@@ -29,6 +29,8 @@ export const HAT_E_DEFAULTS = Object.freeze({
   killGraceMs: 10_000,
   /** The limit of the `power-off` run of `sleep()`. */
   powerOffTimeoutMs: 30_000,
+  /** The limit of the `check` run of `initialize()` (Python start and the module search; about 1 s on the Pi 2) [PROPOSED, card 3.4]. */
+  checkTimeoutMs: 30_000,
   /** The files that must exist before the adapter can work on the Pi. */
   devices: Object.freeze(['/dev/spidev0.0', '/dev/gpiochip0']),
   /** The environment of the helper: only a PATH for the board detection of `epdconfig.py`. */
@@ -51,12 +53,15 @@ export type HatEAdapterOptions = {
   startupMarginMs?: number;
   killGraceMs?: number;
   powerOffTimeoutMs?: number;
+  checkTimeoutMs?: number;
   devices?: readonly string[];
   /** Default: `spawnHelperRunner` with `python -I -B <helperPath>` and the fixed environment. */
   run?: HelperRunner;
   /** Default: `access` of `node:fs/promises`. */
   access?: (path: string, mode: number) => Promise<void>;
 };
+
+const codeOf = (error: unknown): unknown => (typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined);
 
 /** A failed run of the helper. `power` tells what the adapter knows about PWR after it. */
 export class HatEHelperError extends Error {
@@ -76,7 +81,8 @@ export class HatEHelperError extends Error {
  * The HAT (E) adapter of card 3.2 (ADR-0012 `DisplayAdapter`, ADR-0021): each `present()` runs
  * the helper once. The helper does init, transfer, refresh, deep sleep and the PWR cut, also on
  * a timeout or an error, so the panel sleeps after each refresh. `present()` rejects when the
- * helper fails. `sleep()` resolves at once when the last run confirmed the PWR cut; else it runs
+ * helper fails. `sleep()` resolves at once when the last `present` or `power-off` run confirmed the
+ * PWR cut (the `check` run of `initialize()` does not touch the pins, so it never does); else it runs
  * the helper in `power-off` mode, and rejects only if that run also could not cut PWR.
  */
 export const createHatEAdapter = (options: HatEAdapterOptions = {}): DisplayAdapter => {
@@ -86,6 +92,7 @@ export const createHatEAdapter = (options: HatEAdapterOptions = {}): DisplayAdap
   const startupMarginMs = options.startupMarginMs ?? HAT_E_DEFAULTS.startupMarginMs;
   const killGraceMs = options.killGraceMs ?? HAT_E_DEFAULTS.killGraceMs;
   const powerOffTimeoutMs = options.powerOffTimeoutMs ?? HAT_E_DEFAULTS.powerOffTimeoutMs;
+  const checkTimeoutMs = options.checkTimeoutMs ?? HAT_E_DEFAULTS.checkTimeoutMs;
   const devices = options.devices ?? HAT_E_DEFAULTS.devices;
   const checkAccess = options.access ?? access;
   const run = options.run ?? spawnHelperRunner({ command: python, commandArgs: ['-I', '-B', helperPath], env: HAT_E_DEFAULTS.env, cwd: HAT_E_DEFAULTS.cwd });
@@ -102,11 +109,9 @@ export const createHatEAdapter = (options: HatEAdapterOptions = {}): DisplayAdap
     }
   };
 
-  /** Updates the PWR state from a result; returns the error, or `null` on success. */
-  const check = (result: HelperResult, what: string, limitMs: number): HatEHelperError | null => {
+  /** The error of a result, or `null` on success. It does not change the PWR state. */
+  const errorOf = (result: HelperResult, what: string, limitMs: number): HatEHelperError | null => {
     const outcome = outcomeOf(result.exitCode, result.signal);
-    if (outcome.power === 'cut') powerCutConfirmed = true;
-    else if (outcome.power !== 'unchanged') powerCutConfirmed = false;
     if (result.timedOut) {
       return new HatEHelperError('timeout', outcome.power, `${what}: no result after ${String(Math.round(limitMs / 1000))} s, the helper was stopped (${outcome.message})`, result.stderr);
     }
@@ -114,15 +119,46 @@ export const createHatEAdapter = (options: HatEAdapterOptions = {}): DisplayAdap
     return new HatEHelperError(outcome.failure, outcome.power, `${what}: ${outcome.message}`, result.stderr);
   };
 
+  /**
+   * For a run that drives the pins (`present`, `power-off`): updates the PWR state from the
+   * result, then returns its error, or `null` on success.
+   */
+  const check = (result: HelperResult, what: string, limitMs: number): HatEHelperError | null => {
+    const { power } = outcomeOf(result.exitCode, result.signal);
+    if (power === 'cut') powerCutConfirmed = true;
+    else if (power !== 'unchanged') powerCutConfirmed = false;
+    return errorOf(result, what, limitMs);
+  };
+
   return {
     initialize: async () => {
-      // Opens nothing (each present starts a new helper), and does not touch the panel: it
-      // checks that the files exist, so a missing device or interpreter stops the start-up.
+      // Opens nothing (each present starts a new helper), and does not touch the panel. It
+      // checks that the interpreter and the helper exist, that the SPI and GPIO devices exist and
+      // that this user can read and write them, and then runs the helper in `check` mode (it
+      // only looks for the Python modules of the driver, it does not load the driver). So a
+      // missing device, interpreter or module stops the start-up with an error that names it.
+      // The `check` run does not touch the pins, so it does not change what the adapter knows
+      // about PWR: the first `sleep()` still runs `power-off`.
       const missing: string[] = [];
-      for (const [path, mode] of [[python, constants.X_OK], [helperPath, constants.R_OK], ...devices.map((device) => [device, constants.F_OK] as const)] as const) {
-        await checkAccess(path, mode).catch(() => missing.push(path));
+      const deniedFiles: string[] = [];
+      const deniedDevices: string[] = [];
+      const deviceMode = constants.R_OK | constants.W_OK;
+      const entries = [
+        { path: python, mode: constants.X_OK, denied: deniedFiles },
+        { path: helperPath, mode: constants.R_OK, denied: deniedFiles },
+        ...devices.map((device) => ({ path: device, mode: deviceMode, denied: deniedDevices })),
+      ];
+      for (const { path, mode, denied } of entries) {
+        await checkAccess(path, mode).catch((error: unknown) => (codeOf(error) === 'ENOENT' ? missing : denied).push(path));
       }
-      if (missing.length > 0) throw new Error(`HAT (E) adapter: missing ${missing.join(', ')}`);
+      const problems = [
+        ...(missing.length > 0 ? [`missing ${missing.join(', ')}`] : []),
+        ...(deniedFiles.length > 0 ? [`not accessible for this user ${deniedFiles.join(', ')} (the interpreter needs execute access, the helper read access)`] : []),
+        ...(deniedDevices.length > 0 ? [`not accessible for this user ${deniedDevices.join(', ')} (a device needs read and write access: is the user in the groups spi and gpio?)`] : []),
+      ];
+      if (problems.length > 0) throw new Error(`HAT (E) adapter: ${problems.join('; ')}`);
+      const error = errorOf(await runHelper(['check'], undefined, checkTimeoutMs), 'HAT (E) adapter: check', checkTimeoutMs);
+      if (error !== null) throw error;
     },
     present: async (req: PresentRequest) => {
       if (req.bytes.length !== HAT_E_FRAME_BYTES) {

@@ -13,7 +13,7 @@ import type { LastRefresh } from '../store/repositories.js';
 
 export type PanelCheckArgs = { fast: boolean; python?: string };
 
-export const PANEL_CHECK_USAGE = 'usage (in the release folder): node app/dist/panel-check.js [--fast] [--python /usr/bin/python3]';
+export const PANEL_CHECK_USAGE = 'usage (in the release folder): node app/dist/panel-check.js [--fast] [--python <path>] (default interpreter: python of the server config, /usr/bin/python3)';
 
 /** Parses the arguments; `null` for an argument that is not known. */
 export const parsePanelCheckArgs = (args: readonly string[]): PanelCheckArgs | null => {

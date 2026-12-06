@@ -6,12 +6,16 @@
 #
 #   python3 -I -B hat_e_helper.py present [--timeout SECONDS] [--fast]   < 192000 packed bytes
 #   python3 -I -B hat_e_helper.py power-off
+#   python3 -I -B hat_e_helper.py check
 #
 # `present` reads exactly 192,000 bytes from standard input (the output of `packNibbles`: two
 # pixels for each byte, the left pixel in the high nibble, panel codes 0, 1, 2, 3, 5, 6), then
 # runs the official driver: init, display(buffer), and sleep (0x07 0xA5, then module_exit, which
 # cuts PWR). `power-off` only cuts PWR (the deep sleep command cannot reach a panel without
-# power, and a new process cannot know if the panel has power).
+# power, and a new process cannot know if the panel has power). `check` (card 3.4) only looks
+# for the Python modules of the driver (spidev, gpiozero, PIL) with `importlib.util.find_spec`:
+# it imports nothing, so it does not load the driver and does not touch a pin (the driver makes
+# its GPIO pin objects when it loads, `epdconfig.py`).
 #
 # Differences from the official demo (the driver files are unchanged; the helper wraps them):
 # - A timeout on the whole operation (SIGALRM, default 120 s): the driver waits for BUSY with
@@ -38,6 +42,7 @@
 #   10 PWR could not be cut (this code replaces all the others except 2, 3, 4 and 11)
 #   11 stopped (timeout, SIGTERM or SIGINT) while the driver loaded: PWR was not touched by
 #      this process, but an earlier run can have left it high; PWR unknown
+#   12 `check`: a Python module of the driver is missing (the panel was not touched)
 #
 # The helper never stops on a closed stderr (for example, the Node process stopped): a failed
 # log line does not stop the sleep and the PWR cut.
@@ -61,6 +66,10 @@ EXIT_REFRESH_FAILED = 8
 EXIT_TERMINATED = 9
 EXIT_POWER_NOT_CUT = 10
 EXIT_STOPPED_DURING_LOAD = 11
+EXIT_MODULES_MISSING = 12
+
+# The Python modules that the driver imports, and the Debian package of each (Raspberry Pi OS).
+DRIVER_MODULES = (("spidev", "python3-spidev"), ("gpiozero", "python3-gpiozero"), ("PIL", "python3-pil"))
 
 DEFAULT_TIMEOUT_S = 120.0
 
@@ -262,6 +271,27 @@ def power_off():
     return EXIT_OK if cut_power(epdconfig) else EXIT_POWER_NOT_CUT
 
 
+def check_modules():
+    import importlib.util
+
+    missing = []
+    for name, package in DRIVER_MODULES:
+        if name in sys.modules:
+            # A module that is already loaded (or blocked with None) needs no search.
+            found = sys.modules[name] is not None
+        else:
+            try:
+                found = importlib.util.find_spec(name) is not None
+            except (ImportError, ValueError):
+                found = False
+        if not found:
+            missing.append((name, package))
+    if missing:
+        log("missing Python modules: %s (install: sudo apt install %s)" % (", ".join(name for name, _ in missing), " ".join(package for _, package in missing)))
+        return EXIT_MODULES_MISSING
+    return EXIT_OK
+
+
 def read_frame():
     data = sys.stdin.buffer.read(FRAME_BYTES + 1)
     if len(data) != FRAME_BYTES:
@@ -283,10 +313,13 @@ def main(argv):
     present_parser.add_argument("--timeout", type=positive_seconds, default=DEFAULT_TIMEOUT_S, help="seconds for the whole operation (default 120)")
     present_parser.add_argument("--fast", action="store_true", help="register 0x30 = 0x07 instead of the driver default 0x03")
     modes.add_parser("power-off", help="cut PWR (RST, DC and PWR low)")
+    modes.add_parser("check", help="look for the Python modules of the driver; touches no pin")
     args = parser.parse_args(argv)
 
     if args.mode == "power-off":
         return power_off()
+    if args.mode == "check":
+        return check_modules()
     frame = read_frame()
     if frame is None:
         log("standard input must be exactly %d bytes" % FRAME_BYTES)

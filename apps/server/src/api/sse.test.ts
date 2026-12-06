@@ -26,7 +26,7 @@ afterEach(async () => {
 const start = async (): Promise<{ server: Server; base: string }> => {
   const clock = createFakeClock({ wall: '2026-12-05T10:00:00.000Z', bootId: 'boot-sse' });
   server = await createServer({
-    config: { port: 0, bindHost: '127.0.0.1', allowedHosts: ['127.0.0.1'], dataDir, profile: 'file', simulateHatE: false, environment: 'development' },
+    config: { port: 0, bindHost: '127.0.0.1', allowedHosts: ['127.0.0.1'], dataDir, profile: 'file', simulateHatE: false, python: '/usr/bin/python3', hatEFast: false, environment: 'development' },
     clock,
     timers: createFakeTimers(clock),
     random: () => 0,

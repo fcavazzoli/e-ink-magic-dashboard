@@ -61,6 +61,8 @@ const configOf = (overrides: Partial<ServerConfig> = {}): ServerConfig => ({
   dataDir,
   profile: 'file',
   simulateHatE: false,
+  python: '/usr/bin/python3',
+  hatEFast: false,
   environment: 'development',
   ...overrides,
 });

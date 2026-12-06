@@ -31,6 +31,8 @@ process.exitCode = await runPanelCheck({
   clock: createHostClock({ timeSync: createDevelopmentTimeSync() }),
   lock: () => acquireSpiLock({ dir: lockDir }),
   lastRefresh: storeLastRefresh({ dataDir: config.dataDir, widgets: registry }),
-  createAdapter: (args) => createHatEAdapter({ fast: args.fast, ...(args.python === undefined ? {} : { python: args.python }) }),
+  // The interpreter: `--python`, else the `python` of the server config (the server uses the same
+  // one). The refresh mode stays the `--fast` flag only: item 4 runs both modes.
+  createAdapter: (args) => createHatEAdapter({ fast: args.fast, python: args.python ?? config.python }),
   out: (line) => process.stderr.write(`${line}\n`),
 });

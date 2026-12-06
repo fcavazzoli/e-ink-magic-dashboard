@@ -47,6 +47,8 @@ const configOf = (options: { simulateHatE?: boolean } = {}): ServerConfig => ({
   dataDir,
   profile: 'file',
   simulateHatE: options.simulateHatE ?? false,
+  python: '/usr/bin/python3',
+  hatEFast: false,
   environment: 'development',
 });
 

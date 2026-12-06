@@ -8,6 +8,7 @@ Manual checks on the Raspberry Pi that tests on the PC cannot do. Card 3.3 of th
 | 2 | The armv7 artifact starts on the Pi, `GET /api/health` responds and `/` serves the editor. **Status: partly done (2026-12-06, tano).** The container part of card 1.39 passes (`pnpm artifact:armv7:check`). On the Pi, the artifact `magicdashboard-0.0.0-6e2117b09531-armv7` was installed with `update.sh` (item 3) instead of the manual steps: Node v22.23.5 from `/usr/local/bin/node`, `sha256sum -c` gave `OK`, and `/api/health` gave `{"status":"ok"}`. Not checked yet: `/` with the CSP header, the editor in the browser of the PC, and the rasterizer command | Do the steps in [Artifact on the Pi](#artifact-on-the-pi) | `node --version` gives a Node 22 version from `v22.18.0` (the range of `engines.node`, **[PROPOSED]** ([ADR-0020](../adr/0020-e-ink-hat-e-is-the-mvp-display.md)); for example `v22.22.3` of `.nvmrc`; the Pi of tano runs `v22.23.5`, [pinout](pinout.md#board-as-tested)); `sha256sum -c` gives `OK`; the server writes no error; `curl` of `/api/health` gives `200` and `{"status":"ok"}`; `curl` of `/` gives `200` with the header `content-security-policy: default-src 'self'; ...`; the rasterizer command gives `"arch":"arm"` and `"first":[255,0,0,255]`; the browser of the PC shows the editor | 1.39 |
 | 3 | `update.sh` installs a release with the systemd unit, rolls back a release that fails, and the service starts after a Pi restart as the user `magicdashboard` in the groups `spi` and `gpio`. **Status: partly done (2026-12-06, tano).** The container part of card 1.41 passes (`pnpm install:check`). On the Pi, the first installation of `magicdashboard-0.0.0-6e2117b09531-armv7` ended with `is installed and healthy` and exit code 0; `current` points to that release; the unit is `enabled` and `active`; `/api/health` gave `{"status":"ok"}`; the server runs as `magicdashboard` (uid 999) from `/usr/local/bin/node`, in the groups `spi` and `gpio`. Not done yet: the restart of the Pi and the update with a broken migration. Do item 2 first | Do the steps in [Installation on the Pi](#installation-on-the-pi) | The first `update.sh` ends with `is installed and healthy` and exit code 0; `systemctl is-enabled magicdashboard` gives `enabled`; after `sudo reboot`, `curl` of `/api/health` gives `200` without a manual step; `ps` shows the server as `magicdashboard`, and `id magicdashboard` shows the groups `spi` and `gpio`; the update with a broken migration ends with exit code 2, `readlink /opt/magicdashboard/current` gives the first release, `diff -r` of the data folder and the copy gives no difference other than `frame.png`, `snapshots.json` and `last-refresh.json`, and `/api/health` gives `200` | 1.41 |
 | 4 | The HAT (E) adapter (the Python helper with the official driver, started from Node) operates the panel, and the refresh time through the helper is recorded. **Status: done (2026-12-06, tano)** on the artifact `magicdashboard-0.0.0-6e2117b09531-armv7`, run as `magicdashboard`: the modules load; the sha256 of `epd7in3e.py` (`8fcb4d2c…`) and `epdconfig.py` (`e53e361f…`) in the artifact are equal to the copies in `~/e-Paper` on the Pi; the panel shows the six bars; driver default: `The refresh took 35.5 s`, exit 0; `--fast`: `20.4 s`, exit 0; a run at once after it was refused (`Try again in 175 s`, exit 1, nothing sent). The Pi still reports under-voltage (card 0.2), so the times can change with a correct power supply. Cards 0.8 and 3.2 ([ADR-0021](../adr/0021-hat-e-through-the-official-python-driver.md)). Do item 2 first (the artifact on the Pi) | Do the steps in [HAT (E) panel check](#hat-e-panel-check) | The modules load; the sha256 of `epdconfig.py` on the Pi is `e53e361f5061b3a62ca143001e20afc530593035556addd57ecd4dbf815ec9f3` (else write the Pi value here and compare the two files); `panel-check` ends with `OK. The refresh took <n> s` and exit code 0; the panel shows six bars (black, white, yellow, red, blue, green from left to right); `<n>` is about 30–35 s with the driver default and about 15–19 s with `--fast` (the clock of tano measured about 30.3 s and 15.3 s for the refresh only, [ADR-0009](../adr/0009-e6-format-hat-e.md#measured-on-the-panel)); a second run within 180 s is refused and sends nothing | 0.8, 3.2 |
+| 5 | The server with the profile `hat-e` shows the active dashboard on the panel (card 3.4, scenario 2 on the HAT (E), [ADR-0020](../adr/0020-e-ink-hat-e-is-the-mvp-display.md)). **Status: open (tano).** Do items 3 and 4 first, and install a release with card 3.4 with `update.sh` (item 3) while the profile is still `file` | Do the steps in [Server with the profile hat-e](#server-with-the-profile-hat-e) | The service starts (`/api/health` gives `200`) and the journal has `display: the HAT (E) panel through the Python helper` and no `The server did not start`; the first refresh comes at most 180 s after the last refresh of the panel (plus the 10 s window and about 35 s for the refresh); the panel shows the active dashboard and it is equal to the `hat-e` preview of that dashboard in the editor (and to `frame.png`); each `present done` is followed by `display asleep`; two refreshes are always 180 s or more apart; with `profile: "file"` again, the panel does not change and the server writes `frame.png` again | 3.4 |
 
 ## Artifact on the Pi
 
@@ -109,7 +110,7 @@ The API has no authentication yet ([ADR-0006](../adr/0006-authentication-and-pai
 
 ## HAT (E) panel check
 
-The steps of item 4 (cards 0.8 and 3.2). They run the adapter of card 3.2 once, outside the server, with a test frame ([ADR-0018](../adr/0018-phase-1-implementation-defaults.md), row "HAT (E) panel check"). The server does not use the HAT (E) yet (card 3.4). Replace `<name>` with the release folder of item 2 (`magicdashboard-<version>-armv7`).
+The steps of item 4 (cards 0.8 and 3.2). They run the adapter of card 3.2 once, outside the server, with a test frame ([ADR-0018](../adr/0018-phase-1-implementation-defaults.md), row "HAT (E) panel check"). Since card 3.4, the server can also use the HAT (E) (`profile: "hat-e"`, item 5): stop the service before this check. Replace `<name>` with the release folder of item 2 (`magicdashboard-<version>-armv7`).
 
 Preconditions on the Pi: the user is in the groups `spi` and `gpio`; a correct power supply (card 0.2), else write "under-voltage" next to the time.
 
@@ -136,4 +137,61 @@ sudo -u "$RUNAS" env NODE_ENV=production node app/dist/panel-check.js --fast; ec
 sudo -u "$RUNAS" env NODE_ENV=production node app/dist/panel-check.js; echo "exit $?"
 ```
 
-`panel-check` reads the server config (`/etc/magicdashboard/config.json` with `NODE_ENV=production`) for the data folder, takes the SPI lock of the server in `/run/magicdashboard` (it stops with a message if the server runs), and writes `last-refresh.json` in the data folder before its refresh (the start) and after it (the end), so the server also waits 180 s. On a new data folder it also writes `meta.json` (the server store). Ctrl+C during the refresh does not stop it at once: it waits until the panel sleeps and PWR is cut, then it exits. The user of step 3 must be in the groups `spi` and `gpio` (`magicdashboard` is, card 1.41). It does not know about the clock script: step 1 and step 2 are necessary. The helper runs in `/tmp` (the GPIO library can write small files to its working folder). If the helper fails, `panel-check` prints the reason (for example `BUSY did not go low after the refresh command`) and exit code 1; the panel is put to sleep and PWR is cut also then. Write the two times, the exit codes, the `epdconfig.py` hashes and the date in item 4. After the check, start the clock script again if you want it.
+`panel-check` reads the server config (`/etc/magicdashboard/config.json` with `NODE_ENV=production`) for the data folder and the Python interpreter (`python` of the config, if there is no `--python`), takes the SPI lock of the server in `/run/magicdashboard` (it stops with a message if the server runs), and writes `last-refresh.json` in the data folder before its refresh (the start) and after it (the end), so the server also waits 180 s. On a new data folder it also writes `meta.json` (the server store). Ctrl+C during the refresh does not stop it at once: it waits until the panel sleeps and PWR is cut, then it exits. The user of step 3 must be in the groups `spi` and `gpio` (`magicdashboard` is, card 1.41). It does not know about the clock script: step 1 and step 2 are necessary. The helper runs in `/tmp` (the GPIO library can write small files to its working folder). If the helper fails, `panel-check` prints the reason (for example `BUSY did not go low after the refresh command`) and exit code 1; the panel is put to sleep and PWR is cut also then. Write the two times, the exit codes, the `epdconfig.py` hashes and the date in item 4. After the check, start the clock script again if you want it.
+
+## Server with the profile hat-e
+
+The steps of item 5 (card 3.4). The server presents the active dashboard on the panel through the adapter of card 3.2 ([ADR-0018](../adr/0018-phase-1-implementation-defaults.md), rows "Configuration fields", "Server profile hat-e", "HAT (E) start-up check" and "Panel preview file"). Only the server uses the panel: the panel check of item 4 and the clock script must not run (the server holds the SPI lock, so `panel-check` stops with a message; the clock script cannot see the lock).
+
+Preconditions on the Pi: items 3 and 4 are done; a release with card 3.4 is installed with `update.sh` (item 3) and the config still has `"profile": "file"`; a correct power supply (card 0.2), else write "under-voltage" in item 5.
+
+```bash
+# 1. Nothing else may use the panel.
+pkill -f epaper_clock.py; pgrep -af epaper_clock.py || echo "clock stopped"
+# The server cannot see the refreshes of the clock script: wait 180 s after its last refresh.
+sleep 180
+# 2. The start-up check of the server, by hand (the server does the same checks at start-up).
+sudo -u magicdashboard test -r /dev/spidev0.0 -a -w /dev/spidev0.0 -a -r /dev/gpiochip0 -a -w /dev/gpiochip0 && echo "devices ok"
+sudo -u magicdashboard /usr/bin/python3 -I -B /opt/magicdashboard/current/app/node_modules/@magicdashboard/display/python/hat_e_helper.py check; echo "exit $?"   # exit 0, no output
+# 3. Keep a copy of the config, then set the profile hat-e (the other fields do not change).
+sudo cp -p /etc/magicdashboard/config.json /etc/magicdashboard/config.json.file-profile
+sudo /usr/local/bin/node -e "const fs = require('node:fs'); const f = '/etc/magicdashboard/config.json'; const c = JSON.parse(fs.readFileSync(f, 'utf8')); c.profile = 'hat-e'; fs.writeFileSync(f, JSON.stringify(c, null, 2) + '\n');"
+sudo cat /etc/magicdashboard/config.json                     # "profile": "hat-e"
+# Optional: "python" (default /usr/bin/python3) and "hatEFast" (default false: the driver default refresh).
+# 4. Restart the service and read its log (Ctrl+C stops only journalctl). A stop during a refresh
+#    cuts the refresh (the panel sleeps, but shows an incomplete image; card 2.2): before each
+#    `systemctl restart` or `stop`, wait for `display asleep` in the journal after the last `present started`.
+sudo systemctl restart magicdashboard
+sleep 15 && curl -i http://127.0.0.1:8080/api/health          # 200
+journalctl -u magicdashboard -b --no-pager | grep -e 'server starting' -e 'HAT (E)' -e 'did not start' -e 'coordinator started'
+journalctl -u magicdashboard -f | grep --line-buffered -e 'render started' -e 'present started' -e 'present done' -e 'present failed' -e 'display asleep' -e 'sleep failed' -e 'refresh'
+```
+
+Wait for the first refresh: the server waits 180 s after the last refresh of the panel (also a refresh of the profile `file`, or of `panel-check`: `last-refresh.json`), then 10 s (the window of the coordinator), and the refresh takes about 35 s. The journal shows `render started`, `present started`, `present done` and `display asleep` with the same `renderId`; the time between `present started` and `present done` is the refresh time.
+
+On the PC, open `http://<pi>.local:8080/`, open the active dashboard and select the preview profile `hat-e`. Compare the preview with the panel: the same widgets, text and colors (the preview paints each panel color with its RGB value; the panel colors are less bright). The server also writes the frame on the panel to `/var/lib/magicdashboard/frame.png`:
+
+```bash
+sudo cp /var/lib/magicdashboard/frame.png /tmp/panel.png && sudo chmod a+r /tmp/panel.png
+# on the PC: scp <pi>.local:/tmp/panel.png . and open it
+```
+
+The 180 s rule: request a refresh at once after a refresh, and read the times in the journal. The next `present started` is 180 s or more after the end of the last refresh (`present done`), never before:
+
+```bash
+curl -s -X POST -H 'content-type: application/json' -d '{"type":"display.refresh"}' http://127.0.0.1:8080/api/commands; echo
+journalctl -u magicdashboard --since '-10 min' --no-pager | grep -e 'present started' -e 'present done' -e 'display asleep'
+```
+
+If the service does not start, `journalctl -u magicdashboard -b` has `The server did not start: HAT (E) adapter: …` with the name of the missing device, program or Python module (`missing /dev/spidev0.0`: enable SPI with `sudo raspi-config nonint do_spi 0` and reboot; `not accessible for this user`: `id magicdashboard` must show `spi` and `gpio`; `a Python module of the driver is missing`: install the Debian packages that the message names).
+
+To go back to the profile `file` (the panel keeps its last image; it is not cleared). First wait for `display asleep` after the last `present started` in the journal:
+
+```bash
+sudo cp -p /etc/magicdashboard/config.json.file-profile /etc/magicdashboard/config.json
+sudo systemctl restart magicdashboard
+sleep 15 && curl -i http://127.0.0.1:8080/api/health          # 200
+journalctl -u magicdashboard -b --no-pager | grep -e 'coordinator started'   # "profile":"file"
+```
+
+Write the result, the refresh time and the date in item 5.

@@ -66,7 +66,7 @@ export type { CoordinatorOptions, RefreshCoordinator } from './coordinator/coord
 // The composition root (card 1.24): the config, the clock of the host, the SPI lock, the buttons and `createServer`.
 export { createDevelopmentClock, createHostClock } from './clock/host-clock.js';
 export type { DevelopmentClockOptions, HostClockOptions } from './clock/host-clock.js';
-export { CONFIG_ENV, CONFIG_PATH_ENV, ConfigError, DEFAULT_CONFIG_PATH, HAT_E_NO_ADAPTER_MESSAGE, SERVER_PROFILES, loadServerConfig } from './config/server-config.js';
+export { CONFIG_ENV, CONFIG_PATH_ENV, ConfigError, DEFAULT_CONFIG_PATH, DEFAULT_PYTHON, SERVER_PROFILES, loadServerConfig } from './config/server-config.js';
 export type { LoadServerConfigOptions, ServerConfig, ServerEnvironment, ServerProfile } from './config/server-config.js';
 export { PRODUCTION_LOCK_DIR, SPI_LOCK_FILE, SpiLockError, acquireSpiLock, processIsAlive } from './lock/spi-lock.js';
 export type { AcquireSpiLockOptions, SpiLock, SpiLockFs } from './lock/spi-lock.js';

@@ -195,6 +195,7 @@ const rasterizeCheck = [
 // Card 3.2: the HAT (E) helper and the vendored official driver files are in the artifact, at the
 // path that the adapter resolves, with the driver bytes of PROVENANCE.md; and the panel check CLI
 // is there. The runtime container has no Python (the Pi has it): the helper is not run here.
+// With the profile hat-e (card 3.4), the start-up check of the server is run (and must fail here).
 const HAT_E_DRIVER_SHA256: Readonly<Record<string, string>> = {
   'epd7in3e.py': '8fcb4d2c0d9e30444463ec93854d7ae270548167042c698a018ed6c61cb3add6',
   'epdconfig.py': 'e53e361f5061b3a62ca143001e20afc530593035556addd57ecd4dbf815ec9f3',
@@ -298,6 +299,18 @@ async function checkArtifact(tarballArgument: string | undefined): Promise<void>
       check(files?.helper === true && files.init && files.license, 'the HAT (E) helper and the vendored driver package are at the path of the adapter (card 3.2)');
       check(files !== undefined && Object.entries(HAT_E_DRIVER_SHA256).every(([file, sha]) => files.sha256[file] === sha), 'the vendored driver files have the sha256 of PROVENANCE.md');
       check(files?.panelCheck === true, 'app/dist/panel-check.js is in the artifact');
+
+      // Card 3.4: the server of the artifact with the profile hat-e, in a second process (development
+      // environment, its own data folder and lock, another port). The container has no SPI, no GPIO
+      // and no Python: the start-up check must stop the start-up with an error that names the device.
+      const hatEStart = spawnSync(
+        'docker',
+        ['exec', '--user', `${RUN_UID}:${RUN_UID}`, '--workdir', `${releaseDir}/app`, container, 'sh', '-c', 'd=$(mktemp -d) && exec env MAGICDASHBOARD_DATA_DIR="$d" MAGICDASHBOARD_PROFILE=hat-e MAGICDASHBOARD_PORT=8081 node dist/main.js'],
+        { encoding: 'utf8', timeout: START_TIMEOUT_MS },
+      );
+      const named = /The server did not start: HAT \(E\) adapter: missing [^\n]*\/dev\/spidev0\.0/.test(hatEStart.stderr);
+      if (hatEStart.status !== 1 || !named) console.error(hatEStart.stderr);
+      check(hatEStart.status === 1 && named, 'with the profile hat-e and no SPI device, the server stops at start-up with an error that names /dev/spidev0.0 (card 3.4)');
     }
     completed = true;
   } finally {

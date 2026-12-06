@@ -1,3 +1,5 @@
+import { constants } from 'node:fs/promises';
+
 import { describe, expect, it } from 'vitest';
 
 import { hatE } from '../../hat-e/profile.js';
@@ -172,8 +174,58 @@ describe('HAT (E) adapter: initialize()', () => {
     expect(helper.runs).toEqual([]);
   });
 
-  it('resolves when all the files exist', async () => {
-    await createHatEAdapter({ run: fakeRunner().run, access: async () => undefined }).initialize();
+  it('a device that exists but that this user cannot read and write is named as not accessible (card 3.4)', async () => {
+    const helper = fakeRunner();
+    const adapter = createHatEAdapter({
+      run: helper.run,
+      access: async (path, mode) => {
+        // /dev/spidev0.0 is crw-rw---- root:spi: it exists, but the user is not in the group spi.
+        if (path === '/dev/spidev0.0' && (mode & constants.W_OK) !== 0) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      },
+    });
+    await expect(adapter.initialize()).rejects.toThrow(/not accessible for this user \/dev\/spidev0\.0 .*groups spi and gpio/);
+    expect(helper.runs).toEqual([]);
+  });
+
+  it('an interpreter without execute access is named as not accessible, without the advice about the groups of the devices', async () => {
+    const helper = fakeRunner();
+    const adapter = createHatEAdapter({
+      run: helper.run,
+      python: '/opt/venv/bin/python3',
+      access: async (path) => {
+        if (path === '/opt/venv/bin/python3') throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      },
+    });
+    const initialized = adapter.initialize();
+    await expect(initialized).rejects.toThrow(/not accessible for this user \/opt\/venv\/bin\/python3 \(the interpreter needs execute access/);
+    await expect(initialized).rejects.not.toThrow(/groups spi and gpio/);
+    expect(helper.runs).toEqual([]);
+  });
+
+  it('a check that passes does not count as a PWR cut: a sleep() before any present still runs power-off', async () => {
+    const helper = fakeRunner(exit(0), exit(0));
+    const adapter = createHatEAdapter({ run: helper.run, access: async () => undefined });
+    await adapter.initialize();
+    await adapter.sleep();
+    expect(helper.modes()).toEqual(['check', 'power-off']);
+  });
+
+  it('with all the files in place, runs the helper once in check mode (no frame) and resolves', async () => {
+    const helper = fakeRunner(exit(0));
+    await createHatEAdapter({ run: helper.run, access: async () => undefined }).initialize();
+    expect(helper.runs.map((run) => run.args)).toEqual([['check']]);
+    expect(helper.runs[0]?.input).toBeUndefined();
+  });
+
+  it('a missing Python module stops the start-up with the text of the helper, and the panel is not touched', async () => {
+    const helper = fakeRunner(exit(12, { stderr: 'hat_e_helper: missing Python modules: spidev (install: sudo apt install python3-spidev)' }));
+    const adapter = createHatEAdapter({ run: helper.run, access: async () => undefined });
+    const initialized = adapter.initialize();
+    await expect(initialized).rejects.toThrow(/HAT \(E\) adapter: check: a Python module of the driver is missing[\s\S]*missing Python modules: spidev/);
+    expect(await failureOf(initialized)).toEqual({ failure: 'modules-missing', power: 'unchanged' });
+    // The helper text is also in the stderr field of the error (for a caller or a log field).
+    expect(await initialized.catch((e: unknown) => (e as HatEHelperError).stderr)).toMatch(/missing Python modules: spidev/);
+    expect(helper.modes()).toEqual(['check']);
   });
 });
 

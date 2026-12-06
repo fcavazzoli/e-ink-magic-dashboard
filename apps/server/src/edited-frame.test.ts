@@ -51,7 +51,7 @@ describe('the frame of the edited dashboard (card 1.38)', () => {
     const timers = createFakeTimers(fake);
     const clock = { ...fake, wallNow: () => new Date(WALL_START_MS + fake.monotonicNow()) };
     const server: Server = await createServer({
-      config: { port: 0, bindHost: '127.0.0.1', allowedHosts: ['127.0.0.1'], dataDir, profile: 'file', simulateHatE: true, environment: 'development' },
+      config: { port: 0, bindHost: '127.0.0.1', allowedHosts: ['127.0.0.1'], dataDir, profile: 'file', simulateHatE: true, python: '/usr/bin/python3', hatEFast: false, environment: 'development' },
       clock,
       timers,
       random: () => 0,

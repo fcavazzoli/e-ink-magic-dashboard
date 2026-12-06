@@ -2,12 +2,12 @@ import { join } from 'node:path';
 
 import type { CommandDispatcher } from '@magicdashboard/core';
 import type { DisplayDevice } from '@magicdashboard/display';
-import { fileDevice } from '@magicdashboard/display/adapters';
+import { fileDevice, hatEDevice, type HatEAdapterOptions } from '@magicdashboard/display/adapters';
 import { loadFonts } from '@magicdashboard/renderer';
 import { resvgRasterize } from '@magicdashboard/renderer/resvg';
 import { mockProviders, systemTimers, type AnyProvider, type Timers } from '@magicdashboard/sdk/provider';
 import type { Assets, WidgetRegistry } from '@magicdashboard/sdk/widget';
-import type { Clock, Command, Frame, WidgetInstance } from '@magicdashboard/types';
+import type { Clock, Command, Frame, IndexedFrame, WidgetInstance } from '@magicdashboard/types';
 import type { FastifyInstance } from 'fastify';
 import { registry as defaultRegistry } from '@magicdashboard/widgets';
 
@@ -20,7 +20,7 @@ import { createEventBus, type EventBus } from './bus/event-bus.js';
 import { createCommandHandlers } from './commands/command-handlers.js';
 import { createServerDispatcher } from './commands/server-dispatcher.js';
 import type { ServerConfig } from './config/server-config.js';
-import { createCoordinator, type RefreshCoordinator } from './coordinator/coordinator.js';
+import { createCoordinator, type CoordinatorOptions, type RefreshCoordinator } from './coordinator/coordinator.js';
 import { createHttpClient } from './http/http-client.js';
 import { createSystemResolver, type Resolver } from './http/resolver.js';
 import { openImageCache, type ImageCache } from './images/image-cache.js';
@@ -34,13 +34,20 @@ import { SYSTEM_PROVIDER_ID, adminUrlOf, createSystemProvider, readServerVersion
 import { createScheduler, type Scheduler } from './scheduler/scheduler.js';
 import { createDeviceSettingsService, readSystemTimeZone, type DeviceSettingsService } from './settings/device-settings-service.js';
 import { createSnapshotStore, type SnapshotStore } from './snapshots/snapshot-store.js';
+import { createPanelPreviewFile, type PanelPreviewFile } from './system/panel-preview-file.js';
 import { createStatusScreen, type StatusScreen } from './system/status-screen.js';
 import { createWelcomeKeeper, putWelcomeDashboardIfEmpty, type WelcomeKeeper } from './system/welcome-dashboard.js';
 import { openJsonStore, type StoreFormatMigrations } from './store/json-store.js';
 import type { Store } from './store/repositories.js';
 
-/** The PNG that the file profile writes, in `dataDir` [PROPOSED, ADR-0018]. */
+/**
+ * The PNG in `dataDir` [PROPOSED, ADR-0018]: the file profile writes each frame to it; with the
+ * profile `hat-e`, the server writes the preview of the frame on the panel to it (card 3.4).
+ */
 export const FRAME_FILE = 'frame.png';
+
+/** The display of the server: one of the two profiles of `config.profile` (ADR-0012). */
+type ServerDevice = { kind: 'file'; device: DisplayDevice<Frame> } | { kind: 'hat-e'; device: DisplayDevice<IndexedFrame> };
 
 export type CreateServerOptions = {
   /** The validated configuration (`loadServerConfig`). */
@@ -100,6 +107,11 @@ export type CreateServerOptions = {
    * serves. Default: the `src` folder of `@magicdashboard/widgets` [PROPOSED, ADR-0018].
    */
   widgetsDir?: string;
+  /**
+   * Only for tests (card 3.4): the helper runner and the file access check of the HAT (E) adapter
+   * with the profile `hat-e` (a fake helper, no process). Default: the real helper and `node:fs`.
+   */
+  hatE?: Pick<HatEAdapterOptions, 'run' | 'access'>;
 };
 
 /**
@@ -117,15 +129,15 @@ export type Server = {
   readonly snapshots: SnapshotStore;
   readonly scheduler: Scheduler;
   readonly images: ImageCache;
-  readonly coordinator: RefreshCoordinator<Frame>;
+  readonly coordinator: RefreshCoordinator<Frame> | RefreshCoordinator<IndexedFrame>;
   readonly registry: WidgetRegistry;
   readonly providers: ProviderSet;
   /** The temporary status dashboard of `device.showStatus` (card 1.26). */
   readonly statusScreen: StatusScreen;
   /** Makes the welcome dashboard again when the last dashboard is deleted (card 1.27). */
   readonly welcome: WelcomeKeeper;
-  readonly device: DisplayDevice<Frame>;
-  /** The PNG of the file profile. */
+  readonly device: DisplayDevice<Frame> | DisplayDevice<IndexedFrame>;
+  /** The PNG of the file profile, or the preview of the frame on the panel with the profile `hat-e`. */
   readonly framePath: string;
   /** The HTTP API (card 1.25). It listens after `start()`; `inject()` works before. */
   readonly api: FastifyInstance;
@@ -162,7 +174,8 @@ export type Server = {
  * 5. the image cache, the snapshot store, the scheduler (whose `maxAgeMsOf` the snapshot store
  *    reads through a late binding), the device settings, the welcome keeper (after the settings),
  *    the command dispatcher (the settings service dispatches through a late binding) and the
- *    coordinator with the file device.
+ *    coordinator with the device of `config.profile`: the file device, or the HAT (E) device with
+ *    the helper adapter of card 3.2 (card 3.4); only the coordinator has the adapter.
  * 6. the HTTP API (card 1.25), which listens only in `start()`.
  * It installs no signal handler: the entry (`run.ts`) calls `stop()` at SIGTERM.
  */
@@ -241,7 +254,16 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       },
     });
 
-    const device = fileDevice({ path: join(config.dataDir, FRAME_FILE), simulateHatE: config.simulateHatE });
+    // The one display (ADR-0012, AGENTS.md rules 5 and 6): only the coordinator gets the adapter.
+    const display: ServerDevice =
+      config.profile === 'hat-e'
+        ? { kind: 'hat-e', device: hatEDevice({ python: config.python, fast: config.hatEFast, ...options.hatE }) }
+        : { kind: 'file', device: fileDevice({ path: join(config.dataDir, FRAME_FILE), simulateHatE: config.simulateHatE }) };
+    const { device } = display;
+    if (display.kind === 'hat-e') {
+      logger.info({ python: config.python, hatEFast: config.hatEFast }, 'display: the HAT (E) panel through the Python helper');
+      if (config.simulateHatE) logger.warn('simulateHatE has no effect with the profile hat-e: the panel always has the 180 s policy');
+    }
 
     const scheduler = createScheduler({
       clock,
@@ -264,8 +286,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
     });
     late.scheduler = scheduler;
 
-    const coordinator = createCoordinator({
-      device,
+    const coordinatorOptions: Omit<CoordinatorOptions<Frame>, 'device'> = {
       clock,
       timers,
       bus,
@@ -279,7 +300,17 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       fonts,
       rasterize: resvgRasterize,
       assetsFor,
-    });
+    };
+    let coordinator: RefreshCoordinator<Frame> | RefreshCoordinator<IndexedFrame>;
+    let panelPreview: PanelPreviewFile | null = null;
+    if (display.kind === 'hat-e') {
+      const hatECoordinator = createCoordinator({ ...coordinatorOptions, device: display.device });
+      coordinator = hatECoordinator;
+      // The PNG of the frame on the panel, for a person who reads `frame.png` (card 3.4).
+      panelPreview = createPanelPreviewFile({ path: join(config.dataDir, FRAME_FILE), bus, lastPresentedFrame: () => hatECoordinator.lastPresentedFrame(), logger });
+    } else {
+      coordinator = createCoordinator({ ...coordinatorOptions, device: display.device });
+    }
 
     // The editor build (card 1.28): `config.editorDir`, else the `dist` of `@magicdashboard/editor`.
     const editorDir = config.editorDir ?? defaultEditorDir();
@@ -338,6 +369,10 @@ export async function createServer(options: CreateServerOptions): Promise<Server
         await step('scheduler', () => scheduler.stop());
         await step('coordinator', () => coordinator.stop());
         await step('requests in flight', () => scheduler.settled());
+        await step('panel preview', async () => {
+          panelPreview?.stop();
+          await panelPreview?.settled();
+        });
         await step('snapshots', () => snapshots.stop());
         await step('welcome', async () => {
           welcome.stop();
