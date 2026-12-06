@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEventBus, type SubscriberError } from '../bus/event-bus.js';
 import { createFakeClock, type FakeClock } from '../clock/fake-clock.js';
 import { createFakeTimers, type FakeTimers } from '../clock/fake-timers.js';
+import { planKeys } from '../scheduler/plan.js';
 import { STORE_FILES, openJsonStore } from '../store/json-store.js';
-import { smallestMaxAgeByKey } from './max-age.js';
 import { createSnapshotStore, dataHashOf, type RequestOutcome, type SnapshotStore } from './snapshot-store.js';
 
 let dataDir: string;
@@ -376,9 +376,9 @@ describe('snapshot store: snapshot.stale', () => {
       widgets: [instance('slow'), instance('fast')],
       updatedAt: '2026-12-05T10:00:00.000Z',
     } as Dashboard;
-    const maxAges = smallestMaxAgeByKey([dashboard], { registry, providers: { provides: () => true } });
+    const { keys } = planKeys([dashboard], { registry, providers: { provides: () => true }, quotaOf: () => ({}), minIntervalMs: 180_000 });
     const key = snapshotKey(marketQuote, binding);
-    const device = await start({ maxAgeMsOf: (k) => maxAges.get(k) });
+    const device = await start({ maxAgeMsOf: (k) => keys.get(k)?.maxAgeMs });
     await device.store.record(success(1, quote(100), key));
     await device.flush();
     device.events.length = 0;

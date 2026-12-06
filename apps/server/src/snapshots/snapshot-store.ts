@@ -35,8 +35,9 @@ export type SnapshotStoreOptions = {
   timers: Timers;
   /**
    * The smallest `freshness.maxAgeMs` of the widgets that use the key, or `undefined` when no
-   * widget uses it (then there is no stale timer). `smallestMaxAgeByKey` calculates it from the
-   * dashboards. When its answer changes, call `rescheduleStaleTimers()`.
+   * widget uses it (then there is no stale timer). The composition root gives `maxAgeMsOf` of the
+   * scheduler (from `planKeys`, the one source of this value). When its answer changes, call
+   * `rescheduleStaleTimers()`.
    */
   maxAgeMsOf: (key: SnapshotKey) => number | undefined;
 };

@@ -1,6 +1,9 @@
 // The fake clock is a test double: tests import it from ./clock/fake-clock.js, not from here.
 export { createSystemClock } from './clock/index.js';
 export type { SystemClockOptions, TimeSync } from './clock/index.js';
+export { createDevelopmentTimeSync } from './clock/time-sync.js';
+export { createDevelopmentNetworkStatus } from './network/network-status.js';
+export type { NetworkStatus } from './network/network-status.js';
 export { createEventBus } from './bus/event-bus.js';
 export type {
   EventBus,
@@ -52,4 +55,8 @@ export type { ServerDispatcherOptions } from './commands/server-dispatcher.js';
 // The snapshot store (card 1.19): snapshots, `snapshot.updated` and the `snapshot.stale` timer.
 export { createSnapshotStore, dataHashOf } from './snapshots/snapshot-store.js';
 export type { RecordResult, RequestOutcome, SnapshotStore, SnapshotStoreOptions } from './snapshots/snapshot-store.js';
-export { smallestMaxAgeByKey } from './snapshots/max-age.js';
+// The on-demand scheduler (card 1.21): the keys of the active dashboard, their intervals and the quota warnings.
+export { QUOTA_MONTH_MS, SCHEDULER_MARGIN_EXTRA_MS, SCHEDULER_MIN_INTERVAL_MS, planKeys, quotaSpacingMs } from './scheduler/plan.js';
+export type { PlanDeps, PlannedKey, SchedulePlan, ScheduleWarning } from './scheduler/plan.js';
+export { SCHEDULER_JITTER_MS, SCHEDULER_MAX_TIMER_MS, createScheduler } from './scheduler/scheduler.js';
+export type { ProviderRuntime, Scheduler, SchedulerOptions } from './scheduler/scheduler.js';
