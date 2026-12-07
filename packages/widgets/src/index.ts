@@ -1,4 +1,5 @@
 import type { AnyWidget, WidgetRegistry } from '@magicdashboard/sdk/widget';
+import clock from './clock/index.js';
 import deviceStatus from './device-status/index.js';
 import price from './price/index.js';
 import welcome from './welcome/index.js';
@@ -10,6 +11,7 @@ import welcome from './welcome/index.js';
 
 /** All the widgets, in alphabetical order of the id. */
 export const widgets: readonly AnyWidget[] = [
+  clock,
   deviceStatus,
   price,
   welcome,

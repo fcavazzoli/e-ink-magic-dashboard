@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { hostname, networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 
-import { deviceInfo } from '@magicdashboard/capabilities';
+import { deviceInfo, timeClock } from '@magicdashboard/capabilities';
 import { defineProviderManifest, noAuth } from '@magicdashboard/sdk/manifest';
-import { defineProvider, fetcher, z, type AnyProvider } from '@magicdashboard/sdk/provider';
-import type { ProviderId } from '@magicdashboard/types';
+import { ProviderError, defineProvider, fetcher, z, type AnyProvider } from '@magicdashboard/sdk/provider';
+import type { Clock, ProviderId } from '@magicdashboard/types';
 
 import type { TimeSync } from '../clock/time-sync.js';
 import type { ServerConfig } from '../config/server-config.js';
@@ -22,8 +22,10 @@ export type SystemHost = {
 export type SystemProviderOptions = {
   /** The same `NetworkStatus` as the scheduler: `network.online` of the data. */
   network: NetworkStatus;
-  /** The same `TimeSync` as the clock: `clock.synced` of the data. */
+  /** The same `TimeSync` as the clock: `clock.synced` of `device.info`; `time.clock` gives data only when it says "synced". */
   timeSync: TimeSync;
+  /** The clock of the server: `time.clock` reads its wall-clock time (never `Date`, AGENTS.md rule 13). */
+  clock: Pick<Clock, 'wallNow'>;
   /** The version of the server (`readServerVersion`). */
   version: string;
   /** The URL of the editor on the LAN (`adminUrlOf(config)`). */
@@ -77,6 +79,15 @@ export const readServerVersion = async (read: (url: URL) => Promise<string> = (u
   }
 };
 
+/**
+ * The wall-clock time rounded down to a step of `stepMinutes`, as ISO 8601 UTC (`time.clock`,
+ * card 2.19). A step starts at a multiple of the step from the Unix epoch [PROPOSED, ADR-0018].
+ */
+export const roundDownToStep = (wall: Date, stepMinutes: number): string => {
+  const stepMs = stepMinutes * 60_000;
+  return new Date(Math.floor(wall.getTime() / stepMs) * stepMs).toISOString();
+};
+
 /** The manifest of the system provider: no auth, no host (no network), no quota, no configuration. */
 export const systemProviderManifest = defineProviderManifest({
   id: SYSTEM_PROVIDER_ID,
@@ -85,12 +96,15 @@ export const systemProviderManifest = defineProviderManifest({
   configSchema: z.object({}),
   hosts: [],
   quota: {},
-  provides: [deviceInfo],
+  provides: [deviceInfo, timeClock],
 });
 
 /**
  * The system provider (card 1.26, architecture §6 "System screens"): it fills `device.info` from
- * this device, without an external network. It never uses its `http`. It reads the injected
+ * this device, without an external network. It also fills `time.clock` (card 2.19 [PROPOSED])
+ * from the injected clock. With an unsynced clock the wall-clock time is not true (the Pi has no
+ * hardware clock), so `time.clock` gives no data: the error `no_recent_data`, which the runner
+ * does not retry [PROPOSED, ADR-0018]. The scheduler requests the key again at `time.synced`. It never uses its `http`. It reads the injected
  * `NetworkStatus` and `TimeSync` ports at each request, so with the fake ports "offline" and
  * "not synced" the data shows it. The data has only the fields of the capability (the runner
  * validates it): no secret and no other information about the device (AGENTS.md rule 9).
@@ -109,6 +123,12 @@ export const createSystemProvider = (options: SystemProviderOptions): AnyProvide
           clock: { synced: options.timeSync.isSynced() },
         }),
       ),
+      [timeClock.id]: fetcher(timeClock, ({ query }) => {
+        if (!options.timeSync.isSynced()) {
+          return Promise.reject(new ProviderError('no_recent_data', 'The wall-clock time is not synchronized.'));
+        }
+        return Promise.resolve({ time: roundDownToStep(options.clock.wallNow(), query.stepMinutes) });
+      }),
     },
   });
 };

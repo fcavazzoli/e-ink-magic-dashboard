@@ -4,3 +4,4 @@ export { canonicalJson, defineCapability, snapshotKey } from './capability.js';
 export type { Capability, CapabilityExamples } from './capability.js';
 export { deviceInfo } from './device-info.js';
 export { marketQuote } from './market-quote.js';
+export { timeClock } from './time-clock.js';

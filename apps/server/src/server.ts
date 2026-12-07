@@ -231,6 +231,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
     const systemProvider = createSystemProvider({
       network,
       timeSync: options.timeSync ?? { isSynced: () => clock.isWallTimeSynced() },
+      clock,
       version: options.version ?? (await readServerVersion()),
       adminUrl: adminUrlOf(config),
       ...(options.systemHost === undefined ? {} : { host: options.systemHost }),
