@@ -63,10 +63,24 @@ const expectLayout = async (page: Page, layout: { x: number; y: number; w: numbe
   await expect(field.layer).toHaveValue(String(layout.layer));
 };
 
+/**
+ * Hides the providers that use the network from `GET /api/providers`: with no real provider of
+ * `market.quote`, a new widget binds to the mock (ADR-0018, row "Default binding"), so the test
+ * shows the example data and needs no network.
+ */
+async function onlyOfflineProviders(page: Page): Promise<void> {
+  await page.route('**/api/providers', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { providers: { id: string }[] };
+    await route.fulfill({ response, json: { providers: body.providers.filter((provider) => provider.id.startsWith('mock:') || provider.id === 'system') } });
+  });
+}
+
 test('make a dashboard, add price, move, resize, change its layer, undo and redo, save and reload', async ({ page }) => {
   const violations = await recordCspViolations(page);
   // A fake clock that flows as the real one: `runFor` runs the timers of dnd-kit without a real sleep.
   await page.clock.install();
+  await onlyOfflineProviders(page);
   await page.goto(`http://localhost:${port}/`);
 
   // Make a dashboard: the server gives its id, and the editor opens it.

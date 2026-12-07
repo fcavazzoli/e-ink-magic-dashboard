@@ -38,8 +38,22 @@ const api = <T>(page: Page, method: string, path: string): Promise<T> =>
     { method, path },
   );
 
+/**
+ * Hides the providers that use the network from `GET /api/providers`: with no real provider of
+ * `market.quote`, a new widget binds to the mock (ADR-0018, row "Default binding"), so the test
+ * shows the example data and needs no network.
+ */
+async function onlyOfflineProviders(page: Page): Promise<void> {
+  await page.route('**/api/providers', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { providers: { id: string }[] };
+    await route.fulfill({ response, json: { providers: body.providers.filter((provider) => provider.id.startsWith('mock:') || provider.id === 'system') } });
+  });
+}
+
 test('edit the configuration and the query of a widget, with undo, errors, save and the new data on the server', async ({ page }) => {
   const violations = await recordCspViolations(page);
+  await onlyOfflineProviders(page);
   await page.goto(`http://localhost:${port}/`);
 
   // A dashboard with price, saved as it is.
