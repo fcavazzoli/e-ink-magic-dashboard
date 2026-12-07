@@ -171,6 +171,8 @@ The last part makes one line for each window and returns the tile. `fmt.percent(
 });
 ```
 
+The built-in widgets `price`, `clock` and `weather` use the panel tile layout of [ADR-0023](adr/0023-editor-grid-and-material-style.md) (section "Panel tiles"): a rule of 2 px in `fg` on top, a label in the display font, and the content from the top left. The padding and the label do not grow above their size at the default tile size, so tiles of different sizes in one row line up. Use the same layout for a new widget so that a dashboard looks consistent on the panel. The example above does not use it, to stay short.
+
 These are the properties of `defineWidget`:
 
 | Property | Content |

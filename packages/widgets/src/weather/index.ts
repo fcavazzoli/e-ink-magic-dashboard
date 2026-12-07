@@ -5,7 +5,8 @@ import { el, type BoxElement } from './element.js';
 import { conditionIcon } from './icon.js';
 
 // `weather` widget: the current weather at one place (card 2.9, ADR-0011). Layout [PROPOSED,
-// ADR-0022]: an optional label (the name of the place) on top; the condition icon on the left;
+// ADR-0022, ADR-0023 "Panel tiles"]: a rule in `fg` and an optional label (the name of the
+// place) on top; the condition icon on the left;
 // on the right the temperature in the display font, the condition as text and the high and the
 // low of today (if the data has them); `StaleBadge` when the data is stale. Temperatures are
 // rounded to whole degrees. The widget does not know the provider, so it shows no vendor name.
@@ -59,8 +60,10 @@ const charWidthEm = 0.66;
 const lineHeight = 1.2;
 /** Height of the line of `StaleBadge` (12 px text). */
 const badgeHeight = 16;
+/** The rule on top of the tile: 2 px of `fg`, sharp on the panel (no dithering). */
+const ruleHeight = 2;
 
-type Layout = { padding: number; small: number; big: number; icon: number; gap: number };
+type Layout = { padding: number; label: number; small: number; big: number; icon: number; gap: number; ruleGap: number };
 
 /**
  * The sizes for a tile: `small` (label, condition, high and low) scales with the tile, from 12 px
@@ -69,16 +72,20 @@ type Layout = { padding: number; small: number; big: number; icon: number; gap: 
  */
 const layoutOf = (size: Size, bigText: string, rows: { label: boolean; today: boolean; badge: boolean }): Layout => {
   const scale = Math.min(size.w / 320, size.h / 160);
-  const padding = Math.max(4, Math.round(8 * scale));
+  // The chrome (ADR-0023): at most its size at the default tile, so tiles of one row line up.
+  const chrome = Math.min(1, scale);
+  const padding = Math.max(8, Math.round(16 * chrome));
+  const label = Math.max(12, Math.round(16 * chrome));
+  const ruleGap = Math.max(4, Math.round(label / 2));
   const small = Math.max(12, Math.round(16 * scale));
   const gap = padding;
-  const body = size.h - 2 * padding - (rows.label ? small * lineHeight : 0) - (rows.badge ? badgeHeight : 0);
+  const body = size.h - 2 * padding - ruleHeight - ruleGap - (rows.label ? label * lineHeight : 0) - (rows.badge ? badgeHeight : 0);
   const icon = Math.max(16, Math.floor(Math.min(body, (size.w - 2 * padding) * 0.4)));
   const right = size.w - 2 * padding - icon - gap;
   const byHeight = (body - small * lineHeight * (rows.today ? 2 : 1)) / lineHeight;
   const byWidth = right / (Math.max(1, [...bigText].length) * charWidthEm);
   const big = Math.max(8, Math.floor(Math.min(byHeight, byWidth, 96 * scale)));
-  return { padding, small, big, icon, gap };
+  return { padding, label, small, big, icon, gap, ruleGap };
 };
 
 export default defineWidget({
@@ -99,12 +106,12 @@ export default defineWidget({
     const label = config.label.trim();
     const bigText = `${degrees(temperature)}${units === 'imperial' ? 'F' : 'C'}`;
     const badge = StaleBadge({ state, theme, ctx });
-    const { padding, small, big, icon, gap } = layoutOf(size, bigText, { label: label !== '', today: today !== undefined, badge: badge !== null });
+    const { padding, label: labelSize, small, big, icon, gap, ruleGap } = layoutOf(size, bigText, { label: label !== '', today: today !== undefined, badge: badge !== null });
     const line = { display: 'flex', fontSize: small, lineHeight, whiteSpace: 'nowrap', overflow: 'hidden' } as const;
     const ellipsis = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
 
     const header: BoxElement | null =
-      label === '' ? null : el('div', { ...line, color: theme.colors.muted }, el('span', { ...ellipsis, fontFamily: theme.fonts.display }, label));
+      label === '' ? null : el('div', { ...line, fontSize: labelSize, color: theme.colors.fg }, el('span', { ...ellipsis, fontFamily: theme.fonts.display }, label));
 
     const todayLine: BoxElement | null =
       today === undefined
@@ -135,6 +142,7 @@ export default defineWidget({
         backgroundColor: theme.colors.bg,
         overflow: 'hidden',
       },
+      el('div', { display: 'flex', flexShrink: 0, height: ruleHeight, marginBottom: ruleGap, backgroundColor: theme.colors.fg }),
       header,
       el(
         'div',

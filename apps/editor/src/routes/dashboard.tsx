@@ -1,7 +1,7 @@
 import { registry } from '@magicdashboard/widgets';
 import type { Dashboard } from '@magicdashboard/types';
 import { useMemo, useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 
 import { useRecheck, useResource } from '../api/api-context';
 import { isTransient } from '../api/recheck';
@@ -12,6 +12,7 @@ import { serverDataOf, waitsForServer, type DashboardDataResponse } from '../can
 import { DashboardEditorProvider, useDashboardEditor } from '../canvas/editor-context';
 import { ExampleDataBanner } from '../canvas/example-data-banner';
 import { Inspector } from '../canvas/inspector';
+import { LayersPanel } from '../canvas/layers-panel';
 import { Toolbar } from '../canvas/toolbar';
 import { UnsavedChangesGuard } from '../canvas/unsaved-changes';
 import { PreviewPanel } from '../preview/preview-panel';
@@ -57,14 +58,24 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
       server={server}
     >
       <DataRecheck path={dataPath} answer={data} failed={data.status === 'error' && isTransient(data.error)} />
-      <Toolbar />
-      <ExampleDataBanner />
+      <div className="workspace-bar">
+        <nav className="crumbs" aria-label="Breadcrumb">
+          <Link to="/">Dashboards</Link>
+          <span aria-hidden="true">/</span>
+        </nav>
+        <h1>{dashboard.name}</h1>
+        <Toolbar />
+      </div>
       <UnsavedChangesGuard />
-      <div className="editor-body">
-        <Canvas />
+      <div className="workspace-body">
+        <LayersPanel />
+        <div className="workspace-stage">
+          <ExampleDataBanner />
+          <Canvas />
+          <PreviewPanel />
+        </div>
         <Inspector />
       </div>
-      <PreviewPanel />
     </DashboardEditorProvider>
   );
 }
@@ -81,15 +92,14 @@ export function DashboardRoute() {
   const shown = loaded !== null && loaded.id === id ? loaded : null;
   if (shown === null) {
     return (
-      <section>
+      <section className="page">
         <h1>Dashboard</h1>
         {dashboard.status === 'ok' ? null : <ResourceStatus state={dashboard} />}
       </section>
     );
   }
   return (
-    <section>
-      <h1>{shown.name}</h1>
+    <section className="workspace">
       <DashboardEditor key={shown.id} dashboard={shown} />
     </section>
   );

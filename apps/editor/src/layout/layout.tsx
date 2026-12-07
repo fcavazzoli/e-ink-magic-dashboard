@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useMatch } from 'react-router';
 
 import { useConnectionStatus } from '../api/api-context';
 import type { ConnectionStatus } from '../api/event-stream';
@@ -18,12 +18,34 @@ function ConnectionBadge() {
   );
 }
 
-/** The frame of each route: the title, the navigation and the connection status. */
-export function Layout() {
+/**
+ * The mark of the editor: the six inks of the Spectra 6 panel of the HAT (E), the colors that the
+ * device can really show. Decoration only.
+ */
+function BrandMark() {
   return (
-    <div className="shell">
+    <span className="brand-mark" aria-hidden="true">
+      <span className="ink ink-black" />
+      <span className="ink ink-white" />
+      <span className="ink ink-red" />
+      <span className="ink ink-yellow" />
+      <span className="ink ink-green" />
+      <span className="ink ink-blue" />
+    </span>
+  );
+}
+
+/**
+ * The frame of each route: the title, the navigation and the connection status. The dashboard
+ * editor is a workspace that fills the window (no page width and no page scroll).
+ */
+export function Layout() {
+  const workspace = useMatch('/dashboards/:id') !== null;
+  return (
+    <div className={workspace ? 'shell shell-workspace' : 'shell'}>
       <header className="shell-header">
         <Link to="/" className="brand">
+          <BrandMark />
           Magic Dashboard
         </Link>
         <nav aria-label="Main">

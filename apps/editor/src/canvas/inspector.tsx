@@ -60,6 +60,7 @@ function InstanceFields({ instance }: { instance: DraftInstance }) {
   return (
     <>
       <h2>{widget?.name.en ?? instance.widgetType}</h2>
+      <h3 className="inspector-section-title">Place and size</h3>
       {/* While the server saves, the document cannot change (see `editable`). */}
       <fieldset className="fields" disabled={!state.editable}>
       <NumberField label="Column" value={layout.x / GRID_CELL + 1} min={1} max={GRID_COLUMNS} onCommit={(column) => dispatch({ type: 'move', key, x: (column - 1) * GRID_CELL, y: layout.y })} />
@@ -266,7 +267,12 @@ export function Inspector() {
   const instance = state.document.widgets.find((candidate) => candidate.key === state.selected);
   return (
     <aside className="inspector" aria-label="Selected widget">
-      {instance === undefined ? <p className="muted">Select a widget on the canvas.</p> : <InstanceFields key={instance.key} instance={instance} />}
+      {instance === undefined ? (
+        <div className="inspector-empty">
+          <h2>Properties</h2>
+          <p className="muted">Select a widget on the canvas or in the layers list to change its place, its settings and its data.</p>
+        </div>
+      ) : <InstanceFields key={instance.key} instance={instance} />}
     </aside>
   );
 }

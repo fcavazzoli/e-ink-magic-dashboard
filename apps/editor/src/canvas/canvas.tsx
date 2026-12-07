@@ -111,6 +111,17 @@ function WidgetBox({ instance, drag, document }: { instance: DraftInstance; drag
           {summaryLabel(summary)}
         </span>
       )}
+      {selected ? (
+        <>
+          {/* The selection marks of a design tool: decoration, the resize handle is the real control. */}
+          <span className="handle handle-tl" aria-hidden="true" />
+          <span className="handle handle-tr" aria-hidden="true" />
+          <span className="handle handle-bl" aria-hidden="true" />
+          <span className={blocked ? 'size-label size-label-blocked' : 'size-label'} aria-hidden="true">
+            {blocked ? 'Place taken' : `${String(layout.w)} × ${String(layout.h)}`}
+          </span>
+        </>
+      ) : null}
       {selected && widget !== undefined ? <ResizeHandle instance={instance} label={label} disabled={!state.editable} /> : null}
     </div>
   );
@@ -151,6 +162,13 @@ export function Canvas() {
       onDragEnd={onDragEnd}
       onDragCancel={() => setDrag(null)}
     >
+      <div className="artboard">
+      <p className="artboard-label">
+        <span className="artboard-name">{state.document.name}</span>
+        <span>
+          {CANVAS_WIDTH} × {CANVAS_HEIGHT}
+        </span>
+      </p>
       <div
         className={drag === null ? 'canvas' : 'canvas canvas-dragging'}
         role="region"
@@ -165,6 +183,7 @@ export function Canvas() {
         {state.document.widgets.map((instance) => (
           <WidgetBox key={instance.key} instance={instance} drag={drag} document={state.document} />
         ))}
+      </div>
       </div>
     </DndContext>
   );

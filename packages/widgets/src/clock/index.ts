@@ -7,7 +7,8 @@ import { el } from './element.js';
 // from `Date` or `ctx.now`: the data changes one time in each step of the query, so the frame
 // changes, and the panel refreshes, at most one time in each step. `fmt.time` and `fmt.weekday`
 // use `ctx.locale` and `ctx.timeZone`, so the locale selects the 12-hour or the 24-hour form.
-// Layout [PROPOSED, ADR-0018]: centered, the font sizes come from the size of the tile.
+// Layout [PROPOSED, ADR-0018, ADR-0023 "Panel tiles"]: a rule in `fg` on top, the weekday,
+// the time and the date, from the top left; the font sizes come from the size of the tile.
 // With an unsynced clock (`ctx.now === null`) a widget shows no time (architecture §5,
 // "Unsynced clock"): a value from before the boot would be wrong. The tile shows `--:--` and
 // no date; the SDK adds the "time not synced" indicator [PROPOSED, ADR-0018].
@@ -20,18 +21,24 @@ const charWidthEm = 0.66;
 const lineHeight = 1.2;
 /** Height of the line of `StaleBadge` (12 px text). */
 const badgeHeight = 16;
+/** The rule on top of the tile: 2 px of `fg`, sharp on the panel (no dithering). */
+const ruleHeight = 2;
 
-type Layout = { padding: number; small: number; time: number };
+type Layout = { padding: number; label: number; small: number; time: number; ruleGap: number };
 
 /** The font sizes: `small` (weekday and date) scales with the tile; the time takes the space that is left. */
 const layoutOf = (size: Size, timeText: string, rows: { date: boolean; badge: boolean }): Layout => {
   const scale = Math.min(size.w / 320, size.h / 160);
-  const padding = Math.max(4, Math.round(8 * scale));
+  // The chrome (ADR-0023): at most its size at the default tile, so tiles of one row line up.
+  const chrome = Math.min(1, scale);
+  const padding = Math.max(8, Math.round(16 * chrome));
+  const label = Math.max(12, Math.round(16 * chrome));
+  const ruleGap = Math.max(4, Math.round(label / 2));
   const small = Math.max(12, Math.round(18 * scale));
-  const used = (rows.date ? 2 * small * lineHeight : 0) + (rows.badge ? badgeHeight : 0);
+  const used = ruleHeight + ruleGap + (rows.date ? (label + small) * lineHeight : 0) + (rows.badge ? badgeHeight : 0);
   const byHeight = (size.h - 2 * padding - used) / lineHeight;
   const byWidth = (size.w - 2 * padding) / (Math.max(1, [...timeText].length) * charWidthEm);
-  return { padding, small, time: Math.max(8, Math.floor(Math.min(byHeight, byWidth))) };
+  return { padding, label, small, time: Math.max(8, Math.floor(Math.min(byHeight, byWidth))), ruleGap };
 };
 
 export default defineWidget({
@@ -53,10 +60,9 @@ export default defineWidget({
     const showDate = config.showDate && synced;
     const timeText = synced ? fmt.time(ctx, time) : UNSYNCED_TIME_TEXT;
     const badge = StaleBadge({ state: data.main, theme, ctx });
-    const { padding, small, time: timeSize } = layoutOf(size, timeText, { date: showDate, badge: badge !== null });
+    const { padding, label, small, time: timeSize, ruleGap } = layoutOf(size, timeText, { date: showDate, badge: badge !== null });
     const smallLine = {
       display: 'flex',
-      justifyContent: 'center',
       fontSize: small,
       lineHeight,
       color: theme.colors.muted,
@@ -70,16 +76,16 @@ export default defineWidget({
       {
         display: 'flex',
         flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
+        justifyContent: 'flex-start',
         width: size.w,
         height: size.h,
         padding,
         backgroundColor: theme.colors.bg,
         overflow: 'hidden',
       },
+      el('div', { display: 'flex', flexShrink: 0, height: ruleHeight, marginBottom: ruleGap, backgroundColor: theme.colors.fg }),
+      showDate ? el('div', { ...smallLine, fontSize: label, fontFamily: theme.fonts.display, color: theme.colors.fg }, fmt.weekday(ctx, time)) : null,
       el('div', { display: 'flex', fontFamily: theme.fonts.display, fontSize: timeSize, lineHeight, color: theme.colors.fg, whiteSpace: 'nowrap' }, timeText),
-      showDate ? el('div', { ...smallLine, color: theme.colors.fg }, fmt.weekday(ctx, time)) : null,
       showDate ? el('div', smallLine, fmt.date(ctx, time)) : null,
       badge,
     );

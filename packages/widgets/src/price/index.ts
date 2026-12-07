@@ -3,9 +3,10 @@ import { StaleBadge, defineWidget, fmt, slot, z, type Size } from '@magicdashboa
 import { el, type BoxElement, type ImageElement } from './element.js';
 
 // `price` widget: the price of one asset and its change in one window (ADR-0011). Layout
-// [PROPOSED, ADR-0018]: a header with the icon (if the data has one) and the symbol, the
-// price in the display font, the change with ▲/▼ in `positive`/`negative`, and `StaleBadge`
-// when the data is stale. The font sizes come from the size of the tile.
+// [PROPOSED, ADR-0018, ADR-0023 "Panel tiles"]: a rule in `fg` on top, a header with the icon (if
+// the data has one) and the symbol, the price in the display font, the change with ▲/▼ in
+// `positive`/`negative`, and `StaleBadge` when the data is stale. The content starts at the top
+// left, so the tiles of one row line up. The font sizes come from the size of the tile.
 
 const changeWindows = ['1h', '24h', '7d'] as const;
 
@@ -14,8 +15,10 @@ const charWidthEm = 0.66;
 const lineHeight = 1.2;
 /** Height of the line of `StaleBadge` (12 px text). */
 const badgeHeight = 16;
+/** The rule on top of the tile: 2 px of `fg`, sharp on the panel (no dithering). */
+const ruleHeight = 2;
 
-type Layout = { padding: number; small: number; price: number };
+type Layout = { padding: number; label: number; small: number; price: number; ruleGap: number };
 
 /**
  * The font sizes for a tile: `small` (header and change) scales with the tile, from 12 px at
@@ -23,13 +26,17 @@ type Layout = { padding: number; small: number; price: number };
  */
 const layoutOf = (size: Size, priceText: string, rows: { change: boolean; badge: boolean }): Layout => {
   const scale = Math.min(size.w / 320, size.h / 160);
-  const padding = Math.max(4, Math.round(8 * scale));
+  // The chrome (ADR-0023): at most its size at the default tile, so tiles of one row line up.
+  const chrome = Math.min(1, scale);
+  const padding = Math.max(8, Math.round(16 * chrome));
+  const label = Math.max(12, Math.round(16 * chrome));
+  const ruleGap = Math.max(4, Math.round(label / 2));
   const small = Math.max(12, Math.round(18 * scale));
-  const used = small * lineHeight * (rows.change ? 2 : 1) + (rows.badge ? badgeHeight : 0);
+  const used = ruleHeight + ruleGap + label * lineHeight + (rows.change ? small * lineHeight : 0) + (rows.badge ? badgeHeight : 0);
   const byHeight = (size.h - 2 * padding - used) / lineHeight;
   const byWidth = (size.w - 2 * padding) / (Math.max(1, [...priceText].length) * charWidthEm);
   const price = Math.max(8, Math.floor(Math.min(byHeight, byWidth, Math.max(22, 44 * scale) * 1.5)));
-  return { padding, small, price };
+  return { padding, label, small, price, ruleGap };
 };
 
 export default defineWidget({
@@ -46,20 +53,20 @@ export default defineWidget({
     const priceText = fmt.price(ctx, price, currency);
     const changeValue = change[config.changeWindow];
     const badge = StaleBadge({ state: quote, theme, ctx });
-    const { padding, small, price: priceSize } = layoutOf(size, priceText, { change: changeValue !== undefined, badge: badge !== null });
-    const iconSize = Math.round(small * lineHeight);
+    const { padding, label, small, price: priceSize, ruleGap } = layoutOf(size, priceText, { change: changeValue !== undefined, badge: badge !== null });
+    const iconSize = Math.round(label * lineHeight);
     // The image address is the direct result of `assets.resolve` (ADR-0011); without an icon,
     // or when the server could not load it, the header has only the symbol.
     const iconSrc = icon === undefined ? null : assets.resolve(icon);
     const iconElement: ImageElement | null =
       iconSrc === null
         ? null
-        : { type: 'img', props: { src: iconSrc, width: iconSize, height: iconSize, style: { marginRight: Math.round(small / 3), flexShrink: 0 } }, key: null };
+        : { type: 'img', props: { src: iconSrc, width: iconSize, height: iconSize, style: { marginRight: Math.round(label / 3), flexShrink: 0 } }, key: null };
 
     // The header is one line (as `layoutOf` assumes): a long symbol ends in "…".
     const header = el(
       'div',
-      { display: 'flex', alignItems: 'center', fontSize: small, lineHeight, color: theme.colors.muted, whiteSpace: 'nowrap', overflow: 'hidden' },
+      { display: 'flex', alignItems: 'center', marginTop: ruleGap, fontSize: label, lineHeight, color: theme.colors.fg, whiteSpace: 'nowrap', overflow: 'hidden' },
       iconElement,
       el('span', { fontFamily: theme.fonts.display, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }, symbol),
     );
@@ -91,13 +98,14 @@ export default defineWidget({
       {
         display: 'flex',
         flexDirection: 'column',
-        justifyContent: 'center',
+        justifyContent: 'flex-start',
         width: size.w,
         height: size.h,
         padding,
         backgroundColor: theme.colors.bg,
         overflow: 'hidden',
       },
+      el('div', { display: 'flex', flexShrink: 0, height: ruleHeight, backgroundColor: theme.colors.fg }),
       header,
       priceLine,
       changeLine,

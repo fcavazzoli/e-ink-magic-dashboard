@@ -1,6 +1,8 @@
 /*
- * The styles of the editor shell, in the style of Material Design (the default theme of MUI:
- * palette, 4 px shape, elevation shadows, outlined and contained controls) [PROPOSED, ADR-0023].
+ * The styles of the editor [PROPOSED, ADR-0023]: the workspace of a design tool (Figma,
+ * Excalidraw). Quiet white panels with hairline borders around a gray workspace, and the
+ * 800 × 480 artboard of the panel in the middle. The only strong color is the blue of the
+ * selection; the six inks of the Spectra 6 panel are the mark of the editor.
  * A file, not inline styles: the strict CSP has no 'unsafe-inline', so the editor does not use a
  * CSS-in-JS library. The text font is Inter of `packages/fonts`, which the editor already loads
  * for the widgets (weights 400 and 700 only).
@@ -8,50 +10,54 @@
 :root {
   color-scheme: light;
 
-  /* Palette: the default light palette of MUI. */
-  --md-primary: #1976d2;
-  --md-primary-dark: #1565c0;
-  --md-primary-light: #42a5f5;
-  --md-on-primary: #ffffff;
-  --md-primary-hover: rgba(25, 118, 210, 0.04);
-  --md-primary-selected: rgba(25, 118, 210, 0.08);
-  --md-primary-focus: rgba(25, 118, 210, 0.12);
-  --md-error: #d32f2f;
-  --md-error-dark: #c62828;
-  --md-error-bg: #fdeded;
-  --md-error-text: #5f2120;
-  --md-warning: #ed6c02;
-  --md-warning-bg: #fff4e5;
-  --md-warning-text: #663c00;
-  --md-success: #2e7d32;
-  --md-success-bg: #edf7ed;
-  --md-success-text: #1e4620;
-  --md-info: #0288d1;
-  --md-text: rgba(0, 0, 0, 0.87);
-  --md-text-secondary: rgba(0, 0, 0, 0.6);
-  --md-text-disabled: rgba(0, 0, 0, 0.38);
-  --md-divider: rgba(0, 0, 0, 0.12);
-  --md-outline: rgba(0, 0, 0, 0.23);
-  --md-action-hover: rgba(0, 0, 0, 0.04);
-  --md-disabled-bg: rgba(0, 0, 0, 0.12);
-  --md-background: #f5f7fa;
-  --md-paper: #ffffff;
+  /* Neutrals. */
+  --ink: #1e1e1e;
+  --ink-2: #5c5c5c;
+  --ink-3: #8c8c8c;
+  --line: #e5e5e5;
+  --line-strong: #cfcfcf;
+  --panel: #ffffff;
+  --workspace: #f0f0f0;
+  --hover: #f3f3f3;
+  --pressed: #ebebeb;
 
-  /* Shape and elevation. */
-  --md-radius: 4px;
-  --md-radius-card: 8px;
-  --md-elevation-1: 0px 2px 1px -1px rgba(0, 0, 0, 0.2), 0px 1px 1px 0px rgba(0, 0, 0, 0.14), 0px 1px 3px 0px rgba(0, 0, 0, 0.12);
-  --md-elevation-2: 0px 3px 1px -2px rgba(0, 0, 0, 0.2), 0px 2px 2px 0px rgba(0, 0, 0, 0.14), 0px 1px 5px 0px rgba(0, 0, 0, 0.12);
-  --md-elevation-4: 0px 2px 4px -1px rgba(0, 0, 0, 0.2), 0px 4px 5px 0px rgba(0, 0, 0, 0.14), 0px 1px 10px 0px rgba(0, 0, 0, 0.12);
-  --md-elevation-8: 0px 5px 5px -3px rgba(0, 0, 0, 0.2), 0px 8px 10px 1px rgba(0, 0, 0, 0.14), 0px 3px 14px 2px rgba(0, 0, 0, 0.12);
-  --md-transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  /* The selection (the blue of a design tool) and the text-safe accent for buttons and links. */
+  --select: #0d99ff;
+  --select-soft: rgba(13, 153, 255, 0.1);
+  --accent: #0a6cc2;
+  --accent-hover: #08599f;
+
+  /* States. Each state is also text: the color only helps. */
+  --ok: #14833b;
+  --ok-bg: #ebf7ef;
+  --warn: #b25e00;
+  --warn-bg: #fff5e6;
+  --warn-line: #f5c27a;
+  --error: #d12f2f;
+  --error-bg: #fdeeee;
+  --error-text: #8a1c1c;
+  --info-bg: #eaf4fd;
+  --info-text: #0b4a7d;
+
+  /* The six inks of the Spectra 6 panel (`SPECTRA6` of `packages/display`). */
+  --ink-panel-black: #000000;
+  --ink-panel-white: #ffffff;
+  --ink-panel-red: #ff0000;
+  --ink-panel-yellow: #ffff00;
+  --ink-panel-green: #00ff00;
+  --ink-panel-blue: #0000ff;
+
+  --radius: 6px;
+  --radius-card: 10px;
+  --shadow-float: 0 1px 3px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-artboard: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.06), 0 16px 40px rgba(0, 0, 0, 0.08);
+  --ease: 120ms ease-out;
 
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.5;
-  letter-spacing: 0.01em;
-  color: var(--md-text);
-  background: var(--md-background);
+  color: var(--ink);
+  background: var(--workspace);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -66,7 +72,7 @@ body {
 }
 
 a {
-  color: var(--md-primary);
+  color: var(--accent);
   text-decoration: none;
 }
 
@@ -75,146 +81,196 @@ a:hover {
 }
 
 h1 {
-  margin: 0 0 1rem;
+  margin: 0;
   font-size: 1.75rem;
-  font-weight: 400;
-  line-height: 1.25;
-  letter-spacing: 0;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
 }
 
 h2 {
   margin: 0 0 0.75rem;
-  font-size: 1.125rem;
+  font-size: 0.9375rem;
   font-weight: 700;
   line-height: 1.4;
 }
 
 h3 {
   margin: 0 0 0.5rem;
-  font-size: 0.9375rem;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 
 h4 {
   margin: 0.5rem 0 0.25rem;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 
-/* --- Buttons: outlined by default, contained for the primary action (MUI Button) --- */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--ink-2);
+}
+
+/* --- Controls: quiet buttons, one filled button for the main action --- */
 
 button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 5px 15px;
-  border: 1px solid rgba(25, 118, 210, 0.5);
-  border-radius: var(--md-radius);
-  background: transparent;
-  color: var(--md-primary);
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
   font: inherit;
-  font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1.75;
-  letter-spacing: 0.02857em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color var(--md-transition),
-    box-shadow var(--md-transition),
-    border-color var(--md-transition);
+    background-color var(--ease),
+    border-color var(--ease);
 }
 
 button:hover:not(:disabled) {
-  border-color: var(--md-primary);
-  background: var(--md-primary-hover);
+  background: var(--hover);
 }
 
-button:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--md-primary-focus);
+button:active:not(:disabled) {
+  background: var(--pressed);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
 }
 
 button:disabled {
-  border-color: var(--md-disabled-bg);
-  color: var(--md-text-disabled);
+  color: var(--ink-3);
+  border-color: var(--line);
   cursor: default;
 }
 
 button.primary {
-  border-color: transparent;
-  background: var(--md-primary);
-  color: var(--md-on-primary);
-  box-shadow: var(--md-elevation-2);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 700;
 }
 
 button.primary:hover:not(:disabled) {
-  background: var(--md-primary-dark);
-  box-shadow: var(--md-elevation-4);
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
 
 button.primary:disabled {
-  background: var(--md-disabled-bg);
-  color: var(--md-text-disabled);
-  box-shadow: none;
+  border-color: var(--line);
+  background: var(--hover);
+  color: var(--ink-3);
 }
 
-/* --- Text fields and selects: outlined (MUI TextField, size small) --- */
+/* A button of an action that removes data. */
+button.danger {
+  color: var(--error);
+}
+
+button.danger:hover:not(:disabled) {
+  border-color: var(--error);
+  background: var(--error-bg);
+}
+
+button.danger.primary {
+  border-color: var(--error);
+  background: var(--error);
+  color: #ffffff;
+}
+
+button.danger.primary:hover:not(:disabled) {
+  background: #b32424;
+}
+
+.icon-button {
+  width: 32px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.icon {
+  flex: none;
+}
+
+.icon-flip {
+  transform: scaleX(-1);
+}
 
 input,
 select,
 textarea {
-  min-height: 40px;
-  padding: 8px 12px;
-  border: 1px solid var(--md-outline);
-  border-radius: var(--md-radius);
-  background: var(--md-paper);
-  color: var(--md-text);
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
   font: inherit;
-  font-size: 0.875rem;
-  transition:
-    border-color var(--md-transition),
-    box-shadow var(--md-transition);
+  font-size: 0.8125rem;
+  transition: border-color var(--ease);
+}
+
+textarea {
+  padding: 6px 10px;
 }
 
 input[type='checkbox'],
 input[type='radio'] {
   min-height: 0;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   padding: 0;
-  accent-color: var(--md-primary);
+  accent-color: var(--accent);
 }
 
 input:hover:not(:disabled),
 select:hover:not(:disabled),
 textarea:hover:not(:disabled) {
-  border-color: var(--md-text);
+  border-color: var(--ink-3);
 }
 
 input:focus,
 select:focus,
 textarea:focus {
   outline: none;
-  border-color: var(--md-primary);
-  box-shadow: inset 0 0 0 1px var(--md-primary);
+  border-color: var(--select);
+  box-shadow: 0 0 0 1px var(--select);
 }
 
 input:disabled,
 select:disabled,
 textarea:disabled {
-  color: var(--md-text-disabled);
-  background: rgba(0, 0, 0, 0.02);
+  color: var(--ink-3);
+  background: var(--hover);
 }
 
 label {
-  color: var(--md-text-secondary);
-  font-size: 0.8125rem;
-  font-weight: 700;
+  color: var(--ink-2);
+  font-size: 0.75rem;
 }
 
-/* --- App bar and page (MUI AppBar, Container) --- */
+/* --- Shell: a slim bar, then the page or the workspace --- */
 
 .shell-header {
   position: sticky;
@@ -222,29 +278,69 @@ label {
   z-index: 1100;
   display: flex;
   align-items: center;
-  gap: 2rem;
-  min-height: 64px;
-  padding: 0 1.5rem;
-  background: var(--md-primary);
-  color: var(--md-on-primary);
-  box-shadow: var(--md-elevation-4);
+  gap: 1.5rem;
+  height: 48px;
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
 }
 
 .brand {
-  font-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 0.875rem;
   font-weight: 700;
-  letter-spacing: 0.0075em;
-  color: inherit;
 }
 
 .brand:hover {
   text-decoration: none;
 }
 
+/* The six inks of the panel, as a strip of swatches. */
+.brand-mark {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 7px);
+  grid-template-rows: repeat(2, 7px);
+  gap: 1px;
+  padding: 1px;
+  border-radius: 3px;
+  background: var(--ink);
+}
+
+.ink {
+  display: block;
+}
+
+.ink-black {
+  background: var(--ink-panel-black);
+  box-shadow: inset 0 0 0 1px #444444;
+}
+
+.ink-white {
+  background: var(--ink-panel-white);
+}
+
+.ink-red {
+  background: var(--ink-panel-red);
+}
+
+.ink-yellow {
+  background: var(--ink-panel-yellow);
+}
+
+.ink-green {
+  background: var(--ink-panel-green);
+}
+
+.ink-blue {
+  background: var(--ink-panel-blue);
+}
+
 .shell-header nav {
   display: flex;
   align-self: stretch;
-  gap: 0.5rem;
   flex: 1;
 }
 
@@ -253,206 +349,230 @@ label {
   align-items: center;
   padding: 0 0.75rem;
   border-bottom: 2px solid transparent;
-  color: rgba(255, 255, 255, 0.8);
-  font-weight: 700;
-  font-size: 0.875rem;
-  letter-spacing: 0.02857em;
-  text-transform: uppercase;
+  color: var(--ink-2);
 }
 
 .shell-header nav a:hover {
-  color: var(--md-on-primary);
+  color: var(--ink);
   text-decoration: none;
 }
 
 .shell-header nav a.active {
-  border-bottom-color: var(--md-on-primary);
-  color: var(--md-on-primary);
+  border-bottom-color: var(--ink);
+  color: var(--ink);
 }
 
-/* A chip (MUI Chip, size small). The status is also text: the color only helps. */
 .connection {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.16);
-  color: var(--md-on-primary);
-  font-size: 0.8125rem;
+  color: var(--ink-2);
+  font-size: 0.75rem;
 }
 
 .connection::before {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--ink-3);
 }
 
 .connection-open::before {
-  background: #66bb6a;
+  background: #1fb455;
 }
 
 .connection-reconnecting::before {
-  background: #ffa726;
+  background: #f59e0b;
 }
 
 .shell-main {
-  max-width: 64rem;
+  max-width: 76rem;
   margin: 0 auto;
-  padding: 2rem 1.5rem 3rem;
+  padding: 2.5rem 1.5rem 4rem;
 }
 
-.shell-main:has(.canvas) {
-  max-width: 82rem;
+/* The editor: the workspace fills the window under the bar, and only its panels scroll. */
+.shell-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
 }
 
-/* The sections of a page are cards (MUI Paper, elevation 1). */
-.shell-main > section,
-.device-controls,
-.device-health {
-  margin: 0 0 1.5rem;
-  padding: 1.25rem 1.5rem;
-  border-radius: var(--md-radius-card);
-  background: var(--md-paper);
-  box-shadow: var(--md-elevation-1);
-}
-
-/* The editor page has its own cards (toolbar, inspector, preview): the page is not one card. */
-.shell-main > section:has(.canvas) {
+.shell-workspace .shell-main {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
   padding: 0;
-  background: none;
-  box-shadow: none;
 }
 
-.shell-main > section .device-controls,
-.shell-main > section .device-health {
-  margin: 1.5rem 0 0;
-  padding: 0;
-  box-shadow: none;
+/* --- Pages (overview) --- */
+
+.page-head {
+  margin-bottom: 2rem;
 }
 
-.shell-main > section .device-controls,
-.shell-main > section .device-health {
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--md-divider);
-  border-radius: 0;
+.page-head p {
+  margin: 0.375rem 0 0;
+  font-size: 0.9375rem;
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 2rem;
+  align-items: start;
+  margin-bottom: 2.5rem;
 }
 
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.5rem 1.5rem;
+  gap: 0.5rem 1rem;
   margin: 0 0 1rem;
 }
 
 .facts dt {
-  color: var(--md-text-secondary);
-  font-weight: 700;
+  color: var(--ink-2);
 }
 
 .facts dd {
   margin: 0;
+  min-width: 0;
 }
 
-.muted {
-  color: var(--md-text-secondary);
+.state-pill {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--hover);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 20px;
 }
 
-/* An alert (MUI Alert, standard, error). */
+/* An alert for an API error. */
 .api-error {
-  padding: 0.75rem 1rem;
-  border-radius: var(--md-radius);
-  background: var(--md-error-bg);
-  color: var(--md-error-text);
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--radius);
+  background: var(--error-bg);
+  color: var(--error-text);
 }
 
 .api-error p {
   margin: 0.25rem 0;
 }
 
-/* --- Health and metrics (card 2.14): MUI Table --- */
-
-.device-health table {
-  width: 100%;
-  margin: 0.75rem 0 1.25rem;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-.device-health caption {
-  padding-bottom: 0.5rem;
-  text-align: left;
-  font-weight: 700;
-}
-
-.device-health th,
-.device-health td {
-  padding: 0.625rem 1rem;
-  border-bottom: 1px solid rgba(224, 224, 224, 1);
-  text-align: left;
-}
-
-.device-health th {
-  color: var(--md-text-secondary);
-  font-size: 0.8125rem;
-  font-weight: 700;
-}
-
-.device-health tbody tr:hover {
-  background: var(--md-action-hover);
-}
-
-/* The status is also text: the color only helps. */
-.health-ok {
-  color: var(--md-success);
-  font-weight: 700;
-}
-
-.health-degraded,
-.health-starting,
-.health-stopping {
-  color: var(--md-warning);
-  font-weight: 700;
-}
-
-.health-down {
-  color: var(--md-error);
-  font-weight: 700;
-}
-
-/* --- Device controls (card 1.34) --- */
-
-.device-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-/* --- Dashboard list (card 1.29): MUI List --- */
+/* --- Dashboards: a file browser of cards, each with a small map of its layout --- */
 
 .dashboard-list {
-  margin: 0 0 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+  margin: 0 0 1.25rem;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--md-divider);
-  border-radius: var(--md-radius);
 }
 
-.dashboard-list li {
+.dashboard-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  transition:
+    border-color var(--ease),
+    box-shadow var(--ease);
+}
+
+.dashboard-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-float);
+}
+
+.dashboard-card-active {
+  border-color: var(--select);
+  box-shadow: 0 0 0 1px var(--select);
+}
+
+.dashboard-card-active:hover {
+  border-color: var(--select);
+  box-shadow:
+    0 0 0 1px var(--select),
+    var(--shadow-float);
+}
+
+/* The map: the 10 × 6 grid of the canvas and one box for each widget. */
+.layout-map {
+  position: relative;
+  aspect-ratio: 5 / 3;
+  margin: 10px 10px 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background-color: #fafafa;
+  background-image:
+    linear-gradient(to right, var(--line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 10% calc(100% / 6);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.layout-map-box {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  padding: 3px 5px;
+  overflow: hidden;
+  border: 1px solid #bdbdbd;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 0.625rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dashboard-card-body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
-  padding: 0.5rem 0.5rem 0.5rem 1rem;
-  border-bottom: 1px solid var(--md-divider);
+  gap: 0.375rem 0.5rem;
+  padding: 0.75rem 0.75rem 0.75rem 0.875rem;
 }
 
 .dashboard-list-name {
-  flex: 1 1 14rem;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-size: 0.75rem;
+}
+
+.dashboard-list-name a {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The whole card opens the dashboard; the controls of the card stay above the link. */
+.dashboard-list-name a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+}
+
+.dashboard-card .chip,
+.dashboard-card .delete-dashboard {
+  position: relative;
+  z-index: 1;
 }
 
 .delete-dashboard {
@@ -462,118 +582,438 @@ label {
   gap: 0.5rem;
 }
 
+.delete-dashboard > button:not(.primary) {
+  border-color: transparent;
+}
+
 .delete-dashboard-confirm {
   flex: 1 1 100%;
-  justify-content: flex-end;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
 }
 
 .delete-dashboard-confirm > span:first-child {
-  color: var(--md-error-text);
-  font-weight: 700;
+  flex: 1 1 100%;
+  color: var(--error-text);
 }
 
-/* A button of an action that removes data (MUI Button, color error). */
-button.danger {
-  border-color: rgba(211, 47, 47, 0.5);
-  color: var(--md-error);
-}
-
-button.danger:hover:not(:disabled) {
-  border-color: var(--md-error);
-  background: rgba(211, 47, 47, 0.04);
-}
-
-button.danger.primary {
-  border-color: transparent;
-  background: var(--md-error);
-  color: #ffffff;
-}
-
-button.danger.primary:hover:not(:disabled) {
-  background: var(--md-error-dark);
-}
-
-.dashboard-list li:last-child {
-  border-bottom: 0;
-}
-
-.dashboard-list li:hover {
-  background: var(--md-action-hover);
-}
-
-.new-dashboard,
-.toolbar {
+.new-dashboard {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin: 0 0 1rem;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-card);
 }
 
-/* The toolbar of the editor is a card above the canvas. */
+.new-dashboard input {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
+.new-dashboard label {
+  font-size: 0.8125rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.chip-warning {
+  background: var(--warn-bg);
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
+}
+
+/* --- Device card --- */
+
+.device-card,
+.device-health {
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+.device-card .facts {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.device-controls h2 {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.device-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+}
+
+.device-buttons button {
+  flex: 1 1 auto;
+}
+
+.device-controls p {
+  margin: 0.25rem 0;
+  font-size: 0.75rem;
+}
+
+/* --- Health and metrics (card 2.14) --- */
+
+.device-health h2 {
+  font-size: 0.9375rem;
+}
+
+.device-health table {
+  width: 100%;
+  margin: 0 0 1.5rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.device-health caption {
+  padding-bottom: 0.375rem;
+  color: var(--ink-2);
+  text-align: left;
+  font-size: 0.75rem;
+}
+
+.device-health th,
+.device-health td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.device-health thead th {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.device-health tbody th {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.device-health .facts {
+  grid-template-columns: repeat(4, max-content auto);
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.health-status::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+
+.health-ok {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.health-degraded,
+.health-starting,
+.health-stopping {
+  color: var(--warn);
+  font-weight: 700;
+}
+
+.health-down {
+  color: var(--error);
+  font-weight: 700;
+}
+
+/* --- Dashboard editor: the workspace (cards 1.29 to 1.33) --- */
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.workspace-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-height: 48px;
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.workspace-bar h1 {
+  overflow: hidden;
+  max-width: 20rem;
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumbs {
+  display: flex;
+  gap: 0.5rem;
+  color: var(--ink-3);
+}
+
+.crumbs a {
+  color: var(--ink-2);
+}
+
 .toolbar {
-  padding: 0.75rem 1rem;
-  border-radius: var(--md-radius-card);
-  background: var(--md-paper);
-  box-shadow: var(--md-elevation-1);
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: 1rem;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .toolbar-gap {
   flex: 1;
 }
 
-/* --- Dashboard editor: canvas on a grid and inspector (cards 1.29, ADR-0023) --- */
+.toolbar-hint {
+  color: var(--ink-2);
+  font-size: 0.75rem;
+}
 
-.editor-body {
+.toolbar-hint:empty {
+  display: none;
+}
+
+.save-status {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+}
+
+.save-status-dirty {
+  color: var(--ink-2);
+}
+
+.save-status-dirty::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--select);
+  vertical-align: 1px;
+}
+
+.toolbar .api-error {
+  flex: 1 1 100%;
+}
+
+.workspace-body {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr) 18.5rem;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The side panels. */
+.layers,
+.inspector {
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--panel);
+}
+
+.layers {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+}
+
+.layers h2,
+.inspector h2 {
+  margin: 0;
+  padding: 0.875rem 1rem 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.layers ul {
+  margin: 0;
+  padding: 0 0.5rem;
+  list-style: none;
+}
+
+.layer {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.layer-selected,
+.layer-selected:hover:not(:disabled) {
+  background: var(--select-soft);
+}
+
+.layer-name {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.layer-size {
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.layer-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 2px;
+}
+
+.layer-dot-error,
+.layer-dot-not-available {
+  border-color: var(--error);
+  background: var(--error-bg);
+}
+
+.layer-dot-stale {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.layer-dot-loading,
+.layer-dot-unbound {
+  border-style: dashed;
+}
+
+.layers-empty {
+  margin: 0;
+  padding: 0.25rem 1rem;
+  font-size: 0.75rem;
+}
+
+.layers-foot {
+  margin: auto 0 0;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.6875rem;
+}
+
+/*
+ * The stage: the gray workspace of a design tool, with a faint dot grid, and the artboard of the
+ * panel in the middle. It scrolls on its own.
+ */
+.workspace-stage {
+  display: flex;
+  flex-direction: column;
+  /* Centered while the artboard fits; at the left edge (never cut) when it does not. */
+  align-items: safe center;
   gap: 1.5rem;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 2.5rem 2rem 3rem;
+  background-color: var(--workspace);
+  background-image: radial-gradient(circle, #d4d4d4 1px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+
+.workspace-stage > * {
+  flex: none;
+}
+
+/* The frame label above the artboard, as in Figma. */
+.artboard-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 6px;
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+}
+
+.artboard-name {
+  color: var(--ink-2);
 }
 
 .canvas {
   position: relative;
   flex: none;
-  overflow: hidden;
-  border-radius: 2px;
-  box-shadow: var(--md-elevation-4);
+  box-shadow: var(--shadow-artboard);
   user-select: none;
 }
 
 /*
- * The grid lines (80 px cells), under the widgets: they show on the free cells. During a drag
- * they are stronger, and they show over the widgets too, so the user sees where the box goes.
+ * The layout grid (80 px cells): hairlines over the artboard and over the widgets, as the layout
+ * grid of Figma. They are faint at rest and blue during a drag, so the user sees where the box goes.
  */
-.canvas::before,
 .canvas::after {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 1001;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, rgba(25, 118, 210, 0.18) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(25, 118, 210, 0.18) 1px, transparent 1px);
+    linear-gradient(to right, rgba(0, 0, 0, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.06) 1px, transparent 1px);
   background-size: 80px 80px;
 }
 
-.canvas::after {
-  z-index: 1001;
-  opacity: 0;
-  transition: opacity var(--md-transition);
-}
-
 .canvas-dragging::after {
-  opacity: 1;
+  background-image:
+    linear-gradient(to right, rgba(13, 153, 255, 0.4) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(13, 153, 255, 0.4) 1px, transparent 1px);
 }
 
+/* A widget has the background of the canvas, as on the panel. */
 .widget-frame {
   position: absolute;
+  background-color: inherit;
 }
 
 .widget-move {
+  background-color: inherit;
   width: 100%;
   height: 100%;
-  cursor: grab;
+  cursor: default;
   touch-action: none;
+}
+
+/* Hover shows the box, as a design tool does. */
+.widget-move:hover {
+  outline: 1px solid var(--select);
+  outline-offset: -1px;
 }
 
 .canvas-dragging .widget-move {
@@ -582,32 +1022,81 @@ button.danger.primary:hover:not(:disabled) {
 
 .widget-move:focus-visible,
 .widget-frame-selected .widget-move {
-  outline: 2px solid var(--md-primary);
-  outline-offset: -2px;
+  outline: 1.5px solid var(--select);
+  outline-offset: -1px;
 }
 
 /* A drag over a different widget: the drop does nothing. */
 .widget-frame-blocked .widget-move,
 .widget-frame-blocked.widget-frame-selected .widget-move {
-  outline: 2px dashed var(--md-error);
-  outline-offset: -2px;
-  background: rgba(211, 47, 47, 0.08);
+  outline: 1.5px dashed var(--error);
+  outline-offset: -1px;
+  background: rgba(209, 47, 47, 0.06);
   cursor: not-allowed;
 }
 
+/* The selection handles: three marks and the resize control in the bottom-right corner. */
+.handle,
 .widget-resize {
   position: absolute;
-  right: -7px;
-  bottom: -7px;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--md-paper);
-  border-radius: 50%;
-  background: var(--md-primary);
-  box-shadow: var(--md-elevation-2);
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--select);
+  background: var(--panel);
+  z-index: 1002;
+}
+
+.handle {
+  pointer-events: none;
+}
+
+.handle-tl {
+  left: -4px;
+  top: -4px;
+}
+
+.handle-tr {
+  right: -4px;
+  top: -4px;
+}
+
+.handle-bl {
+  left: -4px;
+  bottom: -4px;
+}
+
+.widget-resize {
+  right: -4px;
+  bottom: -4px;
   cursor: nwse-resize;
   touch-action: none;
-  z-index: 1002;
+}
+
+.widget-resize:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: 2px;
+}
+
+/* The size of the selected box, under it. */
+.size-label {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 8px);
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--select);
+  color: #ffffff;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 1003;
+}
+
+.size-label-blocked {
+  background: var(--error);
 }
 
 .widget-missing {
@@ -616,9 +1105,8 @@ button.danger.primary:hover:not(:disabled) {
   align-items: center;
   justify-content: center;
   padding: 0.5rem;
-  background: var(--md-error-bg);
-  color: var(--md-error-text);
-  font-size: 0.875rem;
+  background: var(--error-bg);
+  color: var(--error-text);
 }
 
 /*
@@ -628,28 +1116,28 @@ button.danger.primary:hover:not(:disabled) {
  */
 .widget-frame[data-data-state='error'] .widget-move,
 .widget-frame[data-data-state='not-available'] .widget-move {
-  box-shadow: inset 0 0 0 2px var(--md-error);
+  box-shadow: inset 0 0 0 1.5px var(--error);
 }
 
 .widget-frame[data-data-state='stale'] .widget-move {
-  box-shadow: inset 0 0 0 2px var(--md-warning);
+  box-shadow: inset 0 0 0 1.5px var(--warn);
 }
 
 .widget-frame[data-data-state='loading'] .widget-move,
 .widget-frame[data-data-state='unbound'] .widget-move {
-  box-shadow: inset 0 0 0 2px #9e9e9e;
+  outline: 1px dashed var(--ink-3);
+  outline-offset: -1px;
 }
 
-/* A chip (MUI Chip, size small) on the frame. */
 .data-state-badge {
   position: absolute;
-  left: 4px;
-  bottom: 4px;
-  padding: 1px 8px;
-  border-radius: 10px;
-  font-size: 0.6875rem;
+  left: 6px;
+  bottom: 6px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 0.625rem;
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 1.6;
   color: #ffffff;
   pointer-events: none;
   z-index: 1000;
@@ -657,61 +1145,21 @@ button.danger.primary:hover:not(:disabled) {
 
 .data-state-badge.data-state-error,
 .data-state-badge.data-state-not-available {
-  background: var(--md-error);
+  background: var(--error);
 }
 
 .data-state-badge.data-state-stale {
-  background: var(--md-warning);
+  background: var(--warn);
 }
 
 .data-state-badge.data-state-loading {
-  background: #616161;
+  background: var(--ink-2);
 }
 
 .data-state-badge.data-state-unbound {
-  border: 1px dashed #616161;
-  background: var(--md-paper);
-  color: var(--md-text);
-}
-
-/* An alert (MUI Alert, standard) for the state of the data in the inspector. */
-.data-state {
-  margin: 0 0 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--md-radius);
-  background: var(--md-success-bg);
-  color: var(--md-success-text);
-  font-size: 0.8125rem;
-}
-
-.data-state .muted {
-  color: inherit;
-  opacity: 0.8;
-}
-
-.data-state p {
-  margin: 0;
-}
-
-.data-state-text {
-  font-weight: 700;
-}
-
-.data-state.data-state-error,
-.data-state.data-state-not-available {
-  background: var(--md-error-bg);
-  color: var(--md-error-text);
-}
-
-.data-state.data-state-stale {
-  background: var(--md-warning-bg);
-  color: var(--md-warning-text);
-}
-
-.data-state.data-state-loading,
-.data-state.data-state-unbound {
-  background: #f5f5f5;
-  color: var(--md-text);
+  border: 1px dashed var(--ink-2);
+  background: var(--panel);
+  color: var(--ink);
 }
 
 /*
@@ -735,90 +1183,97 @@ button.danger.primary:hover:not(:disabled) {
   margin: 0;
 }
 
-/* The inspector is a card (MUI Paper) beside the canvas. */
+/* --- Inspector: the properties panel --- */
+
 .inspector {
-  position: sticky;
-  top: 88px;
-  flex: 1;
-  min-width: 16rem;
-  max-height: calc(100vh - 112px);
-  overflow-y: auto;
-  padding: 1.25rem;
-  border-radius: var(--md-radius-card);
-  background: var(--md-paper);
-  box-shadow: var(--md-elevation-1);
+  border-left: 1px solid var(--line);
+  padding-bottom: 2rem;
 }
 
-.inspector h2 {
-  margin-top: 0;
-  font-size: 1.125rem;
+.inspector > h2,
+.inspector-empty h2 {
+  padding-bottom: 0.25rem;
+  font-size: 0.875rem;
 }
 
-/* The layout fields only: the rjsf forms also use the class `field`. */
-.fields > .field {
+.inspector-empty p {
+  margin: 0;
+  padding: 0 1rem;
+  font-size: 0.75rem;
+}
+
+.inspector-section-title,
+.inspector .form-section > h3 {
+  margin: 0;
+  padding: 0.75rem 0 0.5rem;
+  font-size: 0.75rem;
+}
+
+.inspector-section-title {
+  padding: 0.75rem 1rem 0.5rem;
+  border-top: 1px solid var(--line);
+  margin-top: 0.5rem;
+}
+
+/* The place and the size: a 2 × 2 grid of number fields. */
+.fields {
   display: grid;
-  grid-template-columns: 7.5rem 1fr;
-  align-items: center;
-  margin-bottom: 0.5rem;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0 1rem;
+  border: 0;
+}
+
+.fields > .field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .fields > .field input {
-  width: 6rem;
+  width: 100%;
 }
 
 .field-unit {
-  font-weight: 400;
+  color: var(--ink-3);
 }
 
 .field-hint {
-  margin: 0.25rem 0 0;
-  font-size: 0.8125rem;
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.6875rem;
 }
 
 .field-buttons {
+  grid-column: 1 / -1;
   display: flex;
-  flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 1rem;
 }
 
-.fields {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
+.field-buttons button {
+  color: var(--error);
 }
 
-/* An alert (MUI Alert, standard, warning). */
-.unsaved-changes {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 0 0 1rem;
-  padding: 0.75rem 1rem;
-  border-radius: var(--md-radius);
-  background: var(--md-warning-bg);
-  color: var(--md-warning-text);
-}
-
-.unsaved-changes p {
-  margin: 0;
-  flex: 1;
+.field-buttons button:hover:not(:disabled) {
+  border-color: var(--error);
+  background: var(--error-bg);
 }
 
 /* --- Forms from schemas (card 1.30): the HTML of the default rjsf theme --- */
 
 .form-section {
-  margin-top: 1.25rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--md-divider);
+  margin-top: 1rem;
+  padding: 0 1rem;
+  border-top: 1px solid var(--line);
 }
 
 .form-section fieldset {
-  border: 0;
+  min-width: 0;
   margin: 0;
   padding: 0;
-  min-width: 0;
+  border: 0;
 }
 
 .form-section legend {
@@ -826,158 +1281,246 @@ button.danger.primary:hover:not(:disabled) {
 }
 
 .form-section .form-group {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.625rem;
 }
 
 .form-section label {
   display: block;
-  margin-bottom: 0.25rem;
+  margin-bottom: 2px;
 }
 
 .form-section .checkbox label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: var(--md-text);
-  font-weight: 400;
+  color: var(--ink);
+  font-size: 0.8125rem;
 }
 
 .form-section input:not([type='checkbox']):not([type='radio']),
 .form-section select {
   width: 100%;
-  max-width: 18rem;
 }
 
 .form-section .field-description {
-  margin: 0.25rem 0;
-  color: var(--md-text-secondary);
-  font-size: 0.75rem;
+  margin: 2px 0;
+  color: var(--ink-2);
+  font-size: 0.6875rem;
 }
 
 .form-section .has-error input,
 .form-section .has-error select {
-  border-color: var(--md-error);
-  box-shadow: inset 0 0 0 1px var(--md-error);
+  border-color: var(--error);
+  box-shadow: 0 0 0 1px var(--error);
 }
 
 .form-section .error-detail {
-  margin: 0.25rem 0 0;
+  margin: 2px 0 0;
   padding: 0;
   list-style: none;
-  color: var(--md-error);
-  font-size: 0.75rem;
+  color: var(--error);
+  font-size: 0.6875rem;
 }
 
 .slot {
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.slot h4 {
+  margin-top: 0;
 }
 
 .binding {
-  padding: 0.75rem;
-  border: 1px solid var(--md-divider);
-  border-radius: var(--md-radius);
+  padding: 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
 .provider-field {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.625rem;
 }
 
 .provider-field select {
   width: 100%;
-  max-width: 100%;
 }
 
 .provider-notes {
-  margin: 0.25rem 0 0.5rem;
+  margin: 2px 0 0.5rem;
   padding: 0;
   list-style: none;
-  color: var(--md-text-secondary);
+  color: var(--ink-2);
+  font-size: 0.6875rem;
+}
+
+.binding [role='note'],
+.data-state {
+  margin: 0 0 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius);
   font-size: 0.75rem;
 }
 
 .binding [role='note'] {
-  margin: 0 0 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--md-radius);
-  background: #e5f6fd;
-  color: #014361;
-  font-size: 0.8125rem;
+  background: var(--info-bg);
+  color: var(--info-text);
+}
+
+.data-state {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.data-state .muted {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.data-state p {
+  margin: 0;
+}
+
+.data-state-text {
+  font-weight: 700;
+}
+
+.data-state.data-state-error,
+.data-state.data-state-not-available {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.data-state.data-state-stale {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.data-state.data-state-loading,
+.data-state.data-state-unbound {
+  background: var(--hover);
+  color: var(--ink);
 }
 
 .form-blocked {
-  color: var(--md-error);
-  font-size: 0.8125rem;
+  color: var(--error);
+  font-size: 0.75rem;
 }
 
 .form-blocked:empty {
   display: none;
 }
 
-/* --- Server preview (card 1.32) --- */
+/* --- Floating notes in the workspace --- */
+
+.unsaved-changes,
+.example-data-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius-card);
+  background: var(--warn-bg);
+  color: #5c3300;
+}
+
+.unsaved-changes {
+  margin: 0.75rem 1rem 0;
+}
+
+.example-data-banner {
+  width: 800px;
+  max-width: 100%;
+  box-shadow: var(--shadow-float);
+}
+
+.unsaved-changes p,
+.example-data-banner p {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+
+/* --- Server preview (card 1.32): a card under the artboard --- */
 
 .preview {
-  margin-top: 1.5rem;
-  padding: 1.25rem 1.5rem;
-  border-radius: var(--md-radius-card);
-  background: var(--md-paper);
-  box-shadow: var(--md-elevation-1);
+  width: 800px;
+  max-width: 100%;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
 }
 
 .preview-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
 }
 
 .preview-bar h2 {
-  margin: 0;
-  font-size: 1.125rem;
+  margin: 0 auto 0 0;
+}
+
+.preview p {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.75rem;
 }
 
 .preview-image {
   display: block;
-  border-radius: 2px;
-  box-shadow: var(--md-elevation-2);
+  max-width: 100%;
+  height: auto;
+  box-shadow: var(--shadow-artboard);
 }
 
 .preview-outdated {
   opacity: 0.5;
 }
 
-/* --- Example data warning: MUI Alert (standard, warning) and Chip (small) --- */
+/* --- Narrow windows --- */
 
-.example-data-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1rem;
-  margin: 0 0 1rem;
-  padding: 0.75rem 1rem;
-  border-radius: var(--md-radius);
-  background: var(--md-warning-bg);
-  color: var(--md-warning-text);
+@media (max-width: 1180px) {
+  .workspace-body {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+
+  .layers {
+    display: none;
+  }
 }
 
-.example-data-banner p {
-  flex: 1 1 20rem;
-  margin: 0;
+@media (max-width: 900px) {
+  .overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .device-health .facts {
+    grid-template-columns: max-content auto;
+  }
+
+  .shell-workspace {
+    height: auto;
+  }
+
+  .workspace-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inspector {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .workspace-stage {
+    align-items: flex-start;
+    padding: 1.5rem 1rem;
+  }
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  margin-left: 0.5rem;
-  padding: 0 10px;
-  border-radius: 12px;
-  font-size: 0.8125rem;
-  vertical-align: middle;
-}
-
-.chip-warning {
-  background: var(--md-warning-bg);
-  color: var(--md-warning-text);
-  box-shadow: inset 0 0 0 1px var(--md-warning);
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }
