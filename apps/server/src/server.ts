@@ -28,6 +28,7 @@ import { PRODUCTION_LOCK_DIR, acquireSpiLock, type SpiLock } from './lock/spi-lo
 import { createLogger, type LogLevel, type Logger, type LoggerOptions } from './logger/logger.js';
 import { createSubscriberErrorReporter } from './logger/subscriber-errors.js';
 import type { TimeSync } from './clock/time-sync.js';
+import { createNetworkMonitor, linuxNetworkSources, type NetworkSources } from './network/network-monitor.js';
 import { createDevelopmentNetworkStatus, type NetworkStatus } from './network/network-status.js';
 import { capabilitiesOf, createProviderSet, type ProviderSet } from './providers/provider-set.js';
 import { SYSTEM_PROVIDER_ID, adminUrlOf, createSystemProvider, readServerVersion, type SystemHost } from './providers/system-provider.js';
@@ -70,8 +71,14 @@ export type CreateServerOptions = {
    * system provider (card 1.26) is always added: it is a part of the server, not an option.
    */
   providers?: (timers: Timers) => readonly AnyProvider[];
-  /** Default: the development `NetworkStatus` (always online); the real one is card 2.4. */
+  /**
+   * A fixed `NetworkStatus` (tests). Default: in production, the network monitor of card 2.4 on
+   * `/proc/net/route` and `os.networkInterfaces()`; in development, the development
+   * `NetworkStatus` (always online), so `pnpm dev:server` runs on macOS [PROPOSED, ADR-0018].
+   */
   network?: NetworkStatus;
+  /** Only for tests: the network monitor of card 2.4 with these sources, in each environment. */
+  networkSources?: NetworkSources;
   /**
    * The `TimeSync` that the system provider reads. Default: the clock (`isWallTimeSynced`), which
    * reads the `TimeSync` of the host clock, so the two never disagree.
@@ -201,7 +208,9 @@ export async function createServer(options: CreateServerOptions): Promise<Server
     if (await putWelcomeDashboardIfEmpty({ dashboards: store.dashboards, registry, clock })) logger.info('the store has no dashboard: the welcome dashboard was made');
 
     const bus = createEventBus({ onSubscriberError: createSubscriberErrorReporter(logger) });
-    const network = options.network ?? createDevelopmentNetworkStatus();
+    const networkSources = options.networkSources ?? (config.environment === 'production' ? linuxNetworkSources : undefined);
+    const networkMonitor = options.network === undefined && networkSources !== undefined ? createNetworkMonitor({ sources: networkSources, bus, timers, clock, logger }) : undefined;
+    const network = options.network ?? networkMonitor ?? createDevelopmentNetworkStatus();
     const systemProvider = createSystemProvider({
       network,
       timeSync: options.timeSync ?? { isSynced: () => clock.isWallTimeSynced() },
@@ -366,6 +375,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
         await step('http', () => api.app.close());
         await step('buttons', () => buttons.stop());
         await step('status screen', () => statusScreen.stop());
+        await step('network monitor', () => networkMonitor?.stop());
         await step('scheduler', () => scheduler.stop());
         await step('coordinator', () => coordinator.stop());
         await step('requests in flight', () => scheduler.settled());
@@ -424,6 +434,8 @@ export async function createServer(options: CreateServerOptions): Promise<Server
         throw error;
       }
       statusScreen.start();
+      // The first sample of the network before the scheduler reads it (card 2.4).
+      networkMonitor?.start();
       try {
         scheduler.start();
       } catch (error) {
