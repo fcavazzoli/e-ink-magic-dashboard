@@ -2,6 +2,7 @@ import { dashboardWriteSchema, type Dashboard } from '@magicdashboard/types';
 import { registry } from '@magicdashboard/widgets';
 import { describe, expect, it } from 'vitest';
 
+import type { ProviderEntry } from '../providers/provider-options';
 import { addInstance, fromDashboard, moveInstance, resizeInstance, setConfig, setLayer, setQuery, toWriteBody } from './document';
 
 const price = registry.get('price')!;
@@ -27,10 +28,27 @@ describe('a new widget instance', () => {
     expect(twice.widgets[0]?.config).toEqual({ changeWindow: '24h' });
   });
 
-  it('has each slot bound to the mock of its capability, with a query that the capability accepts', () => {
+  it('without a provider list, has each slot bound to the mock of its capability, with a query that the capability accepts', () => {
     const [instance] = withPrice().widgets;
     expect(instance?.bindings).toEqual({ quote: { providerId: 'mock:market.quote', query: { symbol: 'BTC', currency: 'USD' } } });
     expect(price.data['quote']!.capability.query.strict().safeParse((instance?.bindings['quote'] as { query: unknown }).query).success).toBe(true);
+  });
+
+  it('is bound to the real provider of the capability that needs no credential, so a query of ETH gives ETH data', () => {
+    const providers: ProviderEntry[] = [
+      { id: 'mock:market.quote', name: { es: 'Ejemplo', en: 'Example' }, auth: { kind: 'none' }, capabilities: ['market.quote'] },
+      { id: 'keyed', name: { es: 'Con clave', en: 'Keyed' }, auth: { kind: 'apiKey', optional: false }, capabilities: ['market.quote'] },
+      { id: 'weather', name: { es: 'Clima', en: 'Weather' }, auth: { kind: 'none' }, capabilities: ['weather.current'] },
+      { id: 'coinbase', name: { es: 'Coinbase', en: 'Coinbase' }, auth: { kind: 'none' }, capabilities: ['market.quote'] },
+    ];
+    const [instance] = addInstance(fromDashboard(empty), price, 'new-1', providers).widgets;
+    expect(instance?.bindings).toEqual({ quote: { providerId: 'coinbase', query: { symbol: 'BTC', currency: 'USD' } } });
+  });
+
+  it('stays on the mock when the only real provider of the capability needs a credential', () => {
+    const providers: ProviderEntry[] = [{ id: 'keyed', name: { es: 'Con clave', en: 'Keyed' }, auth: { kind: 'bearer', optional: false }, capabilities: ['market.quote'] }];
+    const [instance] = addInstance(fromDashboard(empty), price, 'new-1', providers).widgets;
+    expect((instance?.bindings['quote'] as { providerId: string }).providerId).toBe('mock:market.quote');
   });
 
   it('goes to the server without instanceId and without the editor key, in a body that the write schema accepts', () => {

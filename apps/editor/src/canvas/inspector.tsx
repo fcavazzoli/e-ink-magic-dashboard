@@ -7,7 +7,7 @@ import { SchemaFormView } from '../forms/schema-form-view';
 import { providerOptionsFor } from '../providers/provider-options';
 import { ProviderSelect } from '../providers/provider-select';
 import { reasonOf, statusName, type SlotSource, type SlotView } from './data-states';
-import { MAX_LAYER, MIN_LAYER, type DraftInstance } from './document';
+import { MAX_LAYER, MIN_LAYER, defaultProviderOf, type DraftInstance } from './document';
 import { useDashboardEditor } from './editor-context';
 
 /** One binding as the editor document has it: the input type of the write body of `@magicdashboard/types`. */
@@ -181,6 +181,24 @@ const stateText = (view: SlotView): string => {
   return statusName(state);
 };
 
+/**
+ * A mock provider gives the fixed example data of the capability and does not use the query: a
+ * query of ETH with a mock still shows the BTC example. The note says so, and names the real
+ * provider to select when the server has one that needs no credential.
+ */
+function MockNote({ providerId, capabilityId }: { providerId: string; capabilityId: string }) {
+  const { meta } = useDashboardEditor();
+  if (!isMock(providerId)) return null;
+  const realId = defaultProviderOf(capabilityId, meta.providers);
+  const real = realId === null ? undefined : meta.providers?.find((provider) => provider.id === realId);
+  return (
+    <p className="muted" role="note">
+      Example provider: it shows fixed example data and does not use the query.
+      {real === undefined ? null : ` Select “${real.name.en}” to show real data.`}
+    </p>
+  );
+}
+
 /** The state of the data of one binding (card 1.33), with its reason and its source. */
 function DataState({ view, providerId, label }: { view: SlotView; providerId: string | null; label: string }) {
   const note = sourceNote(view.source, providerId);
@@ -226,6 +244,7 @@ function BindingFields({
         listError={meta.providersError}
         onChange={(providerId) => actions.dispatch({ type: 'provider', key, slot, index, providerId })}
       />
+      <MockNote providerId={binding.providerId} capabilityId={capabilityId} />
       {formOf(schema).empty ? (
         <p className="muted">This data has no query.</p>
       ) : (

@@ -2,6 +2,8 @@ import { canonicalJson } from '@magicdashboard/capabilities';
 import type { AnySlot, AnyWidget } from '@magicdashboard/sdk/widget';
 import type { Binding, Dashboard, DashboardWrite, WidgetInstanceInput } from '@magicdashboard/types';
 
+import { authReason, type ProviderEntry } from '../providers/provider-options';
+
 /**
  * The dashboard as the editor changes it (card 1.29). Each change makes a new immutable document:
  * the undo history keeps the old ones (architecture §6, "Editing"). The functions here are pure,
@@ -52,12 +54,23 @@ export const toWriteBody = (document: EditorDocument): DashboardWrite => ({
 const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(Math.round(value), min), max);
 
 /**
- * The default binding of a slot of a new instance [PROPOSED, ADR-0018, row "Default binding"]:
- * the mock provider of its capability, with the example query of the capability (or `{}`), so
- * the widget shows the example data with no configuration. A `many` slot gets a list of one.
+ * The provider of the default binding of a slot of the capability `capabilityId`: the first
+ * installed provider (in the order of `GET /api/providers`) that gives the capability, is not a
+ * mock and needs no credential; `null` when there is none, or while the list loads.
  */
-export const defaultBinding = (slot: AnySlot): Binding | Binding[] => {
-  const binding: Binding = { providerId: `mock:${slot.capability.id}` as Binding['providerId'], query: { ...(slot.capability.examples.query ?? {}) } };
+export const defaultProviderOf = (capabilityId: string, providers: readonly ProviderEntry[] | null): string | null =>
+  (providers ?? []).find((provider) => !provider.id.startsWith('mock:') && provider.capabilities.includes(capabilityId) && authReason(provider.auth) === null)?.id ?? null;
+
+/**
+ * The default binding of a slot of a new instance [PROPOSED, ADR-0018, row "Default binding"]:
+ * a real provider of its capability that needs no credential (`defaultProviderOf`), else the mock
+ * provider of the capability; with the example query of the capability (or `{}`). So the widget
+ * shows real data when the server has a provider for it, and the example data when it has none.
+ * A `many` slot gets a list of one.
+ */
+export const defaultBinding = (slot: AnySlot, providers: readonly ProviderEntry[] | null = null): Binding | Binding[] => {
+  const providerId = defaultProviderOf(slot.capability.id, providers) ?? `mock:${slot.capability.id}`;
+  const binding: Binding = { providerId: providerId as Binding['providerId'], query: { ...(slot.capability.examples.query ?? {}) } };
   return slot.many ? [binding] : binding;
 };
 
@@ -96,9 +109,9 @@ const withLayout = (instance: DraftInstance, layout: Layout): DraftInstance => (
 /**
  * Adds a new instance of `widget` at the top left, with its default size (inside the canvas), on
  * a layer above all the other widgets, with the default configuration and each slot bound to
- * its mock provider.
+ * its default provider (`defaultBinding`).
  */
-export const addInstance = (document: EditorDocument, widget: AnyWidget, key: string): EditorDocument => {
+export const addInstance = (document: EditorDocument, widget: AnyWidget, key: string, providers: readonly ProviderEntry[] | null = null): EditorDocument => {
   const top = document.widgets.reduce((highest, instance) => Math.max(highest, instance.layout.zIndex + 1), MIN_LAYER);
   const size = resizedLayout({ x: 0, y: 0, w: widget.size.default.w, h: widget.size.default.h, zIndex: 0 }, widget, widget.size.default);
   const instance: DraftInstance = {
@@ -107,7 +120,7 @@ export const addInstance = (document: EditorDocument, widget: AnyWidget, key: st
     widgetVersion: widget.version,
     layout: { ...size, zIndex: Math.min(top, MAX_LAYER) },
     config: widget.config.parse({}) as Record<string, unknown>,
-    bindings: Object.fromEntries(Object.entries(widget.data).map(([name, slot]) => [name, defaultBinding(slot)])),
+    bindings: Object.fromEntries(Object.entries(widget.data).map(([name, slot]) => [name, defaultBinding(slot, providers)])),
   };
   return { ...document, widgets: [...document.widgets, instance] };
 };

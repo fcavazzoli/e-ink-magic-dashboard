@@ -56,9 +56,12 @@ test('select a provider for a slot: only the providers of its capability, with u
   const status = page.getByRole('status', { name: 'Save status' });
 
   // The price slot (market.quote) shows the real provider of card 2.8 and its four mocks, and not
-  // the providers of device.info.
-  await expect(provider).toHaveValue('mock:market.quote');
+  // the providers of device.info. A new widget binds to the real provider that needs no
+  // credential, so its query gives real data (ADR-0018, row "Default binding").
+  const data = page.getByRole('region', { name: 'Data' });
+  await expect(provider).toHaveValue('coinbase');
   await expect(provider.locator('option[value="coinbase"]')).toHaveText('Coinbase');
+  await expect(data.getByRole('note')).toHaveCount(0);
   expect(await optionsOf(page, 'Provider')).toEqual([
     { value: 'coinbase', disabled: false },
     { value: 'mock:market.quote', disabled: false },
@@ -66,10 +69,16 @@ test('select a provider for a slot: only the providers of its capability, with u
     { value: 'mock:market.quote:error', disabled: false },
     { value: 'mock:market.quote:slow', disabled: false },
   ]);
+  await expect(provider.locator('option:checked')).toHaveText('Coinbase');
+
+  // The full mock: the canvas shows its example data, and a note says that the mock does not
+  // use the query and names the real provider.
+  await provider.selectOption('mock:market.quote');
   await expect(provider.locator('option:checked')).toHaveText('Example market.quote (full)');
+  await expect(data.getByRole('note')).toHaveText('Example provider: it shows fixed example data and does not use the query. Select “Coinbase” to show real data.');
 
   // Change the query, then the provider: the query stays, and the canvas shows the data of the new provider.
-  const currency = page.getByRole('region', { name: 'Data' }).getByLabel('currency');
+  const currency = data.getByLabel('currency');
   await currency.fill('EUR');
   await currency.press('Enter');
   await expect(frame).toContainText('▼ -1.85%');

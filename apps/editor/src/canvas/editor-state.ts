@@ -1,6 +1,7 @@
 import type { AnyWidget } from '@magicdashboard/sdk/widget';
 import type { Dashboard } from '@magicdashboard/types';
 
+import type { ProviderEntry } from '../providers/provider-options';
 import { addInstance, fromDashboard, moveInstance, removeInstance, resizeInstance, setConfig, setLayer, setProvider, setQuery, type EditorDocument } from './document';
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from './history';
 
@@ -20,7 +21,8 @@ export type EditorState = {
 };
 
 export type EditorAction =
-  | { readonly type: 'add'; readonly widget: AnyWidget }
+  /** `providers`: the list of `GET /api/providers` (or `null`), for the default binding of each slot. */
+  | { readonly type: 'add'; readonly widget: AnyWidget; readonly providers?: readonly ProviderEntry[] | null }
   | { readonly type: 'move'; readonly key: string; readonly x: number; readonly y: number }
   | { readonly type: 'resize'; readonly key: string; readonly widget: Pick<AnyWidget, 'size'>; readonly w: number; readonly h: number }
   | { readonly type: 'layer'; readonly key: string; readonly zIndex: number }
@@ -66,7 +68,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       let next = state.nextKey;
       while (keyExists(document, `new-${next}`) || keyExists(state.saved, `new-${next}`)) next += 1;
       const key = `new-${next}`;
-      return { ...change(state, addInstance(document, action.widget, key)), selected: key, nextKey: next + 1 };
+      return { ...change(state, addInstance(document, action.widget, key, action.providers ?? null)), selected: key, nextKey: next + 1 };
     }
     case 'move':
       return change(state, moveInstance(document, action.key, action));

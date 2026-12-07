@@ -33,7 +33,7 @@ export function Toolbar() {
 
   const add = () => {
     const widget = meta.registry.get(widgetType);
-    if (widget !== undefined) dispatch({ type: 'add', widget });
+    if (widget !== undefined) dispatch({ type: 'add', widget, providers: meta.providers });
   };
 
   return (
