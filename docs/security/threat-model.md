@@ -114,7 +114,7 @@ A service that a provider requests sends wrong data, very large responses, redir
 
 | Control | Decision | Code |
 |---|---|---|
-| A provider requests only HTTPS URLs on the default port to the `hosts` of its manifest, with no user name or password in the URL | Confirmed (ADR-0011, RFP §13 SSRF) | In code: `apps/server/src/http/client.ts`, `apps/server/src/http/http-client.ts` |
+| A provider requests only HTTPS URLs on the default port to the `hosts` of its manifest, with no user name or password in the URL | Confirmed (ADR-0011, RFP §13 SSRF) | In code: `apps/server/src/http/client.ts`, `apps/server/src/http/http-client.ts`. The test-only option `http` of `createServer` (card 2.17, ADR-0018 row "Transport seam of the offline tests", Proposed) replaces this client in tests; the configuration and the environment cannot set it, and `main.ts` does not set it |
 | Each resolved address is checked: no private, loopback, link-local or unique-local address; the socket connects to the checked address | Confirmed (ADR-0011) | In code: `apps/server/src/http/address-policy.ts` |
 | Up to 3 redirects, each to the same host; a body of up to 2 MB; a total deadline | Confirmed (ADR-0011); values Proposed (ADR-0018) | In code: `HTTP_MAX_REDIRECTS`, `HTTP_MAX_RESPONSE_BYTES` in `apps/server/src/http/client.ts` |
 | The data of each response is validated against the capability schema; an error has a fixed text of the SDK, never the text of the service | Confirmed (INV-020, ADR-0011) | In code: `runProvider` in `packages/sdk/src/provider/` |
