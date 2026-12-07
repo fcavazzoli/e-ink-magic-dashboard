@@ -399,7 +399,7 @@ Edit the two source files:
 - **`manifest.ts`**: the id, the names, `auth` (`noAuth()`, `apiKey({ in, name, optional })` or `bearer()`), `configSchema`, `hosts` (the only hosts that the provider can request, HTTPS only), `quota` (the limits of the service) and `provides`. This file must not import network code: the editor imports it.
 - **`index.ts`**: one `fetcher(capability, async ({ query, config, http }) => ...)` for each capability. Request only with the `http` that you receive, never with `fetch`. Convert the response of the service to the data of the capability. Add `mapError` if the service sends errors in its own format.
 
-The SDK applies the timeout (10 s), the credential, the host allowlist and the validation of the data. Do not write them again. The SDK gives a 2xx response to your code, and changes other statuses to normalized errors (`auth`, `rate_limited`, `upstream`).
+The SDK applies the timeout (10 s for each attempt), the retries, the quota of `manifest.ts`, the credential, the host allowlist and the validation of the data. Do not write them again. The SDK gives a 2xx response to your code, and changes other statuses to normalized errors (`auth`, `rate_limited`, `upstream`). For a 429, the default mapping reads the `Retry-After` header (seconds, or an HTTP-date measured from the `Date` header). A `mapError` that returns its own 429 error gives the wait in `retryAfterMs`. Each request of `http` uses one unit of the quota, also a retry: a fetch that makes two requests uses two units, so declare the real limits of the service in `quota`.
 
 The generated recording is a **placeholder** made from the example of the capability (its response has the header `x-magicdashboard-synthetic`). Replace it with a real response before the PR:
 
