@@ -1,4 +1,4 @@
-// The installation check of card 1.41 [PROPOSED, ADR-0018, row "Installation check"].
+// The installation check of cards 1.41 and 2.2 [PROPOSED, ADR-0018, row "Installation check"].
 //
 //   pnpm install:check [artifacts/<file>.tar.gz]
 //
@@ -18,6 +18,15 @@
 //      `current` must point to B3, and A must stay as the previous release;
 //   5. restarts the container (the Pi restart): the unit is enabled and starts, the process runs
 //      as the user `magicdashboard` in the groups `spi` and `gpio`, and A answers.
+//   6. (card 2.2) the unit has its limits: MemoryMax in the cgroup, the watchdog, KillMode=mixed,
+//      TimeoutStopSec; the journald drop-in is installed and journald reads it; systemd gets the
+//      watchdog pings of the server (`systemd-notify` through `execFile`) and does not restart it;
+//   7. `kill -KILL` of the server: systemd restarts it (result `signal`), and it answers;
+//   8. `kill -STOP` of the server (no more pings): the watchdog stops it and systemd restarts it
+//      (result `watchdog`), and it answers;
+//   9. `systemctl stop` with a second process in the unit (as the Python helper of a refresh):
+//      only the server gets SIGTERM (KillMode=mixed); the log shows the display asleep before
+//      `server stopped`, and the server exits with code 0.
 // The fixtures are made here, in the container, from a copy of A: they never go into
 // `artifacts/` or into a release. Docker must run. Not part of `pnpm turbo test` (slow).
 
@@ -36,6 +45,11 @@ const START_TIMEOUT_S = 240;
 const NEVER_HEALTHY_TIMEOUT_S = 20;
 /** The time for systemd to boot in the container. */
 const BOOT_TIMEOUT_MS = 120_000;
+/** Card 2.2: the values of the unit [PROPOSED, ADR-0018, rows "systemd restart and limits" and "systemd watchdog"]. */
+const WATCHDOG_S = 60;
+const MEMORY_MAX_BYTES = String(512 * 1024 * 1024);
+/** The file where a test-only ExecStopPost writes the result of each stop of the service. */
+const RESULTS_LOG = '/var/log/magicdashboard-results.log';
 /**
  * The files that the running server writes in the data folder (the frame, the provider snapshots,
  * the last refresh). A rollback starts A again, so these can change after the restore; each other
@@ -114,8 +128,8 @@ async function main(tarballArgument: string | undefined): Promise<void> {
   const file = basename(tarball);
   const name = file.slice(0, -'.tar.gz'.length);
   const listing = run('tar', ['-tzf', tarball]).split('\n');
-  for (const path of ['infra/update/update.sh', 'infra/systemd/magicdashboard.service', 'app/dist/migrate.js']) {
-    if (!listing.includes(`${name}/${path}`)) fail(`${file} has no ${path}: it was built before card 1.41. Run pnpm artifact:armv7 again`);
+  for (const path of ['infra/update/update.sh', 'infra/systemd/magicdashboard.service', 'infra/journald/magicdashboard.conf', 'app/dist/migrate.js']) {
+    if (!listing.includes(`${name}/${path}`)) fail(`${file} has no ${path}: it was built before card 2.2. Run pnpm artifact:armv7 again`);
   }
   const base = name.replace(/-armv7$/, '');
   const failMigration = `${base}-test-fail-migration-armv7`;
@@ -208,7 +222,9 @@ async function main(tarballArgument: string | undefined): Promise<void> {
     console.error(`install:check: ${name} in container ${container.slice(0, 12)}`);
 
     // The config of the device and a log file for the service (test-only drop-in: journald does
-    // not start under QEMU emulation).
+    // not start under QEMU emulation). The drop-in also writes the result of each stop of the
+    // service ($SERVICE_RESULT, $EXIT_CODE, $EXIT_STATUS) to a file, as root (`+`): there is no
+    // journal to read, and `systemctl show -p Result` is reset by the restart.
     const deviceConfig = { port: 8080, bindHost: '0.0.0.0', allowedHosts: ['localhost', '127.0.0.1'], dataDir: DATA_DIR, profile: 'file', simulateHatE: false };
     const config = JSON.stringify(deviceConfig);
     shOk(
@@ -217,6 +233,7 @@ async function main(tarballArgument: string | undefined): Promise<void> {
         'mkdir -p /etc/magicdashboard /etc/systemd/system/magicdashboard.service.d /fixtures/src /fixtures/work',
         `printf '%s\\n' ${shellQuote(config)} > /etc/magicdashboard/config.json`,
         "printf '[Service]\\nStandardOutput=append:/var/log/magicdashboard.log\\nStandardError=inherit\\n' > /etc/systemd/system/magicdashboard.service.d/test-log.conf",
+        `printf '[Service]\\nExecStopPost=+/bin/sh -c "echo result=$$SERVICE_RESULT code=$$EXIT_CODE status=$$EXIT_STATUS >> ${RESULTS_LOG}"\\n' > /etc/systemd/system/magicdashboard.service.d/test-results.conf`,
         `cp /artifacts/${file} /artifacts/${file}.sha256 /fixtures/`,
         `tar -xzf /fixtures/${file} -C /fixtures/src`,
       ].join('\n'),
@@ -308,12 +325,98 @@ async function main(tarballArgument: string | undefined): Promise<void> {
     check(identity.includes('user=magicdashboard'), 'the server runs as the user magicdashboard (not root)');
     check(identity.includes('group=spi') && identity.includes('group=gpio'), `the server process is in the groups spi and gpio (${identity.filter((line) => line.startsWith('group=')).join(', ')})`);
     check(identity.includes('shell=/usr/sbin/nologin'), 'the user magicdashboard has no login shell');
+
+    // 6. The limits of the unit (card 2.2).
+    console.error('install:check: 6. the limits of the unit, the journald drop-in and the watchdog pings');
+    const show = (properties: string): Record<string, string> =>
+      Object.fromEntries(
+        shOk(`systemctl show -p ${properties} magicdashboard`)
+          .split('\n')
+          .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+      );
+    const unit = show('Restart,WatchdogUSec,NotifyAccess,KillMode,TimeoutStopUSec,TimeoutAbortUSec,MemoryMax,ControlGroup');
+    check(unit['Restart'] === 'always', `Restart=always (${String(unit['Restart'])})`);
+    check(unit['WatchdogUSec'] === '1min' && unit['NotifyAccess'] === 'all', `WatchdogSec=60s with NotifyAccess=all (${String(unit['WatchdogUSec'])}, ${String(unit['NotifyAccess'])})`);
+    check(unit['KillMode'] === 'mixed' && unit['TimeoutStopUSec'] === '4min', `KillMode=mixed, TimeoutStopSec=240s (${String(unit['KillMode'])}, ${String(unit['TimeoutStopUSec'])})`);
+    check(unit['TimeoutAbortUSec'] === '15s', `TimeoutAbortSec=15s (${String(unit['TimeoutAbortUSec'])})`);
+    check(unit['MemoryMax'] === MEMORY_MAX_BYTES, `MemoryMax=512M (${String(unit['MemoryMax'])})`);
+    check(sh(`cat /sys/fs/cgroup${unit['ControlGroup'] ?? ''}/memory.max`).stdout === MEMORY_MAX_BYTES, 'the memory.max of the cgroup of the service is 512M (the kernel applies the limit)');
+    check(sh('test -f /etc/systemd/journald.conf.d/magicdashboard.conf').status === 0, 'update.sh installed the journald drop-in');
+    const journald = sh('systemd-analyze cat-config systemd/journald.conf').stdout;
+    check(/^SystemMaxUse=64M$/m.test(journald) && /^RuntimeMaxUse=16M$/m.test(journald), 'journald reads the size limits of the drop-in (systemd-analyze cat-config)');
+    const restartsBefore = Number(show('NRestarts')['NRestarts']);
+    const pingBefore = Number(show('WatchdogTimestampMonotonic')['WatchdogTimestampMonotonic']);
+    await sleep(((WATCHDOG_S / 2) + 10) * 1000);
+    const after6 = show('WatchdogTimestampMonotonic,NRestarts');
+    check(Number(after6['WatchdogTimestampMonotonic']) > pingBefore, 'systemd got a watchdog ping from the server in the last 40 s (WatchdogTimestamp moved)');
+    check(Number(after6['NRestarts']) === restartsBefore, 'the watchdog did not restart a server that pings');
+
+    const mainPid = (): string => show('MainPID')['MainPID'] ?? '0';
+    const lastResult = (): string => sh(`tail -n 1 ${RESULTS_LOG}`).stdout;
+    /** Waits until the service runs with a main pid other than `old` and answers 200, at most `timeoutS` seconds. */
+    const waitForRestart = async (old: string, timeoutS: number): Promise<boolean> => {
+      const deadline = performance.now() + timeoutS * 1000;
+      while (performance.now() < deadline) {
+        const pid = mainPid();
+        if (pid !== '0' && pid !== old && health() === 200) return true;
+        await sleep(2000);
+      }
+      return false;
+    };
+
+    // 7. A killed process restarts.
+    console.error('install:check: 7. kill -KILL the server');
+    const killed = mainPid();
+    shOk(`kill -KILL ${killed}`);
+    check(await waitForRestart(killed, START_TIMEOUT_S), 'systemd restarts the killed server, and it answers GET /api/health with 200');
+    check(lastResult().startsWith('result=signal code=killed status=KILL'), `the stop result is "signal" (${lastResult()})`);
+
+    // 8. A server that stops the watchdog ping restarts.
+    console.error(`install:check: 8. kill -STOP the server: no ping for ${String(WATCHDOG_S)} s`);
+    const stopped = mainPid();
+    shOk(`kill -STOP ${stopped}`);
+    check(await waitForRestart(stopped, WATCHDOG_S + 15 + START_TIMEOUT_S), 'the watchdog stops the server without pings, systemd restarts it, and it answers');
+    check(lastResult().startsWith('result=watchdog'), `the stop result is "watchdog" (${lastResult()})`);
+
+    // 9. The orderly stop: SIGTERM only to the server, the display asleep, exit code 0.
+    console.error('install:check: 9. systemctl stop with a second process in the unit');
+    const cgroup = show('ControlGroup')['ControlGroup'] ?? '';
+    // A second process in the cgroup of the service, as the helper of a refresh: it writes a file
+    // if it gets SIGTERM. Started with setsid, so it is not a child of this `docker exec`.
+    shOk(
+      [
+        'set -eu',
+        'rm -f /tmp/second-process-signal /tmp/second-process.pid',
+        `setsid sh -c 'echo $$ > /tmp/second-process.pid; trap "echo TERM > /tmp/second-process-signal; exit 0" TERM; while :; do sleep 1; done' </dev/null >/dev/null 2>&1 &`,
+        'while [ ! -s /tmp/second-process.pid ]; do sleep 0.2; done',
+        `echo "$(cat /tmp/second-process.pid)" > /sys/fs/cgroup${cgroup}/cgroup.procs`,
+      ].join('\n'),
+    );
+    check(shOk(`cat /sys/fs/cgroup${cgroup}/cgroup.procs`).split('\n').includes(shOk('cat /tmp/second-process.pid')), 'the second process is in the cgroup of the service');
+    const logLines = Number(shOk('wc -l < /var/log/magicdashboard.log'));
+    shOk('systemctl stop magicdashboard');
+    check(sh('test -e /tmp/second-process-signal').status !== 0, 'the second process did not get SIGTERM (KillMode=mixed: the helper of a refresh is not cut)');
+    check(sh(`kill -0 "$(cat /tmp/second-process.pid)"`).status !== 0, 'after the server exited, systemd removed the second process (SIGKILL)');
+    const stopLog = sh(`tail -n +${String(logLines + 1)} /var/log/magicdashboard.log`)
+      .stdout.split('\n')
+      .flatMap((line) => {
+        try {
+          return [String((JSON.parse(line) as { msg?: unknown }).msg)];
+        } catch {
+          return [];
+        }
+      });
+    const asleepAt = stopLog.indexOf('display asleep');
+    check(stopLog.includes('server stopping') && asleepAt > stopLog.indexOf('server stopping') && stopLog.at(-1) === 'server stopped', `the stop log: server stopping, display asleep, server stopped (${stopLog.slice(-6).join(' | ')})`);
+    check(lastResult().startsWith('result=success code=exited status=0'), `the server exited with code 0 (${lastResult()})`);
+    shOk('systemctl start magicdashboard');
+    check((await waitForHealth()) === 200, 'the service starts again after the stop');
     completed = true;
   } finally {
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);
     if (!completed || failures.length > 0) {
-      console.error(sh('tail -n 40 /var/log/magicdashboard.log; systemctl status magicdashboard --no-pager').stdout);
+      console.error(sh(`tail -n 40 /var/log/magicdashboard.log; cat ${RESULTS_LOG}; systemctl status magicdashboard --no-pager`).stdout);
     }
     spawnSync('docker', ['rm', '--force', container], { stdio: 'ignore' });
   }

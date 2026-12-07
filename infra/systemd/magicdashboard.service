@@ -1,6 +1,6 @@
-# The systemd unit of the server (card 1.41) [PROPOSED, ADR-0018, row "systemd unit"].
-# `infra/update/update.sh` installs it to /etc/systemd/system/ and enables it. Minimal on purpose:
-# Restart, WatchdogSec, MemoryMax, the orderly shutdown and the journald limit are card 2.2.
+# The systemd unit of the server (cards 1.41 and 2.2) [PROPOSED, ADR-0018, rows "systemd unit",
+# "systemd restart and limits" and "systemd watchdog"].
+# `infra/update/update.sh` installs it to /etc/systemd/system/ and enables it.
 #
 # - User: `magicdashboard`, a system user without a shell, member of the groups `spi` and `gpio`
 #   (update.sh makes it). systemd gives the process the supplementary groups of the user.
@@ -10,10 +10,29 @@
 #   (no card fixes the path yet; the armv7 container of card 1.39 has it there). update.sh stops
 #   if /usr/local/bin/node is missing.
 # - `current` is the symlink that update.sh switches; a restart uses the release it points to.
+#
+# Card 2.2:
+# - Restart=always: a process that is killed, that crashes or that systemd stops for the watchdog
+#   or for MemoryMax starts again. The delay grows from 5 s to 5 min (RestartSteps), and there is
+#   no start limit: the device tries again until it works. `systemctl stop` does not restart it.
+#   The 180 s between two refreshes stay: the coordinator reads the last refresh from the data folder.
+# - WatchdogSec=60s with NotifyAccess=all: the server runs `systemd-notify WATCHDOG=1` (a child
+#   process, so `all`) every 30 s while its event loop runs; the first ping goes before the
+#   server modules load. No ping in 60 s: SIGABRT, then SIGKILL after TimeoutAbortSec, then a restart.
+# - MemoryMax=512M: the server and the Python helper of the panel (the same cgroup) on the 1 GB
+#   Pi 2. Above it, the kernel stops the process and systemd restarts it.
+# - The orderly shutdown: KillMode=mixed sends SIGTERM only to the server, not to the helper of
+#   a refresh in progress. The server stops the HTTP API, waits until the refresh ends and the
+#   panel sleeps, then exits. TimeoutStopSec=240s is longer than the worst present (helper limit
+#   120 s + 30 s margin + 10 s kill grace) plus the power-off run (30 s + 10 s). After it, SIGKILL
+#   goes to all the processes of the unit.
+# - The journal: LogRateLimit* limits the lines of this unit; the size limit of the journal is
+#   the journald drop-in `infra/journald/magicdashboard.conf` (update.sh installs it).
 
 [Unit]
 Description=MagicDashboard server (e-paper dashboard)
 After=network.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -25,6 +44,18 @@ ExecStart=/usr/local/bin/node /opt/magicdashboard/current/app/dist/main.js
 RuntimeDirectory=magicdashboard
 RuntimeDirectoryMode=0750
 UMask=0027
+Restart=always
+RestartSec=5s
+RestartSteps=5
+RestartMaxDelaySec=5min
+WatchdogSec=60s
+NotifyAccess=all
+TimeoutAbortSec=15s
+MemoryMax=512M
+KillMode=mixed
+TimeoutStopSec=240s
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=1000
 
 [Install]
 WantedBy=multi-user.target

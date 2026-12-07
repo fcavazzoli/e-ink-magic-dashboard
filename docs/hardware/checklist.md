@@ -9,6 +9,7 @@ Manual checks on the Raspberry Pi that tests on the PC cannot do. Card 3.3 of th
 | 3 | `update.sh` installs a release with the systemd unit, rolls back a release that fails, and the service starts after a Pi restart as the user `magicdashboard` in the groups `spi` and `gpio`. **Status: partly done (2026-12-06, tano).** The container part of card 1.41 passes (`pnpm install:check`). On the Pi, the first installation of `magicdashboard-0.0.0-6e2117b09531-armv7` ended with `is installed and healthy` and exit code 0; `current` points to that release; the unit is `enabled` and `active`; `/api/health` gave `{"status":"ok"}`; the server runs as `magicdashboard` (uid 999) from `/usr/local/bin/node`, in the groups `spi` and `gpio`. Not done yet: the restart of the Pi and the update with a broken migration. Do item 2 first | Do the steps in [Installation on the Pi](#installation-on-the-pi) | The first `update.sh` ends with `is installed and healthy` and exit code 0; `systemctl is-enabled magicdashboard` gives `enabled`; after `sudo reboot`, `curl` of `/api/health` gives `200` without a manual step; `ps` shows the server as `magicdashboard`, and `id magicdashboard` shows the groups `spi` and `gpio`; the update with a broken migration ends with exit code 2, `readlink /opt/magicdashboard/current` gives the first release, `diff -r` of the data folder and the copy gives no difference other than `frame.png`, `snapshots.json` and `last-refresh.json`, and `/api/health` gives `200` | 1.41 |
 | 4 | The HAT (E) adapter (the Python helper with the official driver, started from Node) operates the panel, and the refresh time through the helper is recorded. **Status: done (2026-12-06, tano)** on the artifact `magicdashboard-0.0.0-6e2117b09531-armv7`, run as `magicdashboard`: the modules load; the sha256 of `epd7in3e.py` (`8fcb4d2c…`) and `epdconfig.py` (`e53e361f…`) in the artifact are equal to the copies in `~/e-Paper` on the Pi; the panel shows the six bars; driver default: `The refresh took 35.5 s`, exit 0; `--fast`: `20.4 s`, exit 0; a run at once after it was refused (`Try again in 175 s`, exit 1, nothing sent). The Pi still reports under-voltage (card 0.2), so the times can change with a correct power supply. Cards 0.8 and 3.2 ([ADR-0021](../adr/0021-hat-e-through-the-official-python-driver.md)). Do item 2 first (the artifact on the Pi) | Do the steps in [HAT (E) panel check](#hat-e-panel-check) | The modules load; the sha256 of `epdconfig.py` on the Pi is `e53e361f5061b3a62ca143001e20afc530593035556addd57ecd4dbf815ec9f3` (else write the Pi value here and compare the two files); `panel-check` ends with `OK. The refresh took <n> s` and exit code 0; the panel shows six bars (black, white, yellow, red, blue, green from left to right); `<n>` is about 30–35 s with the driver default and about 15–19 s with `--fast` (the clock of tano measured about 30.3 s and 15.3 s for the refresh only, [ADR-0009](../adr/0009-e6-format-hat-e.md#measured-on-the-panel)); a second run within 180 s is refused and sends nothing | 0.8, 3.2 |
 | 5 | The server with the profile `hat-e` shows the active dashboard on the panel (card 3.4, scenario 2 on the HAT (E), [ADR-0020](../adr/0020-e-ink-hat-e-is-the-mvp-display.md)). **Status: partly done (2026-12-06, tano).** `update.sh` updated the Pi from `magicdashboard-0.0.0-6e2117b09531-armv7` to `magicdashboard-0.0.0-749c09db6b77-armv7` (exit 0); the start-up checks passed (`devices ok`, helper `check` exit 0); with `"profile": "hat-e"` the service started (`{"status":"ok"}`), the coordinator started with the `welcome` dashboard, and its first refresh took 34.9 s (`present started` 00:24:19Z, `present done` 00:24:54Z, then `display asleep`); after tano activated a new dashboard (two price widgets with mock data and a device status widget), the panel showed it (photo seen by the agent, not in the repo). Not recorded yet: the comparison with the `hat-e` preview of the editor, and the 180 s check with `/api/commands`. Do items 3 and 4 first, and install a release with card 3.4 with `update.sh` (item 3) while the profile is still `file` | Do the steps in [Server with the profile hat-e](#server-with-the-profile-hat-e) | The service starts (`/api/health` gives `200`) and the journal has `display: the HAT (E) panel through the Python helper` and no `The server did not start`; the first refresh comes at most 180 s after the last refresh of the panel (plus the 10 s window and about 35 s for the refresh); the panel shows the active dashboard and it is equal to the `hat-e` preview of that dashboard in the editor (and to `frame.png`); each `present done` is followed by `display asleep`; two refreshes are always 180 s or more apart; with `profile: "file"` again, the panel does not change and the server writes `frame.png` again | 3.4 |
+| 6 | systemd keeps the server running and stops it in order (card 2.2): a killed server restarts, a server without watchdog pings restarts, a stop during a refresh leaves the panel asleep with a complete image, the memory limit applies and the journal has a size limit. The container part passes with `pnpm install:check` (steps 6 to 9). Do items 3 and 5 first, and install a release with card 2.2 with `update.sh` (item 3) | Do the steps in [systemd on the Pi](#systemd-on-the-pi) | `cgroup.controllers` lists `memory` and `memory.max` of the service is `536870912`; `WatchdogTimestamp` moves and `NRestarts` does not change in 1 min; after `kill -KILL`, a new `MainPID` and `/api/health` `200` in less than 1 min; after `kill -STOP`, the journal has `Watchdog timeout` and a new `MainPID` in about 75 s, and `/api/health` gives `200` again; a `systemctl stop` in the middle of a refresh takes until the refresh ends, the journal has `present done` and `display asleep` before `server stopped`, the panel shows the complete image, and `ExecMainStatus` is `0`; `journalctl --disk-usage` is at most 64 MB (or 16 MB without a persistent journal) | 2.2 |
 
 ## Artifact on the Pi
 
@@ -158,9 +159,10 @@ sudo cp -p /etc/magicdashboard/config.json /etc/magicdashboard/config.json.file-
 sudo /usr/local/bin/node -e "const fs = require('node:fs'); const f = '/etc/magicdashboard/config.json'; const c = JSON.parse(fs.readFileSync(f, 'utf8')); c.profile = 'hat-e'; fs.writeFileSync(f, JSON.stringify(c, null, 2) + '\n');"
 sudo cat /etc/magicdashboard/config.json                     # "profile": "hat-e"
 # Optional: "python" (default /usr/bin/python3) and "hatEFast" (default false: the driver default refresh).
-# 4. Restart the service and read its log (Ctrl+C stops only journalctl). A stop during a refresh
-#    cuts the refresh (the panel sleeps, but shows an incomplete image; card 2.2): before each
-#    `systemctl restart` or `stop`, wait for `display asleep` in the journal after the last `present started`.
+# 4. Restart the service and read its log (Ctrl+C stops only journalctl). With the unit of card 2.2,
+#    a stop during a refresh waits until the refresh ends and the panel sleeps (up to about 40 s).
+#    With an older unit (before card 2.2) a stop cuts the refresh (the panel sleeps, but shows an
+#    incomplete image): then wait for `display asleep` after the last `present started` first.
 sudo systemctl restart magicdashboard
 sleep 15 && curl -i http://127.0.0.1:8080/api/health          # 200
 journalctl -u magicdashboard -b --no-pager | grep -e 'server starting' -e 'HAT (E)' -e 'did not start' -e 'coordinator started'
@@ -185,7 +187,7 @@ journalctl -u magicdashboard --since '-10 min' --no-pager | grep -e 'present sta
 
 If the service does not start, `journalctl -u magicdashboard -b` has `The server did not start: HAT (E) adapter: …` with the name of the missing device, program or Python module (`missing /dev/spidev0.0`: enable SPI with `sudo raspi-config nonint do_spi 0` and reboot; `not accessible for this user`: `id magicdashboard` must show `spi` and `gpio`; `a Python module of the driver is missing`: install the Debian packages that the message names).
 
-To go back to the profile `file` (the panel keeps its last image; it is not cleared). First wait for `display asleep` after the last `present started` in the journal:
+To go back to the profile `file` (the panel keeps its last image; it is not cleared). With an older unit (before card 2.2), first wait for `display asleep` after the last `present started` in the journal:
 
 ```bash
 sudo cp -p /etc/magicdashboard/config.json.file-profile /etc/magicdashboard/config.json
@@ -195,3 +197,41 @@ journalctl -u magicdashboard -b --no-pager | grep -e 'coordinator started'   # "
 ```
 
 Write the result, the refresh time and the date in item 5.
+
+## systemd on the Pi
+
+The steps of item 6 (card 2.2). They are the steps 6 to 9 of `pnpm install:check` on the real Pi, with the shipped unit ([ADR-0018](../adr/0018-phase-1-implementation-defaults.md), rows "systemd restart and limits", "systemd watchdog" and "journald limit"). Preconditions: a release with card 2.2 is installed with `update.sh` (item 3), and the service runs.
+
+```bash
+# 1. The memory controller: MemoryMax does nothing if the kernel has no memory cgroup.
+cat /sys/fs/cgroup/cgroup.controllers                       # must list "memory"
+cat /sys/fs/cgroup/system.slice/magicdashboard.service/memory.max   # 536870912
+systemctl show -p Restart,WatchdogUSec,NotifyAccess,KillMode,TimeoutStopUSec,MemoryMax magicdashboard
+# 2. The journald limit.
+cat /etc/systemd/journald.conf.d/magicdashboard.conf
+systemd-analyze cat-config systemd/journald.conf | grep -e MaxUse -e MaxFileSize -e MaxRetention
+journalctl --disk-usage                                     # at most 64M (16M without /var/log/journal)
+# 3. The watchdog pings: the timestamp moves, and there is no restart.
+systemctl show -p WatchdogTimestamp,NRestarts magicdashboard; sleep 65; systemctl show -p WatchdogTimestamp,NRestarts magicdashboard
+journalctl -u magicdashboard -b --no-pager | grep 'systemd watchdog'   # no line ("the ping failed" is an error)
+# 4. A killed server restarts.
+pid=$(systemctl show -p MainPID --value magicdashboard); sudo kill -KILL "$pid"
+sleep 45; systemctl show -p MainPID,NRestarts magicdashboard; curl -i http://127.0.0.1:8080/api/health   # new MainPID, 200
+# 5. A server without pings restarts (SIGSTOP stops its event loop): after 60 s, SIGABRT, then SIGKILL after 15 s.
+pid=$(systemctl show -p MainPID --value magicdashboard); sudo kill -STOP "$pid"
+sleep 120; journalctl -u magicdashboard --since '-3 min' --no-pager | grep -i -e watchdog -e 'Main process exited'
+systemctl show -p MainPID,NRestarts magicdashboard; curl -i http://127.0.0.1:8080/api/health   # new MainPID, 200
+```
+
+The stop during a refresh, with the profile `hat-e` (item 5). Request a refresh (the server waits 180 s after the last refresh), and stop the service a few seconds after `present started`:
+
+```bash
+curl -s -X POST -H 'content-type: application/json' -d '{"type":"display.refresh"}' http://127.0.0.1:8080/api/commands; echo
+journalctl -u magicdashboard -f | grep --line-buffered -m 1 'present started'; sleep 5
+time sudo systemctl stop magicdashboard                     # takes until the refresh ends (about 30 s)
+journalctl -u magicdashboard --since '-3 min' --no-pager | grep -e 'server stopping' -e 'present done' -e 'present failed' -e 'display asleep' -e 'server stopped'
+systemctl show -p ExecMainStatus,Result magicdashboard      # 0, success
+sudo systemctl start magicdashboard
+```
+
+The panel shows the complete image (not a part of it), the journal shows `present done` (not `present failed`) and `display asleep` before `server stopped`. Write the results, the times and the date in item 6.
