@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -21,6 +21,22 @@ const scriptVariable = (text: string, name: string): string => {
   return value;
 };
 
+/** The text of a document without its fenced code blocks (a `#` comment in a code block is not a heading). */
+const proseOf = (markdown: string): string => markdown.replace(/^```[\s\S]*?^```/gm, '');
+
+/** The anchors that GitHub gives the headings: lowercase, no punctuation, a `-` for each space. */
+const anchorsOf = (markdown: string): Set<string> =>
+  new Set(
+    [...proseOf(markdown).matchAll(/^#{1,6} (.+)$/gm)].map((match) =>
+      (match[1] ?? '')
+        .replaceAll('`', '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N} _-]/gu, '')
+        .replaceAll(' ', '-'),
+    ),
+  );
+
 /** The JSON config blocks of the heredocs (`<<'JSON'` ... `JSON`). */
 const configBlocks = [...guide.matchAll(/<<'JSON'\n([\s\S]*?)\nJSON\n/g)].map((match) => match[1] ?? '');
 
@@ -32,11 +48,16 @@ describe('docs/install.md', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('each relative link names a file that exists', () => {
-    const broken = [...guide.replace(/^```[\s\S]*?^```/gm, '').matchAll(/\]\(([^)\s]+)\)/g)]
+  it('each relative link names a file and a heading that exist', () => {
+    const broken = [...proseOf(guide).matchAll(/\]\(([^)\s]+)\)/g)]
       .map((match) => match[1] ?? '')
       .filter((target) => !/^[a-z]+:/i.test(target))
-      .filter((target) => !existsSync(join(repoRoot, dirname(guidePath), target.split('#')[0] ?? '')));
+      .filter((target) => {
+        const [path = '', anchor] = target.split('#');
+        const file = path === '' ? join(repoRoot, guidePath) : join(repoRoot, dirname(guidePath), path);
+        if (!existsSync(file)) return true;
+        return anchor !== undefined && !(statSync(file).isFile() && anchorsOf(readFileSync(file, 'utf8')).has(anchor));
+      });
     expect(broken).toEqual([]);
   });
 

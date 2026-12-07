@@ -29,7 +29,7 @@ Hardware:
 
 A computer (macOS or Linux) with the tools of [docs/plugins.md, "What you need"](plugins.md#what-you-need): Git, Node.js 22.22.3, pnpm 11.29.0 and Docker. Docker must run, because the build of the artifact uses an armv7 container with emulation.
 
-In this guide, replace `<pi>` with the host name of the Pi, and `<name>` with the name of the artifact file without `.tar.gz` (for example `magicdashboard-0.0.0-6e2117b09531-armv7`).
+In this guide, replace `<pi>` with the host name of the Pi, `<user>` with the user name that you set in step 1, and `<name>` with the name of the artifact file without `.tar.gz` (for example `magicdashboard-0.0.0-6e2117b09531-armv7`).
 
 ## 1. Write the SD card
 
@@ -40,9 +40,9 @@ Write **Raspberry Pi OS (32-bit), Trixie** (armhf) to the SD card ([ADR-0010](ad
 - Enable SSH.
 - If you use Wi-Fi, set the Wi-Fi network and the country. The device cannot set Wi-Fi yet (ADR-0007).
 
-The tested Pi runs Raspbian 13 (trixie) on `armv7l` with glibc 2.41. The Lite image (without a desktop) is sufficient: the device has no screen other than the panel.
+The tested Pi runs Raspbian 13 (trixie) on `armv7l` with glibc 2.41. The Lite image (without a desktop) is enough: the device has no screen other than the panel.
 
-Put the SD card in the Pi, connect the network and the power supply, and wait for the first boot to complete.
+Put the SD card in the Pi, connect the network and the power supply, and wait until the first boot ends.
 
 ## 2. Connect with SSH
 
@@ -52,7 +52,7 @@ On your computer:
 ssh <user>@<pi>.local
 ```
 
-The `.local` name comes from avahi, which Raspberry Pi OS includes. If it does not resolve, find the IP address of the Pi in your router and use it.
+The `.local` name comes from avahi, which Raspberry Pi OS includes. If the name does not work, find the IP address of the Pi in your router and use it.
 
 ## 3. Prepare the Pi
 
@@ -91,7 +91,8 @@ This installs the version and the SHA-256 that `infra/armv7/Dockerfile` uses:
 cd /tmp
 curl -fLO https://nodejs.org/dist/v22.22.3/node-v22.22.3-linux-armv7l.tar.gz
 echo "18fbe1bfdd42045af15f02256ae3e59490d1b9ff93dfc27a223acc2c92740250  node-v22.22.3-linux-armv7l.tar.gz" | sha256sum -c
-sudo tar -xzf node-v22.22.3-linux-armv7l.tar.gz -C /usr/local --strip-components=1 --no-same-owner
+sudo tar -xzf node-v22.22.3-linux-armv7l.tar.gz -C /usr/local --strip-components=1 --no-same-owner \
+  --exclude=CHANGELOG.md --exclude=LICENSE --exclude=README.md
 rm node-v22.22.3-linux-armv7l.tar.gz
 /usr/local/bin/node --version               # v22.22.3
 ```
@@ -239,15 +240,15 @@ If the service does not start, `journalctl -u magicdashboard -b` has `The server
 - `not accessible for this user`: `id magicdashboard` must show the groups `spi` and `gpio`.
 - `a Python module of the driver is missing`: install the Debian packages that the message names.
 
-To go back to the profile `file`, put the copy back: `sudo cp -p /etc/magicdashboard/config.json.file-profile /etc/magicdashboard/config.json`, then `sudo systemctl restart magicdashboard`. The panel keeps its last image.
+**Caution:** a stop or a restart of the service during a refresh cuts the refresh. The panel goes to sleep, but it shows an incomplete image. Before each `systemctl restart` or `stop`, and before each `update.sh` (it stops the service), wait for `display asleep` in the journal after the last `present started` (the orderly shutdown is card 2.2).
 
-**Caution:** a stop or a restart of the service during a refresh cuts the refresh. The panel goes to sleep, but it shows an incomplete image. Before each `systemctl restart` or `stop`, wait for `display asleep` in the journal after the last `present started` (the orderly shutdown is card 2.2).
+To go back to the profile `file`, first wait for `display asleep` (see the caution above). Then put the copy back: `sudo cp -p /etc/magicdashboard/config.json.file-profile /etc/magicdashboard/config.json`, and run `sudo systemctl restart magicdashboard`. The panel keeps its last image.
 
 ## Install an update
 
-Build a new artifact (step 4), copy it to the Pi, and run step 6 again with the new `<name>`. Do not write the config again. If the new release fails, `update.sh` puts the previous release and the data folder back (exit code 2 or 3). The checklist ([Installation on the Pi](hardware/checklist.md#installation-on-the-pi)) has the steps to test a rollback.
+Build a new artifact (step 4), copy it to the Pi, and run step 6 again with the new `<name>`. With the profile `hat-e`, first wait for `display asleep` in the journal after the last `present started`: `update.sh` stops the service, and a stop during a refresh cuts it (step 8). Do not write the config again. If the new release fails, `update.sh` puts the previous release and the data folder back (exit code 2 or 3). The checklist ([Installation on the Pi](hardware/checklist.md#installation-on-the-pi)) has the steps to test a rollback.
 
 ## Security
 
-- The API has no authentication yet ([ADR-0006](adr/0006-authentication-and-pairing.md) is pending). With `bindHost` `0.0.0.0`, each computer on the network can change the device. Use the device only on a trusted network, or stop the service when you do not use it: `sudo systemctl disable --now magicdashboard`.
+- The API has no authentication yet ([ADR-0006](adr/0006-authentication-and-pairing.md) is pending). With `bindHost` `0.0.0.0`, each computer on the network can change the device. Use the device only on a trusted network, or stop the service when you do not use it: `sudo systemctl disable --now magicdashboard`. Each `update.sh` run enables and starts the service again: after an update, disable it again.
 - The server runs as the user `magicdashboard`, not as root. Only `update.sh` runs as root, and only when you start it over SSH.
