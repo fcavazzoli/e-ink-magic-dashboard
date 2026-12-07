@@ -461,6 +461,95 @@ describe('device.showStatus and the system provider (card 1.26)', () => {
   });
 });
 
+describe('network monitor (card 2.4)', () => {
+  const HEADER = 'Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT';
+  const DEFAULT_ROUTE = 'wlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0';
+  const LAN_ROUTE = 'wlan0\t0001A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0';
+  const wlan0 = { address: '192.168.1.20', family: 'IPv4', internal: false, netmask: '255.255.255.0', mac: '02:00:00:00:00:01', cidr: '192.168.1.20/24' } as const;
+  /** The times of the requests of the price provider (it needs the network). */
+  const priceRequests = (h: Harness) => h.logs().filter((line) => line['msg'] === 'provider request started' && line['provider'] === 'mock:market.quote');
+
+  it('offline, no provider request; when the network comes back, the expired key is requested after the debounce and the jitter', async () => {
+    await seed(board('a'));
+    const h = harness();
+    const link = { up: true };
+    const server = await createServer({
+      ...h.options,
+      random: () => 0.5, // a jitter of 15 s
+      config: configOf(),
+      clock: h.clock,
+      networkSources: {
+        readRoutes: () => `${HEADER}\n${link.up ? `${DEFAULT_ROUTE}\n` : ''}${LAN_ROUTE}\n`,
+        interfaces: () => ({ wlan0: [wlan0] }),
+        operState: () => 'up',
+      },
+    });
+    const changes: { online: boolean; at: number }[] = [];
+    server.bus.subscribe('network.changed', (event) => void changes.push({ online: event.online, at: h.clock.monotonicNow() }));
+    await server.start();
+    await run(server, h.timers, 20 * S);
+    expect(priceRequests(h)).toHaveLength(1);
+
+    // The link goes down. The data of the price widget expires (maxAgeMs 15 min) while offline.
+    link.up = false;
+    await run(server, h.timers, 40 * 60 * S);
+    expect(changes.map((change) => change.online)).toEqual([false]);
+    expect(priceRequests(h)).toHaveLength(1);
+
+    // The link comes back: the monitor accepts it after its debounce, and the scheduler then waits for the jitter.
+    link.up = true;
+    let requestedAt: number | undefined;
+    for (let second = 0; second < 60 && requestedAt === undefined; second += 1) {
+      await run(server, h.timers, S);
+      if (priceRequests(h).length > 1) requestedAt = h.clock.monotonicNow();
+    }
+    expect(changes.map((change) => change.online)).toEqual([false, true]);
+    const backAt = (changes[1] as { at: number }).at;
+    expect(requestedAt).toBeDefined();
+    expect((requestedAt as number) - backAt).toBeGreaterThanOrEqual(15 * S);
+    expect((requestedAt as number) - backAt).toBeLessThanOrEqual(16 * S);
+    expect(priceRequests(h)).toHaveLength(2);
+    await server.stop();
+  });
+
+  it('a fixed NetworkStatus wins over the monitor sources: no monitor, and no request while it says offline', async () => {
+    await seed(board('a'));
+    const h = harness();
+    const sampled: string[] = [];
+    const server = await createServer({
+      ...h.options,
+      config: configOf(),
+      clock: h.clock,
+      network: { isOnline: () => false },
+      networkSources: {
+        readRoutes: () => {
+          sampled.push('routes');
+          return `${HEADER}\n${DEFAULT_ROUTE}\n`;
+        },
+        interfaces: () => ({ wlan0: [wlan0] }),
+        operState: () => 'up',
+      },
+    });
+    await server.start();
+    await run(server, h.timers, 60 * S);
+    expect(sampled).toEqual([]);
+    expect(h.logs().some((line) => line['msg'] === 'network monitor started')).toBe(false);
+    expect(priceRequests(h)).toHaveLength(0);
+    await server.stop();
+  });
+
+  it('in development without monitor sources, makes no monitor: the development status stays online', async () => {
+    await seed(board('a'));
+    const h = harness();
+    const server = await createServer({ ...h.options, config: configOf(), clock: h.clock });
+    await server.start();
+    await run(server, h.timers, 20 * S);
+    expect(h.logs().some((line) => line['msg'] === 'network monitor started')).toBe(false);
+    expect(priceRequests(h)).toHaveLength(1);
+    await server.stop();
+  });
+});
+
 describe('welcome dashboard (card 1.27)', () => {
   const host = { hostname: () => 'magicdashboard', networkInterfaces: () => ({}) };
   const rendered = (h: Harness) => h.logs().filter((line) => line['msg'] === 'render started').map((line) => line['dashboardId']);
