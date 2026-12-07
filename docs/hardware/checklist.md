@@ -9,6 +9,7 @@ Manual checks on the Raspberry Pi that tests on the PC cannot do. Card 3.3 of th
 | 3 | `update.sh` installs a release with the systemd unit, rolls back a release that fails, and the service starts after a Pi restart as the user `magicdashboard` in the groups `spi` and `gpio`. **Status: partly done (2026-12-06, tano).** The container part of card 1.41 passes (`pnpm install:check`). On the Pi, the first installation of `magicdashboard-0.0.0-6e2117b09531-armv7` ended with `is installed and healthy` and exit code 0; `current` points to that release; the unit is `enabled` and `active`; `/api/health` gave `{"status":"ok"}`; the server runs as `magicdashboard` (uid 999) from `/usr/local/bin/node`, in the groups `spi` and `gpio`. Not done yet: the restart of the Pi and the update with a broken migration. Do item 2 first | Do the steps in [Installation on the Pi](#installation-on-the-pi) | The first `update.sh` ends with `is installed and healthy` and exit code 0; `systemctl is-enabled magicdashboard` gives `enabled`; after `sudo reboot`, `curl` of `/api/health` gives `200` without a manual step; `ps` shows the server as `magicdashboard`, and `id magicdashboard` shows the groups `spi` and `gpio`; the update with a broken migration ends with exit code 2, `readlink /opt/magicdashboard/current` gives the first release, `diff -r` of the data folder and the copy gives no difference other than `frame.png`, `snapshots.json` and `last-refresh.json`, and `/api/health` gives `200` | 1.41 |
 | 4 | The HAT (E) adapter (the Python helper with the official driver, started from Node) operates the panel, and the refresh time through the helper is recorded. **Status: done (2026-12-06, tano)** on the artifact `magicdashboard-0.0.0-6e2117b09531-armv7`, run as `magicdashboard`: the modules load; the sha256 of `epd7in3e.py` (`8fcb4d2c…`) and `epdconfig.py` (`e53e361f…`) in the artifact are equal to the copies in `~/e-Paper` on the Pi; the panel shows the six bars; driver default: `The refresh took 35.5 s`, exit 0; `--fast`: `20.4 s`, exit 0; a run at once after it was refused (`Try again in 175 s`, exit 1, nothing sent). The Pi still reports under-voltage (card 0.2), so the times can change with a correct power supply. Cards 0.8 and 3.2 ([ADR-0021](../adr/0021-hat-e-through-the-official-python-driver.md)). Do item 2 first (the artifact on the Pi) | Do the steps in [HAT (E) panel check](#hat-e-panel-check) | The modules load; the sha256 of `epdconfig.py` on the Pi is `e53e361f5061b3a62ca143001e20afc530593035556addd57ecd4dbf815ec9f3` (else write the Pi value here and compare the two files); `panel-check` ends with `OK. The refresh took <n> s` and exit code 0; the panel shows six bars (black, white, yellow, red, blue, green from left to right); `<n>` is about 30–35 s with the driver default and about 15–19 s with `--fast` (the clock of tano measured about 30.3 s and 15.3 s for the refresh only, [ADR-0009](../adr/0009-e6-format-hat-e.md#measured-on-the-panel)); a second run within 180 s is refused and sends nothing | 0.8, 3.2 |
 | 5 | The server with the profile `hat-e` shows the active dashboard on the panel (card 3.4, scenario 2 on the HAT (E), [ADR-0020](../adr/0020-e-ink-hat-e-is-the-mvp-display.md)). **Status: partly done (2026-12-06, tano).** `update.sh` updated the Pi from `magicdashboard-0.0.0-6e2117b09531-armv7` to `magicdashboard-0.0.0-749c09db6b77-armv7` (exit 0); the start-up checks passed (`devices ok`, helper `check` exit 0); with `"profile": "hat-e"` the service started (`{"status":"ok"}`), the coordinator started with the `welcome` dashboard, and its first refresh took 34.9 s (`present started` 00:24:19Z, `present done` 00:24:54Z, then `display asleep`); after tano activated a new dashboard (two price widgets with mock data and a device status widget), the panel showed it (photo seen by the agent, not in the repo). Not recorded yet: the comparison with the `hat-e` preview of the editor, and the 180 s check with `/api/commands`. Do items 3 and 4 first, and install a release with card 3.4 with `update.sh` (item 3) while the profile is still `file` | Do the steps in [Server with the profile hat-e](#server-with-the-profile-hat-e) | The service starts (`/api/health` gives `200`) and the journal has `display: the HAT (E) panel through the Python helper` and no `The server did not start`; the first refresh comes at most 180 s after the last refresh of the panel (plus the 10 s window and about 35 s for the refresh); the panel shows the active dashboard and it is equal to the `hat-e` preview of that dashboard in the editor (and to `frame.png`); each `present done` is followed by `display asleep`; two refreshes are always 180 s or more apart; with `profile: "file"` again, the panel does not change and the server writes `frame.png` again | 3.4 |
+| 6 | The network monitor sees a loss of the route to the router and its return, the scheduler makes no provider request while offline, and requests the expired data with jitter when the network comes back (card 2.4, [ADR-0018](../adr/0018-phase-1-implementation-defaults.md) row "Network monitor"). **Status: not done.** | The steps in [Network monitor](#network-monitor) | The journal shows `network monitor started` with `"online":true`; about 10 to 15 s after the route is removed, `network changed` with `"online":false`; no `provider request started` of a provider other than `system` between the two `network changed` lines; about 10 to 15 s after the route comes back, `network changed` with `"online":true`, then (if the active dashboard has expired data of a network provider) `provider request started` 0 to 30 s later; SSH stays open | 2.4 |
 
 ## Artifact on the Pi
 
@@ -195,3 +196,37 @@ journalctl -u magicdashboard -b --no-pager | grep -e 'coordinator started'   # "
 ```
 
 Write the result, the refresh time and the date in item 5.
+
+## Network monitor
+
+The steps of item 6 (card 2.4). The test removes only the **default route** for some minutes; the route of the LAN stays, so an SSH session from the LAN stays open. `systemd-run` runs the removal and the restore as one transient unit: the route comes back also if the SSH session closes. Do not use `ip link set wlan0 down` or `nmcli radio wifi off`: these cut the SSH session and the Wi-Fi does not come back without a restart.
+
+Preconditions on the Pi: a release with card 2.4 is installed with `update.sh` (item 3); the service runs; SSH from a computer on the same LAN (not through the internet).
+
+```bash
+# 1. The first sample at start-up.
+sudo systemctl restart magicdashboard
+sleep 15 && journalctl -u magicdashboard -b --no-pager | grep -e 'network monitor started'   # "online":true
+# 2. The default route now (write it down). Expected: one line "default via <router> dev wlan0 ...".
+ip -4 route show default
+# 3. Remove the default route for 20 minutes (longer than the 15 min maxAge of the price widget),
+#    then add the same route again. One transient unit: it runs also if this SSH session closes.
+ROUTE="$(ip -4 route show default | head -n 1)"; echo "$ROUTE"
+sudo systemd-run --unit=magicdashboard-offline-test --collect sh -c "ip route del $ROUTE && sleep 1200; ip route replace $ROUTE"
+# 4. Watch the journal (Ctrl+C stops only journalctl). Expected order: "network changed" false
+#    (10 to 15 s after step 3), no "provider request started" except the provider "system",
+#    "network changed" true (10 to 15 s after the route comes back), then the expired keys.
+journalctl -u magicdashboard -f | grep --line-buffered -e 'network changed' -e 'provider request started' -e 'network monitor'
+```
+
+After the 20 minutes, check that the route is back and that the unit ended:
+
+```bash
+ip -4 route show default                                       # the same line as in step 2
+systemctl status magicdashboard-offline-test --no-pager || echo "unit ended"
+journalctl -u magicdashboard --since '-30 min' --no-pager | grep -e 'network changed' -e 'provider request started'
+```
+
+If the route does not come back (for example, the Pi restarted during the test), a restart of the network or of the Pi restores it: `sudo systemctl restart NetworkManager` (Raspberry Pi OS with NetworkManager) or `sudo reboot`. To stop the test early: `sudo systemctl stop magicdashboard-offline-test`, then `sudo ip route replace $ROUTE` (the `ROUTE` of step 3).
+
+Write the result and the date in item 6.
