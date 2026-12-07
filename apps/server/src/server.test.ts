@@ -363,6 +363,27 @@ describe('wait for the time sync (card 2.3)', () => {
     await server.stop();
   });
 
+  it('with no new data after the sync (offline), the coordinator still draws the frame again without the indicator', async () => {
+    await seed(board('a'));
+    const marker = { present: false };
+    const timeSync = createSystemdTimeSync({ markerPresent: () => marker.present });
+    const h = harness();
+    const clock = createFakeClock({ wall: WALL, bootId: 'boot-test-1', timeSync });
+    const timers = createFakeTimers(clock);
+    const server = await createServer({ ...h.options, timers, config: configOf(), clock, network: { isOnline: () => false }, timeSyncWatch: timeSync });
+    await server.start();
+    await run(server, timers, 60 * S);
+    expect(renders(h)).toHaveLength(1);
+    expect(await priceTexts(server)).toContain('Hora no sincronizada');
+
+    marker.present = true;
+    await run(server, timers, TIME_SYNC_POLL_MS + 15 * S);
+    expect(marketSnapshots(server)).toEqual([]);
+    expect(renders(h)).toHaveLength(2);
+    expect(await priceTexts(server)).not.toContain('Hora no sincronizada');
+    await server.stop();
+  });
+
   it('runServer gives its TimeSync to the clock and to the server, which publishes time.synced', async () => {
     await seed(board('a'));
     const marker = { present: false };

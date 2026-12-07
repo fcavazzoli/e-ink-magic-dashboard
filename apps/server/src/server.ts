@@ -441,15 +441,16 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       }
       // After `scheduler.start()`: the scheduler and the snapshot store already listen to `time.synced`.
       if (options.timeSyncWatch !== undefined) {
-        if (!clock.isWallTimeSynced()) logger.warn('the wall-clock time is not synced: no provider request and no data age until time.synced');
+        const wasSynced = clock.isWallTimeSynced();
         stopTimeSyncWatch = options.timeSyncWatch.watch({
           timers,
           onSynced: () => {
             logger.info({ wallTime: clock.wallNow().toISOString() }, 'time synced');
             bus.publish({ type: 'time.synced' });
           },
-          warn: (message, error) => logger.warn({ err: error }, message),
+          warn: (message, error) => logger.warn(error === undefined ? {} : { err: error }, message),
         });
+        if (!wasSynced && !clock.isWallTimeSynced()) logger.warn('the wall-clock time is not synced: no provider request and no data age until time.synced');
       }
       // The buttons are optional (AGENTS.md rule 4): the server runs without them.
       try {

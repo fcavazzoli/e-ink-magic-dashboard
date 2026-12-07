@@ -3,7 +3,7 @@ export { createSystemClock } from './clock/index.js';
 export type { SystemClockOptions, TimeSync } from './clock/index.js';
 export { createDevelopmentTimeSync } from './clock/time-sync.js';
 export type { TimeSyncWatch, TimeSyncWatchOptions } from './clock/time-sync.js';
-export { TIMESYNCD_MARKER, TIME_SYNC_POLL_MS, createSystemdTimeSync, markerPresentAt } from './clock/systemd-time-sync.js';
+export { TIMESYNCD_MARKER, TIME_SYNC_POLL_MS, TIME_SYNC_WARN_AFTER_MS, createSystemdTimeSync, markerPresentAt } from './clock/systemd-time-sync.js';
 export type { SystemdTimeSyncOptions } from './clock/systemd-time-sync.js';
 export { createDevelopmentNetworkStatus } from './network/network-status.js';
 export type { NetworkStatus } from './network/network-status.js';

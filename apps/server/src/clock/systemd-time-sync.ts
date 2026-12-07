@@ -11,6 +11,9 @@ export const TIMESYNCD_MARKER = '/run/systemd/timesync/synchronized';
 /** The interval between two reads of the marker while the clock is not synced [PROPOSED, ADR-0018]. */
 export const TIME_SYNC_POLL_MS = 5_000;
 
+/** After this wait with no sync, `watch` warns one time (no systemd-timesyncd, no network) [PROPOSED, ADR-0018]. */
+export const TIME_SYNC_WARN_AFTER_MS = 10 * 60_000;
+
 export type SystemdTimeSyncOptions = {
   /**
    * `true` if the marker is there, `false` if it is not there yet. It throws if it cannot tell
@@ -38,13 +41,14 @@ export const markerPresentAt =
  * The real `TimeSync` of the Pi (card 2.3): the clock is synced when the marker file of
  * systemd-timesyncd is there.
  * - It reads the marker one time at creation: if the clock was synced before the server started,
- *   it is synced at once, and there is no `time.synced` event.
- * - `isSynced()` gives a stored value, never a new read. The value changes to `true` only in a
- *   poll of `watch`, immediately before `onSynced`, so no part of the server sees "synced" before
+ *   it is synced at once, and there is no `time.synced` event. `watch` reads it again at once.
+ * - `isSynced()` gives a stored value, never a new read. The value changes to `true` only in
+ *   `watch` (its first read or a poll), immediately before `onSynced`, so no part of the server sees "synced" before
  *   the event comes.
  * - After "synced", the value never goes back to `false` and the polls stop: the port has no
  *   "unsynced" event, and the time stays near the real time after one sync.
- * - A marker that cannot be read counts as "not synced"; `warn` gets the first error.
+ * - A marker that cannot be read counts as "not synced"; `warn` gets the first error of a read in
+ *   `watch`. After `TIME_SYNC_WARN_AFTER_MS` with no sync, `warn` tells it one time.
  * The polls use the injected `Timers` (monotonic time, AGENTS.md rule 13).
  */
 export function createSystemdTimeSync(options: SystemdTimeSyncOptions = {}): TimeSyncWatch {
@@ -52,12 +56,15 @@ export function createSystemdTimeSync(options: SystemdTimeSyncOptions = {}): Tim
   const pollMs = options.pollMs ?? TIME_SYNC_POLL_MS;
   if (!(Number.isFinite(pollMs) && pollMs > 0)) throw new RangeError(`TimeSync: invalid poll interval ${pollMs} ms`);
 
-  let firstError: { error: unknown } | undefined;
+  /** The marker, or the error of this read (`undefined` after a read that did not fail). */
+  let lastError: { error: unknown } | undefined;
   const read = (): boolean => {
     try {
-      return markerPresent();
+      const present = markerPresent();
+      lastError = undefined;
+      return present;
     } catch (error) {
-      firstError ??= { error };
+      lastError = { error };
       return false;
     }
   };
@@ -66,26 +73,34 @@ export function createSystemdTimeSync(options: SystemdTimeSyncOptions = {}): Tim
   return {
     isSynced: () => synced,
     watch({ timers, onSynced, warn }) {
-      let warned = false;
-      const warnOnce = () => {
-        if (warned || firstError === undefined) return;
-        warned = true;
-        warn(`TimeSync: cannot read ${TIMESYNCD_MARKER}; the clock counts as not synced`, firstError.error);
-      };
-      warnOnce();
       if (synced) return () => undefined;
+      let warnedError = false;
+      let waitedMs = 0;
+      let warnedWait = false;
       let cancel: (() => void) | undefined;
-      const poll = () => {
-        cancel = undefined;
+      // One read at once: the clock can sync between the creation and `start()` (a long migration).
+      const check = (): boolean => {
         if (read()) {
           synced = true;
+          cancel = undefined;
           onSynced();
-          return;
+          return true;
         }
-        warnOnce();
-        cancel = timers.after(pollMs, poll);
+        if (lastError !== undefined && !warnedError) {
+          warnedError = true;
+          warn(`TimeSync: cannot read ${TIMESYNCD_MARKER}; the clock counts as not synced`, lastError.error);
+        }
+        if (waitedMs >= TIME_SYNC_WARN_AFTER_MS && !warnedWait) {
+          warnedWait = true;
+          warn(`TimeSync: no time sync after ${TIME_SYNC_WARN_AFTER_MS / 60_000} min: no provider request until ${TIMESYNCD_MARKER} is there; is systemd-timesyncd active?`, undefined);
+        }
+        return false;
       };
-      cancel = timers.after(pollMs, poll);
+      const poll = () => {
+        waitedMs += pollMs;
+        if (!check()) cancel = timers.after(pollMs, poll);
+      };
+      if (!check()) cancel = timers.after(pollMs, poll);
       return () => {
         cancel?.();
         cancel = undefined;

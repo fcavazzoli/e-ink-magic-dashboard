@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createFakeClock } from './fake-clock.js';
 import { createFakeTimers } from './fake-timers.js';
-import { TIME_SYNC_POLL_MS, createSystemdTimeSync, markerPresentAt } from './systemd-time-sync.js';
+import { TIME_SYNC_POLL_MS, TIME_SYNC_WARN_AFTER_MS, createSystemdTimeSync, markerPresentAt } from './systemd-time-sync.js';
 
 const setup = (present: () => boolean) => {
   const clock = createFakeClock();
@@ -84,6 +84,41 @@ describe('createSystemdTimeSync', () => {
     marker.error = false;
     t.timers.advance(TIME_SYNC_POLL_MS);
     expect(t.synced).toEqual([true]);
+    expect(t.warnings).toHaveLength(1);
+  });
+
+  it('a sync between the creation and watch() is seen at once: synced and onSynced without a poll', () => {
+    const marker = { present: false };
+    const t = setup(() => marker.present);
+    marker.present = true;
+    expect(t.timeSync.isSynced()).toBe(false);
+    t.watch();
+    expect(t.timeSync.isSynced()).toBe(true);
+    expect(t.synced).toEqual([true]);
+    expect(t.timers.pending()).toBe(0);
+  });
+
+  it('an error of the read at creation that is gone at watch() gives no warning', () => {
+    const marker = { error: true };
+    const t = setup(() => {
+      if (marker.error) throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      return false;
+    });
+    marker.error = false;
+    t.watch();
+    t.timers.advance(5 * TIME_SYNC_POLL_MS);
+    expect(t.warnings).toEqual([]);
+  });
+
+  it('warns one time when there is no sync after the wait (no systemd-timesyncd, no network)', () => {
+    const t = setup(() => false);
+    t.watch();
+    t.timers.advance(TIME_SYNC_WARN_AFTER_MS - TIME_SYNC_POLL_MS);
+    expect(t.warnings).toEqual([]);
+    t.timers.advance(TIME_SYNC_POLL_MS);
+    expect(t.warnings).toHaveLength(1);
+    expect(t.warnings[0]).toContain('systemd-timesyncd');
+    t.timers.advance(TIME_SYNC_WARN_AFTER_MS);
     expect(t.warnings).toHaveLength(1);
   });
 
