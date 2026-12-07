@@ -36,6 +36,9 @@ const setup = () => {
     clock,
     network: { isOnline: () => online },
     snapshots: [],
+    // As the snapshot store: a key with a `lastError` is stale.
+    isStale: (key) => overrides.snapshots?.find((snapshot) => snapshot.key === key)?.lastError != null,
+    isPlanned: () => true,
     coordinatorState: 'IDLE',
     collector,
     ...overrides,
@@ -86,16 +89,19 @@ describe('health per area (card 2.14)', () => {
     expect(report.areas.providers).toEqual({ status: 'degraded', slots: 4, ok: 1, stale: 1, error: 1, loading: 1 });
     expect(JSON.stringify(report)).not.toContain(SECRET);
 
-    // An expired slot (`snapshot.stale`) is stale until its next `snapshot.updated`.
-    h.bus.publish({ type: 'snapshot.stale', key: 'b' as SnapshotKey });
-    await tick();
-    expect(healthReport(h.sources({ snapshots: [snapshot('b', 'ok')] })).areas.providers.status).toBe('down');
-    h.bus.publish({ type: 'snapshot.updated', key: 'b' as SnapshotKey });
-    await tick();
-    expect(healthReport(h.sources({ snapshots: [snapshot('b', 'ok')] })).slots[0]?.status).toBe('ok');
+    // An expired slot is stale when the snapshot store says so, and a key that no planned widget
+    // uses (an old snapshot of a removed widget) is not shown and does not count.
+    const expired = healthReport(h.sources({ snapshots, isStale: (key) => key !== 'b', isPlanned: (key) => key !== 'c' }));
+    expect(expired.slots.map((slot) => [slot.key, slot.status])).toEqual([
+      ['a', 'stale'],
+      ['b', 'ok'],
+      ['d', 'loading'],
+    ]);
+    expect(expired.areas.providers).toEqual({ status: 'degraded', slots: 3, ok: 1, stale: 1, error: 0, loading: 1 });
+    expect(healthReport(h.sources({ snapshots: [snapshot('b', 'ok')], isStale: () => true })).areas.providers.status).toBe('down');
   });
 
-  it('the display area follows the coordinator state and the result of the last refresh', async () => {
+  it('the display area follows the coordinator state, and tells the result of the last refresh', async () => {
     const h = setup();
     expect(healthReport(h.sources({ coordinatorState: 'BOOTING', process: 'starting' })).areas.display.status).toBe('starting');
     h.bus.publish({ type: 'refresh.failed', reason: 'present_failed' });
@@ -107,6 +113,9 @@ describe('health per area (card 2.14)', () => {
       lastRefresh: { ok: false, ageMs: 30 * S, reason: 'present_failed' },
     });
     expect(healthReport(h.sources({ coordinatorState: 'DEGRADED' })).areas.display.status).toBe('down');
+    // A retry whose frame is equal to the panel is skipped with no refresh event: the coordinator
+    // is IDLE and the display is ok, also if the last refresh event was a failure.
+    expect(healthReport(h.sources()).areas.display).toMatchObject({ status: 'ok', state: 'IDLE', lastRefresh: { ok: false } });
     h.bus.publish({ type: 'refresh.completed', frameHash: 'f' });
     await tick();
     expect(healthReport(h.sources()).areas.display).toEqual({ status: 'ok', state: 'IDLE', lastRefresh: { ok: true, ageMs: 0, reason: null } });

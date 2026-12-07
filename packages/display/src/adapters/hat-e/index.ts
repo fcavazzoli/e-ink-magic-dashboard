@@ -178,7 +178,6 @@ export const createHatEAdapter = (options: HatEAdapterOptions = {}): DisplayAdap
   };
 };
 
-/** The HAT (E) device: the pure profile `hatE` and the helper adapter (ADR-0012, ADR-0021). */
 /**
  * The metric kind of each failure of the helper (card 2.14) [PROPOSED, ADR-0018, row "Health and
  * metrics"]: `busy` for the BUSY line, `spi` for the driver, the GPIO and SPI devices, the init and
@@ -205,6 +204,7 @@ const FAILURE_KINDS: Readonly<Record<HatEFailure, DisplayFailureKind>> = {
 export const hatEFailureOf = (error: unknown): DisplayFailure =>
   error instanceof HatEHelperError ? { kind: FAILURE_KINDS[error.failure], code: error.failure } : { kind: 'other', code: 'unknown' };
 
+/** The HAT (E) device: the pure profile `hatE` and the helper adapter (ADR-0012, ADR-0021). */
 export const hatEDevice = (options: HatEAdapterOptions = {}): DisplayDevice<IndexedFrame> => ({
   profile: hatE,
   adapter: createHatEAdapter(options),

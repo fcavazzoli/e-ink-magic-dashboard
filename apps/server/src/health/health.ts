@@ -34,7 +34,7 @@ export type Metrics = {
   readonly displayFailures: Readonly<Record<DisplayFailureKind, number>> & { readonly sleep: number };
 };
 
-/** The status of one snapshot key: the same rules as `SlotState` (stale = expired, or the last request failed). */
+/** The status of one snapshot key: the same rules as `SlotState` (stale = expired, or the last request failed; `SnapshotStore.isStale`). */
 export type SlotHealthStatus = 'loading' | 'ok' | 'stale' | 'error';
 
 export type SlotHealth = {
@@ -64,7 +64,7 @@ export type HealthReport = {
       readonly lastRefresh: { readonly ok: boolean; readonly ageMs: number; readonly reason: string | null } | null;
     };
   };
-  /** One entry for each snapshot key, sorted by key. */
+  /** One entry for each snapshot key that a planned widget uses, sorted by key. */
   readonly slots: readonly SlotHealth[];
   readonly metrics: Metrics;
 };
@@ -97,8 +97,6 @@ export type HealthCollector = {
   metrics(): Metrics;
   /** The last `refresh.completed` or `refresh.failed`: its result, its monotonic time and the reason of a failure. */
   lastRefresh(): { ok: boolean; atMono: number; reason: string | null } | null;
-  /** The keys of the last `snapshot.stale` with no `snapshot.updated` after it. */
-  isStale(key: SnapshotKey): boolean;
   stop(): void;
 };
 
@@ -115,7 +113,6 @@ export function createHealthCollector(options: { bus: EventBus; clock: Pick<Cloc
   const refresh = newCounter();
   const failures: Record<DisplayFailureKind, number> & { sleep: number } = { busy: 0, spi: 0, other: 0, sleep: 0 };
   let last: { ok: boolean; atMono: number; reason: string | null } | null = null;
-  const stale = new Set<SnapshotKey>();
 
   const unsubscribes: Unsubscribe[] = [
     bus.subscribe('render.finished', (event) => add(render, event.ok, event.durationMs)),
@@ -130,18 +127,11 @@ export function createHealthCollector(options: { bus: EventBus; clock: Pick<Cloc
       if (event.reason === SLEEP_FAILED) failures.sleep += 1;
       last = { ok: false, atMono: clock.monotonicNow(), reason: event.reason };
     }),
-    bus.subscribe('snapshot.stale', (event) => {
-      stale.add(event.key);
-    }),
-    bus.subscribe('snapshot.updated', (event) => {
-      stale.delete(event.key);
-    }),
   ];
 
   return {
     metrics: () => ({ render: metricOf(render), refresh: metricOf(refresh), displayFailures: { ...failures } }),
     lastRefresh: () => (last === null ? null : { ...last }),
-    isStale: (key) => stale.has(key),
     stop: () => {
       for (const unsubscribe of unsubscribes) unsubscribe();
     },
@@ -150,7 +140,7 @@ export function createHealthCollector(options: { bus: EventBus; clock: Pick<Cloc
 
 const slotStatusOf = (snapshot: Snapshot, stale: boolean): SlotHealthStatus => {
   if (snapshot.value === null) return snapshot.lastError === null ? 'loading' : 'error';
-  return stale || snapshot.lastError !== null ? 'stale' : 'ok';
+  return stale ? 'stale' : 'ok';
 };
 
 const slotOf = (snapshot: Snapshot, stale: boolean): SlotHealth => ({
@@ -173,14 +163,15 @@ const providersStatusOf = (counts: { ok: number; stale: number; error: number })
 };
 
 /**
- * The display area: `starting` before the coordinator boots, `down` when it is `DEGRADED` (it
- * stopped to try) or `STOPPED`, `degraded` while it waits after a failure (`RECOVERING`) or when
- * the last refresh failed, else `ok`.
+ * The display area, from the coordinator state only: `starting` before it boots, `down` when it
+ * is `DEGRADED` (it stopped to try) or `STOPPED`, `degraded` while it waits after a failure
+ * (`RECOVERING`), else `ok`. Not from the last refresh: a retry whose frame is equal to the panel
+ * is skipped with no `refresh.*` event, and the coordinator is then `IDLE` with a correct panel.
  */
-const displayStatusOf = (state: CoordinatorState['name'], lastOk: boolean | null): AreaStatus | 'starting' => {
+const displayStatusOf = (state: CoordinatorState['name']): AreaStatus | 'starting' => {
   if (state === 'BOOTING') return 'starting';
   if (state === 'DEGRADED' || state === 'STOPPED') return 'down';
-  if (state === 'RECOVERING' || lastOk === false) return 'degraded';
+  if (state === 'RECOVERING') return 'degraded';
   return 'ok';
 };
 
@@ -191,14 +182,21 @@ export type HealthSources = {
   clock: Pick<Clock, 'monotonicNow'>;
   network: NetworkStatus;
   snapshots: readonly Snapshot[];
+  /** Stale as the snapshot store sees it (`SnapshotStore.isStale`). */
+  isStale: (key: SnapshotKey) => boolean;
+  /** The keys that a widget of a planned dashboard uses: an old snapshot of a removed widget is not shown. */
+  isPlanned: (key: SnapshotKey) => boolean;
   coordinatorState: CoordinatorState['name'];
-  collector: Pick<HealthCollector, 'metrics' | 'lastRefresh' | 'isStale'>;
+  collector: Pick<HealthCollector, 'metrics' | 'lastRefresh'>;
 };
 
 /** The body of `GET /api/health` (card 2.14): no secret, no error text, no credential (AGENTS.md rule 9). */
 export function healthReport(sources: HealthSources): HealthReport {
   const nowMono = sources.clock.monotonicNow();
-  const slots = sources.snapshots.map((snapshot) => slotOf(snapshot, sources.collector.isStale(snapshot.key))).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const slots = sources.snapshots
+    .filter((snapshot) => sources.isPlanned(snapshot.key))
+    .map((snapshot) => slotOf(snapshot, sources.isStale(snapshot.key)))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const counts = { ok: 0, stale: 0, error: 0, loading: 0 };
   for (const slot of slots) counts[slot.status] += 1;
   const online = sources.network.isOnline();
@@ -210,7 +208,7 @@ export function healthReport(sources: HealthSources): HealthReport {
       network: { status: online ? 'ok' : 'down', online },
       providers: { status: providersStatusOf(counts), slots: slots.length, ...counts },
       display: {
-        status: displayStatusOf(sources.coordinatorState, last?.ok ?? null),
+        status: displayStatusOf(sources.coordinatorState),
         state: sources.coordinatorState,
         lastRefresh: last === null ? null : { ok: last.ok, ageMs: Math.max(0, nowMono - last.atMono), reason: last.reason },
       },

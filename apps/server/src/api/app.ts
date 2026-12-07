@@ -72,10 +72,10 @@ export type ApiOptions = {
   /** The welcome keeper (card 1.27): a delete of the last dashboard waits for the new welcome dashboard. */
   welcome: Pick<WelcomeKeeper, 'settled'>;
   dispatch: CommandDispatcher;
-  snapshots: Pick<SnapshotStore, 'list'>;
+  snapshots: Pick<SnapshotStore, 'list' | 'isStale'>;
   /** The network port (card 2.4 gives the real one): the network area of `GET /api/health` (card 2.14). */
   network: NetworkStatus;
-  scheduler: Pick<Scheduler, 'warnings'>;
+  scheduler: Pick<Scheduler, 'warnings' | 'maxAgeMsOf'>;
   images: Pick<ImageCache, 'read'>;
   coordinator: Pick<RefreshCoordinator<Frame>, 'state'>;
   registry: WidgetRegistry;
@@ -241,6 +241,9 @@ export function createApi(options: ApiOptions): Api {
       clock,
       network: options.network,
       snapshots: options.snapshots.list(),
+      isStale: (key) => options.snapshots.isStale(key),
+      // A key with a `maxAgeMs` is a key that a widget of a planned dashboard uses (`planKeys`).
+      isPlanned: (key) => options.scheduler.maxAgeMsOf(key) !== undefined,
       coordinatorState: options.coordinator.state().name,
       collector,
     });

@@ -69,5 +69,9 @@ describe('the health of the device in the editor (card 2.14)', () => {
     expect(formatDuration(850)).toBe('850 ms');
     expect(formatDuration(12_400)).toBe('12.4 s');
     expect(formatDuration(180_000)).toBe('3 min');
+    // The unit is chosen after the rounding.
+    expect(formatDuration(999.6)).toBe('1.0 s');
+    expect(formatDuration(59_960)).toBe('1 min');
+    expect(formatDuration(3_725_000)).toBe('1 h 2 min');
   });
 });

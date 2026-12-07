@@ -1,16 +1,19 @@
-import { useResource } from '../api/api-context';
+import { useRecheck, useResource } from '../api/api-context';
 import { ResourceStatus } from '../api/resource-status';
 import { HEALTH_PATH } from '../api/resources';
 import type { AreaStatus, DurationMetric, HealthResponse } from '../api/types';
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
 
-/** A duration in ms as the user reads it: `850 ms`, `12.4 s`, `3 min`. */
+/** A duration in ms as the user reads it: `850 ms`, `12.4 s`, `3 min`, `1 h 2 min`. Each unit is chosen after the rounding. */
 export const formatDuration = (ms: number): string => {
-  if (ms < 1000) return `${String(Math.round(ms))} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  if (ms < 3_600_000) return `${String(Math.floor(ms / 60_000))} min`;
-  return `${String(Math.floor(ms / 3_600_000))} h ${String(Math.floor((ms % 3_600_000) / 60_000))} min`;
+  const wholeMs = Math.round(ms);
+  if (wholeMs < 1000) return `${String(wholeMs)} ms`;
+  const tenthsOfSecond = Math.round(ms / 100);
+  if (tenthsOfSecond < 600) return `${(tenthsOfSecond / 10).toFixed(1)} s`;
+  const minutes = Math.floor(tenthsOfSecond / 600);
+  if (minutes < 60) return `${String(minutes)} min`;
+  return `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min`;
 };
 
 const AREA_LABELS = { server: 'Server', network: 'Network', providers: 'Providers', display: 'Display' } as const;
@@ -149,9 +152,14 @@ export function DeviceHealthView({ health }: { health: HealthResponse }) {
   );
 }
 
-/** `GET /api/health` on the overview (card 2.14). The SSE stream says when it changed (`resources.ts`). */
+/**
+ * `GET /api/health` on the overview (card 2.14). The SSE stream says when it changed
+ * (`resources.ts`); the uptime and the age of the last refresh change with no event, so the view
+ * also requests it again after a wait that grows to one minute (`useRecheck`).
+ */
 export function DeviceHealth() {
   const health = useResource<HealthResponse>(HEALTH_PATH);
+  useRecheck(HEALTH_PATH, health.status === 'ok', health.status === 'ok' ? health.data : null);
   if (health.status !== 'ok') return <ResourceStatus state={health} />;
   return <DeviceHealthView health={health.data} />;
 }
