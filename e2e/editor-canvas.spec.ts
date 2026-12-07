@@ -207,6 +207,34 @@ test('the dashboard list shows each dashboard with a link to the editor', async 
   await expect(page.getByTestId('widget-frame')).toHaveCount(1);
 });
 
+test('a dashboard is deleted from the list only after the user confirms it', async ({ page }) => {
+  const violations = await recordCspViolations(page);
+  await page.goto(`http://localhost:${port}/`);
+  await page.getByLabel('Name').fill('Temporary');
+  await page.getByRole('button', { name: 'New dashboard' }).click();
+  await expect(page.getByRole('heading', { name: 'Temporary' })).toBeVisible();
+  const path = page.url().replace(/.*\/dashboards\//, '/api/dashboards/');
+  await page.getByRole('link', { name: 'Overview' }).click();
+  const list = page.getByRole('region', { name: 'Dashboards' });
+  await expect(list.getByRole('link', { name: 'Temporary' })).toBeVisible();
+
+  // Cancel: nothing changes.
+  await list.getByRole('button', { name: 'Delete Temporary' }).click();
+  const question = list.getByRole('group', { name: 'Delete “Temporary”? You cannot undo this.' });
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toBeHidden();
+  await expect(list.getByRole('link', { name: 'Temporary' })).toBeVisible();
+
+  // Confirm: the server deletes it, and the list no longer shows it.
+  await list.getByRole('button', { name: 'Delete Temporary' }).click();
+  await question.getByRole('button', { name: 'Delete dashboard' }).click();
+  await expect(list.getByRole('link', { name: 'Temporary' })).toHaveCount(0);
+  expect(await page.evaluate(async (path) => (await fetch(path)).status, path)).toBe(404);
+  await expect(list.getByRole('link', { name: 'Welcome' })).toBeVisible();
+  expect(await violations()).toEqual([]);
+});
+
 test('the editor never starts from an old copy of a dashboard that changed on the server', async ({ page }) => {
   await page.goto(`http://localhost:${port}/`);
   const list = page.getByRole('region', { name: 'Dashboards' });

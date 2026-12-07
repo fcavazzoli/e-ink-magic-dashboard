@@ -443,8 +443,54 @@ label {
 }
 
 .dashboard-list li {
-  padding: 0.75rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
   border-bottom: 1px solid var(--md-divider);
+}
+
+.dashboard-list-name {
+  flex: 1 1 14rem;
+}
+
+.delete-dashboard {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.delete-dashboard-confirm {
+  flex: 1 1 100%;
+  justify-content: flex-end;
+}
+
+.delete-dashboard-confirm > span:first-child {
+  color: var(--md-error-text);
+  font-weight: 700;
+}
+
+/* A button of an action that removes data (MUI Button, color error). */
+button.danger {
+  border-color: rgba(211, 47, 47, 0.5);
+  color: var(--md-error);
+}
+
+button.danger:hover:not(:disabled) {
+  border-color: var(--md-error);
+  background: rgba(211, 47, 47, 0.04);
+}
+
+button.danger.primary {
+  border-color: transparent;
+  background: var(--md-error);
+  color: #ffffff;
+}
+
+button.danger.primary:hover:not(:disabled) {
+  background: var(--md-error-dark);
 }
 
 .dashboard-list li:last-child {

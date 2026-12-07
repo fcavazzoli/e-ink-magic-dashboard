@@ -62,7 +62,8 @@ export function createApiClient(options: { fetch: typeof fetch }): ApiClient {
   /** The response of a `2xx` status; any other status, or no response, is an `ApiError`. */
   const exchange = async (method: string, path: string, accept: string, body?: unknown): Promise<Response> => {
     const init: RequestInit = { method, headers: { accept } };
-    if (method !== 'GET') {
+    // A DELETE without a body has no Content-Type: the server rejects an empty JSON body.
+    if (method !== 'GET' && !(method === 'DELETE' && body === undefined)) {
       init.headers = { accept, 'content-type': 'application/json' };
       if (body !== undefined) init.body = JSON.stringify(body);
     }

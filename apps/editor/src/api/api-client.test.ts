@@ -45,6 +45,20 @@ describe('API client', () => {
     expect(seen[0]?.body).toBeUndefined();
   });
 
+  it('sends a DELETE with no body without a Content-Type, and gives undefined for its empty 204 answer', async () => {
+    const seen: RequestInit[] = [];
+    const client = createApiClient({
+      fetch: async (_path, init) => {
+        seen.push(init ?? {});
+        return new Response(null, { status: 204 });
+      },
+    });
+    expect(await client.send('DELETE', '/api/dashboards/x')).toBeUndefined();
+    expect(seen[0]?.method).toBe('DELETE');
+    expect(seen[0]?.headers).not.toHaveProperty('content-type');
+    expect(seen[0]?.body).toBeUndefined();
+  });
+
   it('gives the PNG of an image answer, and sends the body as JSON', async () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
     const seen: RequestInit[] = [];

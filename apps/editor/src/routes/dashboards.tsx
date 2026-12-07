@@ -6,6 +6,7 @@ import type { ApiError } from '../api/api-client';
 import { useApiClient, useResource } from '../api/api-context';
 import { ApiErrorMessage, ResourceStatus } from '../api/resource-status';
 import type { DashboardsResponse } from '../api/types';
+import { DeleteDashboard } from './delete-dashboard';
 
 /** Makes an empty dashboard (`POST /api/dashboards`; the server gives the id) and opens it. */
 function NewDashboardForm() {
@@ -51,12 +52,15 @@ export function DashboardList() {
         <ul className="dashboard-list">
           {dashboards.data.dashboards.map((dashboard) => (
             <li key={dashboard.id}>
-              <Link to={`/dashboards/${encodeURIComponent(dashboard.id)}`}>{dashboard.name}</Link>
-              <span className="muted">
-                {' '}
-                {dashboard.widgets.length === 1 ? '1 widget' : `${dashboard.widgets.length} widgets`}
-                {dashboard.id === dashboards.data.activeDashboardId ? ' · active' : ''}
+              <span className="dashboard-list-name">
+                <Link to={`/dashboards/${encodeURIComponent(dashboard.id)}`}>{dashboard.name}</Link>
+                <span className="muted">
+                  {' '}
+                  {dashboard.widgets.length === 1 ? '1 widget' : `${dashboard.widgets.length} widgets`}
+                  {dashboard.id === dashboards.data.activeDashboardId ? ' · active' : ''}
+                </span>
               </span>
+              <DeleteDashboard id={dashboard.id} name={dashboard.name} />
             </li>
           ))}
         </ul>
