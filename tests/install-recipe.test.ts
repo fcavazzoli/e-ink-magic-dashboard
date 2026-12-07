@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { HAT_E_DEFAULTS } from '../packages/display/src/adapters/hat-e/index.ts';
+import { hatERefreshPolicy } from '../packages/display/src/index.ts';
 
 // Card 1.41: `infra/update/update.sh` and the unit `infra/systemd/magicdashboard.service` must
 // agree on the paths, the user and the Node binary: update.sh switches `current` and makes the
@@ -64,7 +65,14 @@ describe('update.sh and the systemd unit', () => {
     const stopLimitS = Number(/^(\d+)s$/.exec(directive('TimeoutStopSec'))?.[1]);
     const worstPresentMs = HAT_E_DEFAULTS.timeoutMs + HAT_E_DEFAULTS.startupMarginMs + HAT_E_DEFAULTS.killGraceMs;
     const worstPowerOffMs = HAT_E_DEFAULTS.powerOffTimeoutMs + HAT_E_DEFAULTS.killGraceMs;
-    expect(stopLimitS * 1000).toBeGreaterThan(worstPresentMs + worstPowerOffMs);
+    // A render in progress at the SIGTERM and the other stop steps [PROPOSED]: no benchmark on the Pi 2 yet (card 1.40).
+    const renderAndStopStepsMs = 60_000;
+    expect(stopLimitS * 1000).toBeGreaterThan(worstPresentMs + worstPowerOffMs + renderAndStopStepsMs);
+  });
+
+  it('a restart after a kill during a refresh keeps the 180 s of the panel: the restart delay is the minimum refresh interval or more', () => {
+    const restartS = Number(/^(\d+)s$/.exec(directive('RestartSec'))?.[1]);
+    expect(restartS * 1000).toBeGreaterThanOrEqual(hatERefreshPolicy.minIntervalMs);
   });
 
   it('the watchdog ping of the server can reach systemd: Type=simple with NotifyAccess=all (the ping comes from a child process)', () => {

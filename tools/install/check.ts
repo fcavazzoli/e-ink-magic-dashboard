@@ -21,7 +21,7 @@
 //   6. (card 2.2) the unit has its limits: MemoryMax in the cgroup, the watchdog, KillMode=mixed,
 //      TimeoutStopSec; the journald drop-in is installed and journald reads it; systemd gets the
 //      watchdog pings of the server (`systemd-notify` through `execFile`) and does not restart it;
-//   7. `kill -KILL` of the server: systemd restarts it (result `signal`), and it answers;
+//   7. `kill -KILL` of the server: systemd restarts it after RestartSec (result `signal`), and it answers;
 //   8. `kill -STOP` of the server (no more pings): the watchdog stops it and systemd restarts it
 //      (result `watchdog`), and it answers;
 //   9. `systemctl stop` with a second process in the unit (as the Python helper of a refresh):
@@ -47,6 +47,8 @@ const NEVER_HEALTHY_TIMEOUT_S = 20;
 const BOOT_TIMEOUT_MS = 120_000;
 /** Card 2.2: the values of the unit [PROPOSED, ADR-0018, rows "systemd restart and limits" and "systemd watchdog"]. */
 const WATCHDOG_S = 60;
+/** RestartSec: the minimum refresh interval of the panel. */
+const RESTART_S = 180;
 const MEMORY_MAX_BYTES = String(512 * 1024 * 1024);
 /** The file where a test-only ExecStopPost writes the result of each stop of the service. */
 const RESULTS_LOG = '/var/log/magicdashboard-results.log';
@@ -334,10 +336,10 @@ async function main(tarballArgument: string | undefined): Promise<void> {
           .split('\n')
           .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
       );
-    const unit = show('Restart,WatchdogUSec,NotifyAccess,KillMode,TimeoutStopUSec,TimeoutAbortUSec,MemoryMax,ControlGroup');
-    check(unit['Restart'] === 'always', `Restart=always (${String(unit['Restart'])})`);
+    const unit = show('Restart,RestartUSec,WatchdogUSec,NotifyAccess,KillMode,TimeoutStopUSec,TimeoutAbortUSec,MemoryMax,ControlGroup');
+    check(unit['Restart'] === 'always' && unit['RestartUSec'] === '3min', `Restart=always, RestartSec=180s (${String(unit['Restart'])}, ${String(unit['RestartUSec'])})`);
     check(unit['WatchdogUSec'] === '1min' && unit['NotifyAccess'] === 'all', `WatchdogSec=60s with NotifyAccess=all (${String(unit['WatchdogUSec'])}, ${String(unit['NotifyAccess'])})`);
-    check(unit['KillMode'] === 'mixed' && unit['TimeoutStopUSec'] === '4min', `KillMode=mixed, TimeoutStopSec=240s (${String(unit['KillMode'])}, ${String(unit['TimeoutStopUSec'])})`);
+    check(unit['KillMode'] === 'mixed' && unit['TimeoutStopUSec'] === '5min', `KillMode=mixed, TimeoutStopSec=300s (${String(unit['KillMode'])}, ${String(unit['TimeoutStopUSec'])})`);
     check(unit['TimeoutAbortUSec'] === '15s', `TimeoutAbortSec=15s (${String(unit['TimeoutAbortUSec'])})`);
     check(unit['MemoryMax'] === MEMORY_MAX_BYTES, `MemoryMax=512M (${String(unit['MemoryMax'])})`);
     check(sh(`cat /sys/fs/cgroup${unit['ControlGroup'] ?? ''}/memory.max`).stdout === MEMORY_MAX_BYTES, 'the memory.max of the cgroup of the service is 512M (the kernel applies the limit)');
@@ -367,15 +369,17 @@ async function main(tarballArgument: string | undefined): Promise<void> {
     // 7. A killed process restarts.
     console.error('install:check: 7. kill -KILL the server');
     const killed = mainPid();
+    const killedAt = performance.now();
     shOk(`kill -KILL ${killed}`);
-    check(await waitForRestart(killed, START_TIMEOUT_S), 'systemd restarts the killed server, and it answers GET /api/health with 200');
+    check(await waitForRestart(killed, RESTART_S + START_TIMEOUT_S), `systemd restarts the killed server after ${String(RESTART_S)} s, and it answers GET /api/health with 200`);
     check(lastResult().startsWith('result=signal code=killed status=KILL'), `the stop result is "signal" (${lastResult()})`);
+    check(performance.now() - killedAt >= RESTART_S * 1000, `the restart came ${String(RESTART_S)} s or more after the kill (the 180 s of the panel)`);
 
     // 8. A server that stops the watchdog ping restarts.
     console.error(`install:check: 8. kill -STOP the server: no ping for ${String(WATCHDOG_S)} s`);
     const stopped = mainPid();
     shOk(`kill -STOP ${stopped}`);
-    check(await waitForRestart(stopped, WATCHDOG_S + 15 + START_TIMEOUT_S), 'the watchdog stops the server without pings, systemd restarts it, and it answers');
+    check(await waitForRestart(stopped, WATCHDOG_S + 15 + RESTART_S + START_TIMEOUT_S), 'the watchdog stops the server without pings, systemd restarts it, and it answers');
     check(lastResult().startsWith('result=watchdog'), `the stop result is "watchdog" (${lastResult()})`);
 
     // 9. The orderly stop: SIGTERM only to the server, the display asleep, exit code 0.

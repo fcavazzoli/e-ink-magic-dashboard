@@ -13,19 +13,23 @@
 #
 # Card 2.2:
 # - Restart=always: a process that is killed, that crashes or that systemd stops for the watchdog
-#   or for MemoryMax starts again. The delay grows from 5 s to 5 min (RestartSteps), and there is
-#   no start limit: the device tries again until it works. `systemctl stop` does not restart it.
-#   The 180 s between two refreshes stay: the coordinator reads the last refresh from the data folder.
+#   or for MemoryMax starts again, 180 s after it stopped, and there is no start limit: the device
+#   tries again until it works. `systemctl stop` does not restart it. The 180 s are the minimum time
+#   between two refreshes of the panel: the coordinator writes `last-refresh.json` only at the end
+#   of a refresh, so a process that is killed during a refresh does not record it, and the delay
+#   keeps the next refresh 180 s or more after the cut refresh.
 # - WatchdogSec=60s with NotifyAccess=all: the server runs `systemd-notify WATCHDOG=1` (a child
 #   process, so `all`) every 30 s while its event loop runs; the first ping goes before the
-#   server modules load. No ping in 60 s: SIGABRT, then SIGKILL after TimeoutAbortSec, then a restart.
+#   server modules load. No ping in 60 s: SIGABRT to the server, then SIGKILL to all the processes
+#   of the unit after TimeoutAbortSec, then a restart.
 # - MemoryMax=512M: the server and the Python helper of the panel (the same cgroup) on the 1 GB
 #   Pi 2. Above it, the kernel stops the process and systemd restarts it.
 # - The orderly shutdown: KillMode=mixed sends SIGTERM only to the server, not to the helper of
 #   a refresh in progress. The server stops the HTTP API, waits until the refresh ends and the
-#   panel sleeps, then exits. TimeoutStopSec=240s is longer than the worst present (helper limit
-#   120 s + 30 s margin + 10 s kill grace) plus the power-off run (30 s + 10 s). After it, SIGKILL
-#   goes to all the processes of the unit.
+#   panel sleeps, then exits. TimeoutStopSec=300s is longer than the worst present (helper limit
+#   120 s + 30 s margin + 10 s kill grace) plus the power-off run (30 s + 10 s), with 100 s for a
+#   render in progress and the other stop steps. After it, SIGKILL goes to all the processes of
+#   the unit. A second SIGTERM or SIGINT during the stop does nothing (main.ts).
 # - The journal: LogRateLimit* limits the lines of this unit; the size limit of the journal is
 #   the journald drop-in `infra/journald/magicdashboard.conf` (update.sh installs it).
 
@@ -45,15 +49,13 @@ RuntimeDirectory=magicdashboard
 RuntimeDirectoryMode=0750
 UMask=0027
 Restart=always
-RestartSec=5s
-RestartSteps=5
-RestartMaxDelaySec=5min
+RestartSec=180s
 WatchdogSec=60s
 NotifyAccess=all
 TimeoutAbortSec=15s
 MemoryMax=512M
 KillMode=mixed
-TimeoutStopSec=240s
+TimeoutStopSec=300s
 LogRateLimitIntervalSec=30s
 LogRateLimitBurst=1000
 
