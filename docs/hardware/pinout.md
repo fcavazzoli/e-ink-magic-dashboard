@@ -101,7 +101,7 @@ Read on the Pi by tano on 2026-12-06 (cards 0.1 and 0.4). These are facts, not d
 | HAT (E) driver | The official driver `waveshareteam/e-Paper`, cloned in `~/e-Paper`. The clock script of tano runs it every 3 min, with at least 180 s between refreshes |
 | Python (for the HAT (E) helper, card 3.2) | `python3` 3.13.5 with `python3-spidev` and `python3-gpiozero` (the official driver runs with them; it also imports Pillow, `python3-pil`). These are requirements of the HAT (E) adapter ([ADR-0021](../adr/0021-hat-e-through-the-official-python-driver.md)): item 4 of the [checklist](checklist.md) checks them |
 | Refresh time | Measured by tano on 2026-12-03: see [ADR-0009](../adr/0009-e6-format-hat-e.md#measured-on-the-panel) |
-| Power supply | The Pi reported under-voltage. A correct power supply is necessary: card 0.2 is not done |
+| Power supply | The Pi reported under-voltage before 2026-12-06. On 2026-12-06 tano stated that the supply is correct: card 0.2 is done by owner decision (current rating not measured) |
 
 ### Node version on the Pi
 
