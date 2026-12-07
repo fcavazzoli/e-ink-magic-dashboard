@@ -1,5 +1,6 @@
 {
   "providers": [
-    { "id": "coinbase", "provides": ["market.quote"] }
+    { "id": "coinbase", "provides": ["market.quote"] },
+    { "id": "open-meteo", "provides": ["weather.current"] }
   ]
 }

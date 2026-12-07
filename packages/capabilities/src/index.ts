@@ -4,3 +4,5 @@ export { canonicalJson, defineCapability, snapshotKey } from './capability.js';
 export type { Capability, CapabilityExamples } from './capability.js';
 export { deviceInfo } from './device-info.js';
 export { marketQuote } from './market-quote.js';
+export { weatherCurrent } from './weather-current.js';
+export { weatherConditions, weatherUnits } from './weather-current.js';
