@@ -70,12 +70,12 @@ Full guide for contributors: [`docs/plugins.md`](docs/plugins.md) (card 1.37). T
 
 ## Commands
 
-Use Node 22 (`.nvmrc`: 22.22.3) and pnpm 11.29.0 (`packageManager` of `package.json`). With a Node version outside `engines.node` (`>=22.18.0 <23`), `pnpm install` fails (`engineStrict`). For example, Node 22.17 also fails. Node 22.18 is the first Node 22 version that runs the `.ts` scripts in `tools/` directly (type stripping on by default).
+Use Node 22 (`.nvmrc`: 22.23.5) and pnpm 11.29.0 (`packageManager` of `package.json`). With a Node version outside `engines.node` (`>=22.18.0 <23`), `pnpm install` fails (`engineStrict`). For example, Node 22.17 also fails. Node 22.18 is the first Node 22 version that runs the `.ts` scripts in `tools/` directly (type stripping on by default).
 
 These commands work now:
 
 ```bash
-nvm use                                     # Node 22.22.3 from .nvmrc
+nvm use                                     # Node 22.23.5 from .nvmrc
 pnpm install --frozen-lockfile              # install with the lockfile, no changes
 pnpm turbo build test typecheck lint        # all packages + the repo tests in tests/
 pnpm turbo test --filter @magicdashboard/core   # one package only

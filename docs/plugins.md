@@ -22,7 +22,7 @@ The plugin system has three concepts and some tools. Read this list before you s
 You need these tools on macOS or Linux. Windows was not tested:
 
 - **Git**.
-- **Node.js 22.22.3**, the version of `.nvmrc`. Other Node 22 versions from 22.18.0 can work, but `pnpm install` refuses Node 23 and later, and Node 22.17 and earlier. With [nvm](https://github.com/nvm-sh/nvm), run `nvm install` and `nvm use` in the repository folder.
+- **Node.js 22.23.5**, the version of `.nvmrc`. Other Node 22 versions from 22.18.0 can work, but `pnpm install` refuses Node 23 and later, and Node 22.17 and earlier. With [nvm](https://github.com/nvm-sh/nvm), run `nvm install` and `nvm use` in the repository folder.
 - **pnpm 11.29.0**, the version of `packageManager` in `package.json`. Install it with `npm install --global pnpm@11.29.0`, or run `corepack enable` (Node 22 includes Corepack).
 - **Docker**, to make the golden images. The container uses the `linux/amd64` platform. On an Apple silicon Mac, Docker emulates it, and the run takes less than one minute.
 - **Network access to the npm registry** (`registry.npmjs.org`) for the install, also inside the container.
@@ -30,7 +30,7 @@ You need these tools on macOS or Linux. Windows was not tested:
 Check the versions:
 
 ```bash
-node --version    # v22.22.3
+node --version    # v22.23.5
 pnpm --version    # 11.29.0
 docker info --format '{{.ServerVersion}}'
 ```
