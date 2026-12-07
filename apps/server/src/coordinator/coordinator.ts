@@ -16,7 +16,7 @@ import type { DisplayDevice } from '@magicdashboard/display';
 import { renderDashboard, type Rasterize, type RendererFont } from '@magicdashboard/renderer';
 import type { Timers } from '@magicdashboard/sdk/provider';
 import type { Assets, WidgetRegistry } from '@magicdashboard/sdk/widget';
-import type { Clock, Ctx, Dashboard, DashboardId, Frame, IndexedFrame, Snapshot, SnapshotKey, WidgetInstance } from '@magicdashboard/types';
+import type { Clock, Ctx, Dashboard, DashboardId, DisplayFailure, Frame, IndexedFrame, Snapshot, SnapshotKey, WidgetInstance } from '@magicdashboard/types';
 
 import type { EventBus, Unsubscribe } from '../bus/event-bus.js';
 import type { Logger } from '../logger/logger.js';
@@ -35,6 +35,9 @@ export const COORDINATOR_FAILURE_REASONS = {
 } as const;
 
 const MINUTE_MS = 60_000;
+
+/** The failure of an adapter that has no `failureOf` (card 2.14). */
+const UNKNOWN_FAILURE: DisplayFailure = { kind: 'other', code: 'unknown' };
 
 export type CoordinatorOptions<F extends Frame | IndexedFrame> = {
   /**
@@ -128,13 +131,26 @@ const frameBytes = (frame: Frame | IndexedFrame): Uint8Array => (frame.kind === 
  * - `persistLastRefresh` saves `{ bootId, endMono }`; `stopped` calls `adapter.dispose()`;
  * - `dashboard.activated`, and `dashboard.changed`/`dashboard.deleted` of the active dashboard,
  *   become `active.updated` with the keys of the new dashboard;
- * - each log line of a render (also of its present and sleep) has its `renderId`.
+ * - each log line of a render (also of its present and sleep) has its `renderId`;
+ * - after each render and each present, it publishes `render.finished` and `present.finished`
+ *   with the monotonic duration, and for a failed present the kind and code of `failureOf` of
+ *   the device (card 2.14), before the result input.
  * The coordinator is the only module that touches the display (AGENTS.md rule 5). No
  * Singleton: the composition root (card 1.24) makes one instance and injects it.
  */
 export function createCoordinator<F extends Frame | IndexedFrame>(options: CoordinatorOptions<F>): RefreshCoordinator<F> {
   const { device, clock, timers, bus, logger } = options;
   const { profile, adapter } = device;
+  /** The kind and the fixed code of an adapter error, for `present.finished`; a classifier that throws gives `unknown`. */
+  const failureOf = (error: unknown): DisplayFailure => {
+    try {
+      return device.failureOf?.(error) ?? UNKNOWN_FAILURE;
+    } catch {
+      return UNKNOWN_FAILURE;
+    }
+  };
+  /** The time of an operation that started at `startMono`, on the monotonic clock (AGENTS.md rule 13). */
+  const since = (startMono: number) => Math.max(0, clock.monotonicNow() - startMono);
   const newRenderId = options.newRenderId ?? randomUUID;
 
   let state: CoordinatorState = initialCoordinatorState;
@@ -237,6 +253,7 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
   const render = async (dashboardId: DashboardId) => {
     let log = logger;
     let input: CoordinatorInput;
+    const startMono = clock.monotonicNow();
     try {
       log = logger.child({ renderId: newRenderId() });
       jobLog = log;
@@ -267,6 +284,8 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
       quietly(() => log.error({ err: error }, 'render failed'));
       input = { type: 'render.failed', reason: COORDINATOR_FAILURE_REASONS.render };
     }
+    // Before the input: the metrics (card 2.14) get it before the `refresh.*` event of this job.
+    bus.publish({ type: 'render.finished', ok: input.type === 'render.done', durationMs: since(startMono) });
     dispatch(input);
     // The `present` (and the `sleep` of a shutdown) took the job logger synchronously in
     // `dispatch`. With no present (a failure, or an equal frame that is skipped), the next lines
@@ -278,6 +297,8 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
     const log = jobLog;
     const presenting = renderedFrame;
     let input: CoordinatorInput;
+    let failure: DisplayFailure | null = null;
+    const startMono = clock.monotonicNow();
     try {
       quietly(() => log.info('present started'));
       await adapter.present(request);
@@ -287,9 +308,12 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
     } catch (error) {
       // The content of the panel is not known (the transition marks `lastPresented` invalid).
       presentedFrame = null;
-      quietly(() => log.error({ err: error }, 'present failed'));
+      failure = failureOf(error);
+      quietly(() => log.error({ err: error, failure }, 'present failed'));
       input = { type: 'present.failed', reason: COORDINATOR_FAILURE_REASONS.present };
     }
+    // Before the input: the metrics (card 2.14) get it before the `refresh.*` event of this job.
+    bus.publish({ type: 'present.finished', ok: failure === null, durationMs: since(startMono), failure });
     dispatch(input);
   };
 

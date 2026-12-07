@@ -13,7 +13,8 @@ import { registry as defaultRegistry } from '@magicdashboard/widgets';
 
 import type { ButtonEvent, ButtonInput } from './buttons/button-input.js';
 import { createNoButtonInput } from './buttons/button-input.js';
-import { createApi, type Api, type HealthStatus } from './api/app.js';
+import { createApi, type Api } from './api/app.js';
+import type { HealthStatus } from './health/health.js';
 import { defaultEditorDir, loadEditorFiles } from './api/editor-files.js';
 import { defaultWidgetsSourceDir, loadWidgetAssets } from './api/widget-assets.js';
 import { createEventBus, type EventBus } from './bus/event-bus.js';
@@ -351,6 +352,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       welcome,
       dispatch,
       snapshots,
+      network,
       scheduler,
       images,
       coordinator,

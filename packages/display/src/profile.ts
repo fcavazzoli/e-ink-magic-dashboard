@@ -1,4 +1,4 @@
-import type { DisplayCapabilities, Frame, IndexedFrame, PaletteEntry, PresentRequest, RefreshPolicy, Theme } from '@magicdashboard/types';
+import type { DisplayCapabilities, DisplayFailure, Frame, IndexedFrame, PaletteEntry, PresentRequest, RefreshPolicy, Theme } from '@magicdashboard/types';
 
 // The display contract of ADR-0012 (entry ".", pure: it works in the browser). A profile is
 // the family of pure parts that must match for one display; only the coordinator has the
@@ -37,5 +37,14 @@ export type DisplayProfile<F extends Frame | IndexedFrame> = {
   readonly theme: Theme;
 };
 
-/** What the coordinator receives: the pure profile + the adapter (only the coordinator has it). */
-export type DisplayDevice<F extends Frame | IndexedFrame> = { profile: DisplayProfile<F>; adapter: DisplayAdapter };
+/**
+ * What the coordinator receives: the pure profile + the adapter (only the coordinator has it).
+ * `failureOf` (card 2.14) gives the kind and the fixed code of an error of the adapter, for the
+ * metrics; without it, each failure is `{ kind: 'other', code: 'unknown' }`. It never reads the
+ * text of the error (AGENTS.md rule 9).
+ */
+export type DisplayDevice<F extends Frame | IndexedFrame> = {
+  profile: DisplayProfile<F>;
+  adapter: DisplayAdapter;
+  failureOf?: (error: unknown) => DisplayFailure;
+};
