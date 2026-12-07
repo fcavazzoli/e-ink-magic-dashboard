@@ -447,6 +447,10 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
       bus.subscribe('snapshot.updated', (event) => dispatch(event)),
       bus.subscribe('snapshot.stale', (event) => dispatch(event)),
       bus.subscribe('refresh.requested', (event) => dispatch(event)),
+      // The frame drawn with an unsynced clock has the "time not synced" indicator and no data
+      // ages: one refresh that is not forced (coalescing and cooldown apply) draws it again with
+      // the synced clock, also when no data changes (card 2.3) [PROPOSED, ADR-0018].
+      bus.subscribe('time.synced', () => dispatch({ type: 'refresh.requested', force: false })),
       bus.subscribe('dashboard.activated', (event) => onDashboardEvent(event.id, 'activated')),
       bus.subscribe('dashboard.changed', (event) => onDashboardEvent(event.id, 'changed')),
       bus.subscribe('dashboard.deleted', (event) => onDashboardEvent(event.id, 'deleted')),

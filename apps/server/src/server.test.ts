@@ -12,8 +12,10 @@ import type { Dashboard, DashboardId, DomainEvent } from '@magicdashboard/types'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { ButtonEvent, ButtonInput } from './buttons/button-input.js';
+import type { TimeSync } from './clock/time-sync.js';
 import { createFakeClock, type FakeClock } from './clock/fake-clock.js';
 import { createFakeTimers, type FakeTimers } from './clock/fake-timers.js';
+import { TIME_SYNC_POLL_MS, createSystemdTimeSync } from './clock/systemd-time-sync.js';
 import type { ServerConfig } from './config/server-config.js';
 import { SPI_LOCK_FILE } from './lock/spi-lock.js';
 import { runServer, type StopSignal } from './run.js';
@@ -297,6 +299,119 @@ describe('createServer', () => {
     expect(completed).toHaveLength(2);
     expect((completed[1] as number) - firstAt).toBeGreaterThanOrEqual(180 * S);
     await server.stop();
+  });
+});
+
+describe('wait for the time sync (card 2.3)', () => {
+  const marketSnapshots = (server: Server) => server.snapshots.list().filter((snapshot) => snapshot.providerId === 'mock:market.quote');
+  const renders = (h: Harness) => h.logs().filter((line) => line['msg'] === 'render started');
+
+  /** The texts of the `price` widget of `a` with the data of the API and the render context of the coordinator. */
+  const priceTexts = async (server: Server) => {
+    const data = await server.api.inject({ method: 'GET', url: '/api/data/a-btc', headers: { host: 'localhost' } });
+    const widget = server.registry.get('price');
+    if (widget === undefined) throw new Error('no price widget');
+    const tree = expand(
+      renderWidget(widget, {
+        data: data.json<{ slots: Record<string, unknown> }>().slots as never,
+        config: { changeWindow: '24h' },
+        size: widget.size.default,
+        theme: server.device.profile.theme,
+        assets: { resolve: () => '', local: () => '' },
+        ctx: renderContextOf(server.clock, server.settings.get()),
+      }),
+    );
+    const texts: string[] = [];
+    walkTexts(tree, (text) => texts.push(text));
+    return texts;
+  };
+
+  it('with the real TimeSync and no marker: no provider request and "time not synced" on the frame; after the marker, the scheduler requests', async () => {
+    await seed(board('a'));
+    const marker = { present: false };
+    const timeSync = createSystemdTimeSync({ markerPresent: () => marker.present });
+    const h = harness();
+    const clock = createFakeClock({ wall: WALL, bootId: 'boot-test-1', timeSync });
+    const timers = createFakeTimers(clock);
+    const server = await createServer({ ...h.options, timers, config: configOf(), clock, timeSyncWatch: timeSync });
+    const synced: number[] = [];
+    server.bus.subscribe('time.synced', () => void synced.push(clock.monotonicNow()));
+    await server.start();
+    expect(h.logs().some((line) => line['msg'] === 'the wall-clock time is not synced: no provider request and no data age until time.synced')).toBe(true);
+
+    // More than the start-up jitter (30 s) and the coalescing window (10 s): no request, and the
+    // start-up frame is drawn with an unsynced clock: no `now`, so no age, and the indicator shows.
+    await run(server, timers, 60 * S);
+    expect(marketSnapshots(server)).toEqual([]);
+    expect(renders(h).map((line) => line['dashboardId'])).toEqual(['a']);
+    expect(await exists(join(dataDir, FRAME_FILE))).toBe(true);
+    expect(renderContextOf(server.clock, server.settings.get()).now).toBeNull();
+    expect(await priceTexts(server)).toContain('Hora no sincronizada'); // the default locale is es-AR
+    expect(marketSnapshots(server)).toEqual([]);
+
+    // systemd-timesyncd makes the marker: the next poll publishes `time.synced`, and the scheduler
+    // requests the expired key (jitter 0 here), then the coordinator draws the data.
+    marker.present = true;
+    const markerAt = clock.monotonicNow();
+    await run(server, timers, TIME_SYNC_POLL_MS + 15 * S);
+    expect(synced).toHaveLength(1);
+    expect((synced[0] as number) - markerAt).toBeLessThanOrEqual(TIME_SYNC_POLL_MS);
+    expect(marketSnapshots(server).map((snapshot) => snapshot.value === null)).toEqual([false]);
+    expect(renders(h)).toHaveLength(2);
+    expect(await priceTexts(server)).not.toContain('Hora no sincronizada');
+    expect(h.logs().some((line) => line['msg'] === 'time synced')).toBe(true);
+    await server.stop();
+  });
+
+  it('with no new data after the sync (offline), the coordinator still draws the frame again without the indicator', async () => {
+    await seed(board('a'));
+    const marker = { present: false };
+    const timeSync = createSystemdTimeSync({ markerPresent: () => marker.present });
+    const h = harness();
+    const clock = createFakeClock({ wall: WALL, bootId: 'boot-test-1', timeSync });
+    const timers = createFakeTimers(clock);
+    const server = await createServer({ ...h.options, timers, config: configOf(), clock, network: { isOnline: () => false }, timeSyncWatch: timeSync });
+    await server.start();
+    await run(server, timers, 60 * S);
+    expect(renders(h)).toHaveLength(1);
+    expect(await priceTexts(server)).toContain('Hora no sincronizada');
+
+    marker.present = true;
+    await run(server, timers, TIME_SYNC_POLL_MS + 15 * S);
+    expect(marketSnapshots(server)).toEqual([]);
+    expect(renders(h)).toHaveLength(2);
+    expect(await priceTexts(server)).not.toContain('Hora no sincronizada');
+    await server.stop();
+  });
+
+  it('runServer gives its TimeSync to the clock and to the server, which publishes time.synced', async () => {
+    await seed(board('a'));
+    const marker = { present: false };
+    const h = harness();
+    // The fake clock reads the `TimeSync` that `runServer` gives to the clock factory.
+    const given: { timeSync?: TimeSync } = {};
+    const clock = createFakeClock({ wall: WALL, bootId: 'boot-test-1', timeSync: { isSynced: () => given.timeSync?.isSynced() ?? true } });
+    const timers = createFakeTimers(clock);
+    const handlers = new Map<StopSignal, () => void>();
+    const exit = runServer({
+      env: { MAGICDASHBOARD_DATA_DIR: dataDir, MAGICDASHBOARD_PORT: String(await freePort()) },
+      onSignal: (signal, handler) => void handlers.set(signal, handler),
+      stderr: () => undefined,
+      timeSync: () => createSystemdTimeSync({ markerPresent: () => marker.present }),
+      clock: (_config, timeSync) => {
+        given.timeSync = timeSync;
+        return clock;
+      },
+      server: { ...h.options, timers },
+    });
+    for (let round = 0; round < 20_000 && !h.logs().some((line) => line['msg'] === 'server started'); round += 1) await tick();
+    expect(clock.isWallTimeSynced()).toBe(false);
+    marker.present = true;
+    timers.advance(TIME_SYNC_POLL_MS);
+    expect(clock.isWallTimeSynced()).toBe(true);
+    expect(h.logs().some((line) => line['msg'] === 'time synced')).toBe(true);
+    handlers.get('SIGTERM')?.();
+    expect(await exit).toBe(0);
   });
 });
 

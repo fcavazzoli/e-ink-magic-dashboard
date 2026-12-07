@@ -29,7 +29,7 @@ import { openImageCache, type ImageCache } from './images/image-cache.js';
 import { PRODUCTION_LOCK_DIR, acquireSpiLock, type SpiLock } from './lock/spi-lock.js';
 import { createLogger, type LogLevel, type Logger, type LoggerOptions } from './logger/logger.js';
 import { createSubscriberErrorReporter } from './logger/subscriber-errors.js';
-import type { TimeSync } from './clock/time-sync.js';
+import type { TimeSync, TimeSyncWatch } from './clock/time-sync.js';
 import { createNetworkMonitor, linuxNetworkSources, type NetworkSources } from './network/network-monitor.js';
 import { createDevelopmentNetworkStatus, type NetworkStatus } from './network/network-status.js';
 import { capabilitiesOf, createProviderSet, type ProviderSet } from './providers/provider-set.js';
@@ -88,6 +88,12 @@ export type CreateServerOptions = {
    * reads the `TimeSync` of the host clock, so the two never disagree.
    */
   timeSync?: TimeSync;
+  /**
+   * The `TimeSync` of the clock that tells when it becomes synced (card 2.3): `start()` watches
+   * it after `scheduler.start()` and publishes `time.synced`; `stop()` stops it. Default: none
+   * (no `time.synced`), as with the development `TimeSync` and the fake clock.
+   */
+  timeSyncWatch?: TimeSyncWatch;
   /** Default: the `version` of the `package.json` of the server. */
   version?: string;
   /** Only for tests: the host name and the network interfaces of the system provider. Default: `node:os`. */
@@ -371,6 +377,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       health: () => health,
     });
     let listening = false;
+    let stopTimeSyncWatch: (() => void) | undefined;
 
     const buttons = options.buttons ?? createNoButtonInput();
     const buttonCommand = options.buttonCommand ?? (() => null);
@@ -394,6 +401,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
         // The HTTP server first: no new command or write reaches the parts that stop after it.
         await step('http', () => api.app.close());
         await step('buttons', () => buttons.stop());
+        await step('time sync', () => stopTimeSyncWatch?.());
         await step('status screen', () => statusScreen.stop());
         await step('network monitor', () => networkMonitor?.stop());
         await step('scheduler', () => scheduler.stop());
@@ -462,6 +470,19 @@ export async function createServer(options: CreateServerOptions): Promise<Server
         logger.fatal({ err: error }, 'the scheduler cannot start');
         await stop().catch(() => undefined);
         throw error;
+      }
+      // After `scheduler.start()`: the scheduler and the snapshot store already listen to `time.synced`.
+      if (options.timeSyncWatch !== undefined) {
+        const wasSynced = clock.isWallTimeSynced();
+        stopTimeSyncWatch = options.timeSyncWatch.watch({
+          timers,
+          onSynced: () => {
+            logger.info({ wallTime: clock.wallNow().toISOString() }, 'time synced');
+            bus.publish({ type: 'time.synced' });
+          },
+          warn: (message, error) => logger.warn(error === undefined ? {} : { err: error }, message),
+        });
+        if (!wasSynced && !clock.isWallTimeSynced()) logger.warn('the wall-clock time is not synced: no provider request and no data age until time.synced');
       }
       // The buttons are optional (AGENTS.md rule 4): the server runs without them.
       try {

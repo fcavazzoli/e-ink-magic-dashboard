@@ -1,7 +1,8 @@
 import type { Clock } from '@magicdashboard/types';
 
 import { createHostClock } from './clock/host-clock.js';
-import { createDevelopmentTimeSync } from './clock/time-sync.js';
+import { createSystemdTimeSync } from './clock/systemd-time-sync.js';
+import { createDevelopmentTimeSync, type TimeSyncWatch } from './clock/time-sync.js';
 import { loadServerConfig, type LoadServerConfigOptions, type ServerConfig } from './config/server-config.js';
 import { createServer, type CreateServerOptions, type Server } from './server.js';
 
@@ -16,13 +17,23 @@ export type RunServerOptions = {
   onSignal: (signal: StopSignal, handler: () => void) => void;
   /** One line for the person who started the server (start-up errors). */
   stderr: (line: string) => void;
-  /** Default: `createHostClock` with the development `TimeSync` (the real one is card 2.3). */
-  clock?: (config: ServerConfig) => Clock;
+  /**
+   * Default: in the environment `production` on Linux (the Pi, `NODE_ENV=production`) the marker of
+   * systemd-timesyncd (`createSystemdTimeSync`, card 2.3), else the development `TimeSync`
+   * (always synced: `pnpm dev:server` on macOS). The server watches it for `time.synced`.
+   */
+  timeSync?: (config: ServerConfig) => TimeSyncWatch;
+  /** Default: `createHostClock` with the `TimeSync` above. */
+  clock?: (config: ServerConfig, timeSync: TimeSyncWatch) => Clock;
   /** Called after `start()` resolves (the HTTP server listens). `pnpm dev:server` prints the URL. */
   onStarted?: (server: Server) => void;
   /** The other options of `createServer` (tests). Not the test-only transport `http` (card 2.17): a process never replaces the client of card 1.17. */
-  server?: Omit<CreateServerOptions, 'config' | 'clock' | 'http'>;
+  server?: Omit<CreateServerOptions, 'config' | 'clock' | 'timeSyncWatch' | 'http'>;
 };
+
+// The same selection as the network monitor (card 2.4): the real source only in production on Linux.
+const defaultTimeSync = (config: ServerConfig): TimeSyncWatch =>
+  config.environment === 'production' && process.platform === 'linux' ? createSystemdTimeSync() : createDevelopmentTimeSync();
 
 /**
  * The life of the server process: config → signal handlers → `createServer` (lock, backup →
@@ -53,10 +64,11 @@ export async function runServer(options: RunServerOptions): Promise<number> {
     }
   });
 
-  const clock = (options.clock ?? (() => createHostClock({ timeSync: createDevelopmentTimeSync() })))(config);
+  const timeSync = (options.timeSync ?? defaultTimeSync)(config);
+  const clock = (options.clock ?? ((_config, sync) => createHostClock({ timeSync: sync })))(config, timeSync);
   let server;
   try {
-    server = await createServer({ ...options.server, config, clock });
+    server = await createServer({ ...options.server, config, clock, timeSyncWatch: timeSync });
   } catch (error) {
     options.stderr(`The server did not start: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
