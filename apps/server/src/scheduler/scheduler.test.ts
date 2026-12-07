@@ -2,17 +2,18 @@ import { marketQuote, snapshotKey } from '@magicdashboard/capabilities';
 import type { ProviderCatalog } from '@magicdashboard/core';
 import { hatERefreshPolicy } from '@magicdashboard/display';
 import { defineProviderManifest, noAuth, type ProviderQuota } from '@magicdashboard/sdk/manifest';
-import { defineProvider, type AnyProvider, type HttpClient } from '@magicdashboard/sdk/provider';
+import { defineProvider, PROVIDER_TIMEOUT_MS, type AnyProvider, type HttpClient, type RetryOptions } from '@magicdashboard/sdk/provider';
 import { defineWidget, slot, z, type AnyWidget, type WidgetRegistry } from '@magicdashboard/sdk/widget';
-import type { Binding, Dashboard, DashboardId, DomainEvent, ProviderId, Snapshot, SnapshotKey, WidgetInstance } from '@magicdashboard/types';
+import type { Binding, ConnectionId, Dashboard, DashboardId, DomainEvent, ProviderId, Snapshot, SnapshotKey, WidgetInstance } from '@magicdashboard/types';
 import { describe, expect, it } from 'vitest';
 
 import { createEventBus } from '../bus/event-bus.js';
 import { createFakeClock, type FakeClock } from '../clock/fake-clock.js';
 import { createFakeTimers, type FakeTimers } from '../clock/fake-timers.js';
 import { createLogger, type Logger } from '../logger/logger.js';
+import { createQuotaGates, type QuotaGates } from '../quota/quota-gates.js';
 import { createSnapshotStore, type SnapshotStore } from '../snapshots/snapshot-store.js';
-import type { SnapshotRepository } from '../store/repositories.js';
+import type { QuotaCount, QuotaCounterRepository, SnapshotRepository } from '../store/repositories.js';
 import { QUOTA_MONTH_MS, SCHEDULER_MARGIN_EXTRA_MS } from './plan.js';
 import { SCHEDULER_JITTER_MS, createScheduler, type Scheduler } from './scheduler.js';
 
@@ -78,6 +79,11 @@ type DeviceOptions = {
   ingest?: () => Promise<[]>;
   /** The provider of the fixture needs no network, as the system provider (default: false). */
   worksOffline?: boolean;
+  /** The status and headers of each HTTP answer (default: 200, no headers). */
+  answer?: () => { status: number; headers: Record<string, string> };
+  /** The quota gates of the server (card 2.7); default: none. */
+  quotaGates?: (clock: FakeClock) => QuotaGates;
+  retry?: RetryOptions;
 };
 
 type Device = {
@@ -141,6 +147,7 @@ const startDevice = (options: DeviceOptions): Device => {
     maxAgeMsOf: (key) => late.scheduler?.maxAgeMsOf(key),
   });
   const silent = createLogger({ clock, level: 'silent' });
+  const gates = options.quotaGates?.(clock);
   const scheduler = createScheduler({
     clock: syncedClock,
     timers: options.wrapTimers?.(timers) ?? timers,
@@ -157,7 +164,8 @@ const startDevice = (options: DeviceOptions): Device => {
       const http: HttpClient = {
         request: async (url) => {
           logger.debug({ host: new URL(url).host }, 'http request');
-          return { status: 200, headers: {}, text: async () => '{}', json: async () => ({}), bytes: async () => new Uint8Array() };
+          const { status, headers } = options.answer?.() ?? { status: 200, headers: {} };
+          return { status, headers, text: async () => '{}', json: async () => ({}), bytes: async () => new Uint8Array() };
         },
       };
       return { config: {}, http };
@@ -178,6 +186,8 @@ const startDevice = (options: DeviceOptions): Device => {
     },
     minIntervalMs: hatERefreshPolicy.minIntervalMs,
     worksOffline: () => options.worksOffline ?? false,
+    ...(gates === undefined ? {} : { quotaGateFor: (providerId: ProviderId, connectionId: ConnectionId | undefined, quota: ProviderQuota) => gates.gateFor(providerId, connectionId, quota) }),
+    ...(options.retry === undefined ? {} : { retry: options.retry }),
   });
   late.scheduler = scheduler;
 
@@ -581,5 +591,109 @@ describe('scheduler: start-up and records', () => {
     expect(jobOf(keyOf('ETH')).size).toBe(1);
     expect([...jobOf(keyOf('BTC'))][0]).not.toBe([...jobOf(keyOf('ETH'))][0]);
     expect(requestLines.filter((line) => line['msg'] === 'http request')).toHaveLength(2);
+  });
+});
+
+describe('scheduler: Retry-After and quota (card 2.7)', () => {
+  /** An in-memory monthly counter (the file behavior is tested with the store in quota-gates.test.ts). */
+  const memoryCounters = (): QuotaCounterRepository => {
+    const counts = new Map<string, QuotaCount>();
+    return {
+      get: (group) => counts.get(group),
+      change: async (group, decide) => {
+        const next = decide(counts.get(group));
+        if (next !== undefined) counts.set(group, next);
+        return next;
+      },
+    };
+  };
+  const gatesFor = (clock: FakeClock) => createQuotaGates({ clock, counters: memoryCounters(), logger: createLogger({ clock, level: 'silent' }) });
+
+  it('a 429 with a Retry-After longer than the cap: the key waits for the Retry-After, not for its interval', async () => {
+    let answers = 0;
+    const device = startDevice({
+      dashboards: [dashboard('a', instance('price', 'BTC'))],
+      active: 'a',
+      answer: () => (answers++ === 0 ? { status: 429, headers: { 'retry-after': '7200' } } : { status: 200, headers: {} }),
+      quotaGates: gatesFor,
+      retry: { random: () => 0 },
+    });
+    device.scheduler.start();
+    await device.run(SCHEDULER_JITTER_MS);
+    expect(device.calls).toEqual(['BTC']);
+    expect(device.store.get(keyOf('BTC'))?.lastError?.code).toBe('rate_limited');
+    // The interval of the key is 11.5 min; the service asked for 2 h. The first request was at 15 s.
+    await device.run(2 * 60 * MIN - 16_000, undefined, 60_000);
+    expect(device.calls).toEqual(['BTC']);
+    await device.run(2_000);
+    expect(device.calls).toEqual(['BTC', 'BTC']);
+    expect(device.store.get(keyOf('BTC'))?.value).not.toBeNull();
+  });
+
+  it('a 429 of one key also makes the other keys of the same (provider, connection) wait', async () => {
+    let answers = 0;
+    const device = startDevice({
+      dashboards: [dashboard('a', instance('price', 'BTC'), instance('price', 'ETH'))],
+      active: 'a',
+      // The jitter of the first key is 0 s, of the second key 27 s: the 429 comes before the second request.
+      random: (() => {
+        const values = [0, 0.9];
+        return () => values.shift() ?? 0;
+      })(),
+      answer: () => (answers++ === 0 ? { status: 429, headers: { 'retry-after': '3600' } } : { status: 200, headers: {} }),
+      quotaGates: gatesFor,
+      retry: { random: () => 0 },
+    });
+    device.scheduler.start();
+    await device.run(SCHEDULER_JITTER_MS);
+    // The first key got the 429; the gate refused the second key without a request.
+    expect(answers).toBe(1);
+    await device.run(60 * MIN - SCHEDULER_JITTER_MS - 1_000, undefined, 60_000);
+    expect(answers).toBe(1);
+    await device.run(2_000);
+    expect(answers).toBe(3);
+  });
+
+  it('a 5xx is retried with backoff inside one request of the key', async () => {
+    let answers = 0;
+    const device = startDevice({
+      dashboards: [dashboard('a', instance('price', 'BTC'))],
+      active: 'a',
+      answer: () => (answers++ < 2 ? { status: 503, headers: {} } : { status: 200, headers: {} }),
+      quotaGates: gatesFor,
+      retry: { random: () => 0 },
+    });
+    device.scheduler.start();
+    // `run` waits for the requests in flight; a request that waits for its backoff needs the
+    // time to move, so this test moves the time without that wait.
+    for (let elapsed = 0; elapsed < SCHEDULER_JITTER_MS + 5_000; elapsed += 100) {
+      device.clock.advanceWall(100);
+      device.timers.advance(100);
+      for (let i = 0; i < 5; i++) await tick();
+    }
+    await device.flush();
+    expect(answers).toBe(3);
+    expect(device.store.get(keyOf('BTC'))?.lastError ?? null).toBeNull();
+    expect(device.store.get(keyOf('BTC'))?.value).not.toBeNull();
+  });
+
+  it('with a small monthly quota, the counter of the gate and the interval of the plan agree: no refusal in a month', async () => {
+    const counters = memoryCounters();
+    const device = startDevice({
+      dashboards: [dashboard('a', instance('price', 'BTC'), instance('price', 'ETH'))],
+      active: 'a',
+      quota: { perMonth: 20 },
+      quotaGates: (clock) => createQuotaGates({ clock, counters, logger: createLogger({ clock, level: 'silent' }) }),
+      // The test moves 1 h at a time: the 10 s timeout of a request would fire in the same step,
+      // before the answer. The answers here are at once, so the timeout timer is dropped.
+      wrapTimers: (timers) => ({ ...timers, after: (ms, callback) => (ms === PROVIDER_TIMEOUT_MS ? () => {} : timers.after(ms, callback)) }),
+      retry: { random: () => 0 },
+    });
+    device.scheduler.start();
+    await device.run(QUOTA_MONTH_MS, undefined, 60 * MIN);
+    expect(device.calls.length).toBeLessThanOrEqual(20);
+    expect(device.events.some((event) => event.type === 'snapshot.updated')).toBe(true);
+    expect(device.store.get(keyOf('BTC'))?.lastError ?? null).toBeNull();
+    expect(device.store.get(keyOf('ETH'))?.lastError ?? null).toBeNull();
   });
 });

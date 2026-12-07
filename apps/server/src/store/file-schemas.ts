@@ -72,6 +72,29 @@ export const snapshotsFileSchema = z.object({
   }),
 });
 
+/**
+ * `quota-counters.json` (card 2.7): the monthly quota counter of each `(provider, connection)`
+ * with a `perMonth` quota. `group` is the JSON text `[providerId, connectionId | null]`; `month`
+ * is the UTC month of the count (`YYYY-MM`) [PROPOSED, ADR-0018].
+ */
+export const quotaCountersFileSchema = z.object({
+  counters: z
+    .array(
+      z.object({
+        group: z.string().min(1),
+        month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+        used: z.number().int().nonnegative(),
+      }),
+    )
+    .superRefine((counters, ctx) => {
+      const seen = new Set<string>();
+      counters.forEach((counter, index) => {
+        if (seen.has(counter.group)) ctx.addIssue({ code: 'custom', message: 'Repeated group', path: [index, 'group'], input: counter.group });
+        seen.add(counter.group);
+      });
+    }),
+});
+
 /** A short text of the first problems of a Zod error, with the path of each one. */
 export const describeIssues = (error: z.ZodError): string =>
   error.issues

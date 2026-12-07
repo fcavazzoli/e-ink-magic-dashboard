@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
 import type { ProviderCatalog } from '@magicdashboard/core';
-import { runProvider, slotError, type AnyProvider, type HttpClient, type ProviderResult, type Timers } from '@magicdashboard/sdk/provider';
+import type { ProviderQuota } from '@magicdashboard/sdk/manifest';
+import { runProvider, slotError, type AnyProvider, type HttpClient, type ProviderResult, type QuotaGate, type RetryOptions, type Timers } from '@magicdashboard/sdk/provider';
 import type { WidgetRegistry } from '@magicdashboard/sdk/widget';
 import type { Clock, ConnectionId, Dashboard, DashboardId, ProviderId, SnapshotKey } from '@magicdashboard/types';
 
@@ -60,6 +61,17 @@ export type SchedulerOptions = {
    * changes then [PROPOSED, ADR-0018]. Default: none.
    */
   worksOffline?: (id: ProviderId) => boolean;
+  /**
+   * The quota gate of a `(provider, connection)` (card 2.7): `runProvider` takes one unit before
+   * each HTTP request. Default: no limit (the interval of the plan still follows the quota).
+   */
+  quotaGateFor?: (providerId: ProviderId, connectionId: ConnectionId | undefined, quota: ProviderQuota) => QuotaGate;
+  /**
+   * The retries of `runProvider` (card 2.7). Default: one attempt. Only for a provider that
+   * declares `hosts`: a provider with no host (the mock providers, the system provider) cannot
+   * reach a service, so a retry cannot change its answer [PROPOSED, ADR-0018].
+   */
+  retry?: RetryOptions;
 };
 
 export type Scheduler = {
@@ -89,7 +101,9 @@ type Mode = 'immediate' | 'jitter';
  * - only the keys of the active dashboard are requested; inactive dashboards make no requests;
  * - one request for each key (two widgets with the same key share it), never two at a time;
  * - each key is requested again `intervalMs` after the end of its last attempt (success or
- *   failure; no retries before card 2.7);
+ *   failure; the retries of card 2.7 are in `runProvider`, inside one attempt of the key). A
+ *   failure with `retryAfterMs` (a 429 with a long `Retry-After`, or a quota with no unit) makes
+ *   the key wait at least that long;
  * - no requests while offline or while the clock is not synced; the timers stop and start again
  *   at `network.changed` and `time.synced`. Exception: the keys of a provider that needs no
  *   network (`worksOffline`, the system provider) are requested in all cases, and again at once
@@ -110,6 +124,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   let plan: SchedulePlan = { keys: new Map(), warnings: [] };
   /** The monotonic time of the end of the last attempt of each key (or its conversion from the snapshot). */
   const lastAttempt = new Map<SnapshotKey, number>();
+  /** The monotonic time before which a key is not requested: the wait of the service or of the quota (card 2.7). */
+  const notBefore = new Map<SnapshotKey, number>();
   const seqs = new Map<SnapshotKey, number>();
   const inFlight = new Set<SnapshotKey>();
   /**
@@ -155,7 +171,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       anchor = now - Math.max(0, clock.wallNow().getTime() - attemptMs);
       lastAttempt.set(planned.key, anchor);
     }
-    return anchor + planned.intervalMs;
+    return Math.max(anchor + planned.intervalMs, notBefore.get(planned.key) ?? Number.NEGATIVE_INFINITY);
   };
 
   const arm = (planned: PlannedKey, mode: Mode | 'keep') => {
@@ -206,7 +222,17 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
         result = { ok: false, error: slotError('unknown') };
       } else {
         const runtime = options.runtimeFor({ provider, connectionId, logger: log });
-        result = await runProvider(provider, capability, { query: planned.query, config: runtime.config, http: runtime.http, timers });
+        const quota = options.quotaGateFor?.(providerId, connectionId, provider.manifest.quota);
+        result = await runProvider(provider, capability, {
+          query: planned.query,
+          config: runtime.config,
+          http: runtime.http,
+          timers,
+          ...(quota === undefined ? {} : { quota }),
+          ...(options.retry === undefined || provider.manifest.hosts.length === 0 ? {} : { retry: options.retry }),
+        });
+        if (!result.ok && result.retryAfterMs !== undefined) notBefore.set(key, clock.monotonicNow() + result.retryAfterMs);
+        else notBefore.delete(key);
       }
       if (result.ok && images !== undefined) {
         // A failure of the image cache must not lose a valid result: log it and record the data.

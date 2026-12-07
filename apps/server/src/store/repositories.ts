@@ -58,9 +58,29 @@ export type SnapshotRepository = {
   save(snapshot: Snapshot): Promise<{ written: boolean }>;
 };
 
+/** The monthly quota count of one `(provider, connection)` (card 2.7). `month` is a UTC month, `YYYY-MM`. */
+export type QuotaCount = { month: string; used: number };
+
+/**
+ * The monthly quota counters (card 2.7), one for each `(provider, connection)` group. Each
+ * change is written to the file before its promise resolves, so a unit that a request took is on
+ * disk before the request starts, and the count stays after a restart [PROPOSED, ADR-0018].
+ */
+export type QuotaCounterRepository = {
+  get(group: string): QuotaCount | undefined;
+  /**
+   * Runs `decide` in the write queue of the file (after the previous changes, so two calls never
+   * see the same count) with the saved count of `group`. A returned count is written and then
+   * resolved; `undefined` writes nothing and resolves `undefined`. If the write fails, the
+   * memory does not change and the promise rejects.
+   */
+  change(group: string, decide: (current: QuotaCount | undefined) => QuotaCount | undefined): Promise<QuotaCount | undefined>;
+};
+
 export type Store = {
   dashboards: DashboardRepository;
   deviceSettings: DeviceSettingsRepository;
   lastRefresh: LastRefreshRepository;
   snapshots: SnapshotRepository;
+  quotaCounters: QuotaCounterRepository;
 };
