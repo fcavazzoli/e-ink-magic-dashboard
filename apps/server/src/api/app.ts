@@ -11,7 +11,7 @@ import { z } from 'zod';
 
 import type { EventBus, Unsubscribe } from '../bus/event-bus.js';
 import { publishDelivered } from '../bus/publish-delivered.js';
-import { renderContextOf, type RefreshCoordinator } from '../coordinator/coordinator.js';
+import { renderContextOf, slotContextOf, type RefreshCoordinator } from '../coordinator/coordinator.js';
 import type { ImageCache } from '../images/image-cache.js';
 import type { LogLevel, Logger } from '../logger/logger.js';
 import type { ProviderSet } from '../providers/provider-set.js';
@@ -314,7 +314,7 @@ export function createApi(options: ApiOptions): Api {
       // Only the pure part of the profile: never the adapter or the coordinator (architecture §6).
       const ctx = renderContextOf(clock, settings.get());
       const snapshots = new Map(options.snapshots.list().map((snapshot) => [snapshot.key, snapshot]));
-      const slots = resolveSlots(built.dashboard, snapshots, { registry, providers: options.providers.catalog, ctx });
+      const slots = resolveSlots(built.dashboard, snapshots, { registry, providers: options.providers.catalog, ctx: slotContextOf(clock, settings.get()) });
       const frame = await renderDashboard(built.dashboard, slots, {
         registry,
         theme: preview.theme,
@@ -337,14 +337,13 @@ export function createApi(options: ApiOptions): Api {
 
   /**
    * The data of the instances of one dashboard: for each one, `status: 'available'` and the
-   * `SlotState` of each slot (`resolveSlots` with the render context of now), or
+   * `SlotState` of each slot (`resolveSlots` with `slotContextOf`: the exact time of now), or
    * `status: 'not-available'` with its `reason` and `slots: null`.
    */
   const instancesData = (dashboard: Dashboard, instances: readonly WidgetInstance[]) => {
     const catalog: ProviderCatalog = options.providers.catalog;
-    const ctx = renderContextOf(clock, settings.get());
     const snapshots = new Map(options.snapshots.list().map((snapshot) => [snapshot.key, snapshot]));
-    const resolved = resolveSlots({ ...dashboard, widgets: [...instances] }, snapshots, { registry, providers: catalog, ctx });
+    const resolved = resolveSlots({ ...dashboard, widgets: [...instances] }, snapshots, { registry, providers: catalog, ctx: slotContextOf(clock, settings.get()) });
     return instances.map((instance) => {
       const view = readInstance(instance, { registry, providers: catalog });
       if (view.status === 'not-available') return { instanceId: instance.instanceId, status: 'not-available' as const, reason: view.reason, slots: null };

@@ -102,6 +102,18 @@ export const renderContextOf = (clock: Pick<Clock, 'isWallTimeSynced' | 'wallNow
   return { now: new Date(ms - (((ms % MINUTE_MS) + MINUTE_MS) % MINUTE_MS)), locale, timeZone };
 };
 
+/**
+ * The context of `resolveSlots` (card 2.17) [PROPOSED, ADR-0018]: `renderContextOf`, but `now`
+ * is the exact wall-clock time. The age of the data (`ok` or `stale`) must not use the minute of
+ * the render context: `snapshot.stale` comes at the exact age, and a render later in the same
+ * minute would still see `ok`, give the same frame and present nothing, so the stale badge would
+ * not show until the next change of the data (never while offline).
+ */
+export const slotContextOf = (clock: Pick<Clock, 'isWallTimeSynced' | 'wallNow'>, settings: Pick<DeviceSettings, 'locale' | 'timeZone'>): Ctx => {
+  const ctx = renderContextOf(clock, settings);
+  return ctx.now === null ? ctx : { ...ctx, now: clock.wallNow() };
+};
+
 /** The bytes of a final frame: the RGB pixels or the palette indices. */
 const frameBytes = (frame: Frame | IndexedFrame): Uint8Array => (frame.kind === 'rgb' ? frame.pixels : frame.indices);
 
@@ -235,7 +247,7 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
       const renderContext = renderContextOf(clock, options.settings.get());
       // The snapshots of this moment: a `snapshot.updated` of the coalescing window is in the frame.
       const snapshots = new Map(options.snapshots.list().map((snapshot) => [snapshot.key, snapshot]));
-      const slots = resolveSlots(dashboard, snapshots, { registry: options.registry, providers: options.providers, ctx: renderContext });
+      const slots = resolveSlots(dashboard, snapshots, { registry: options.registry, providers: options.providers, ctx: slotContextOf(clock, options.settings.get()) });
       const frame = await renderDashboard(dashboard, slots, {
         registry: options.registry,
         theme: profile.theme,
