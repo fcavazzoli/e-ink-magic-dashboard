@@ -5,3 +5,5 @@ export type { Capability, CapabilityExamples } from './capability.js';
 export { deviceInfo } from './device-info.js';
 export { marketQuote } from './market-quote.js';
 export { timeClock } from './time-clock.js';
+export { weatherCurrent } from './weather-current.js';
+export { weatherConditions, weatherUnits } from './weather-current.js';

@@ -77,7 +77,7 @@ describe('contributor documents', () => {
     const paths = [...read(document).matchAll(/`((?:apps|packages|tools|docs|tests|\.github)\/[^`<>*\s]+|[a-z-]+\.(?:yaml|json|js))`/g)]
       .map((match) => match[1] ?? '')
       // A path of a plugin of the examples is made by the reader.
-      .filter((path) => !/^packages\/(widgets|providers)\/src\/(price-changes|crypto-prices)\/|^packages\/capabilities\/src\/weather-current\.ts$/.test(path))
+      .filter((path) => !/^packages\/(widgets|providers)\/src\/(price-changes|crypto-prices)\/|^packages\/capabilities\/src\/weather-forecast\.ts$/.test(path))
       .filter((path) => !['licenses.json', 'plugins.snapshot.json', 'package.json'].includes(path));
     expect(paths.length).toBeGreaterThan(0);
     expect([...new Set(paths)].filter((path) => !existsSync(join(repoRoot, path.replace(/\/$/, ''))))).toEqual([]);

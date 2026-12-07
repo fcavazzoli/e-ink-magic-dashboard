@@ -35,6 +35,7 @@ To change a decision, make a new ADR that supersedes the old one. Mark the old A
 | [0019](0019-price-provider-coinbase.md) | First price provider: Coinbase Exchange without an API key | Accepted (tano, 2026-12-06): Coinbase Exchange, no key, first `market.quote` provider. Proposed: implementation details of card 2.8 | — |
 | [0020](0020-e-ink-hat-e-is-the-mvp-display.md) | The e-paper HAT (E) is the MVP display; the HDMI LCD MVP is dropped | Accepted (tano, 2026-12-06): the Waveshare 7.3" HAT (E) on the Pi 2 is the MVP display, no LCD MVP. Proposed: the order of the MVP path (0.2 → 0.4 + 0.7 → 0.8 → 3.2 → 3.4 → 3.3) and the changes to the plan cards (also the new card 3.4) | 2 (not necessary for the MVP) |
 | [0021](0021-hat-e-through-the-official-python-driver.md) | The HAT (E) adapter runs the official Python driver through a helper | Accepted (tano, 2026-12-06): the Python helper (fallback of ADR-0009 item 4), not `spi-device`; `allowBuilds` stays `{}`. Proposed: the details of the helper, the adapter and the panel check (card 3.2) | — |
+| [0022](0022-weather-provider-open-meteo.md) | Weather provider: Open-Meteo without an API key | Proposed (2026-12-07): Open-Meteo forecast API with no key, the location model (latitude and longitude), the quota and the weather codes (card 2.9). tano did not select the vendor yet. Open: attribution and non-commercial use (owner decisions) | 9 |
 
 Reviews: [design patterns](../design-patterns.md), [10 reviewers](../review-2026-12-04.md).
 
@@ -47,7 +48,7 @@ These decisions from RFP §18 do not block Phase 1. Open an ADR for each one whe
 | 1 | Raspberry Pi Zero model (the original is not viable; see ADR-0010) | Phase 5 |
 | 2 | Model, connection and resolution of the 7" LCD | Not necessary for the MVP: the HDMI LCD MVP is dropped (tano, 2026-12-06, [ADR-0020](0020-e-ink-hat-e-is-the-mvp-display.md)). Only if an LCD profile comes back after the MVP |
 | 4 | 5 V power supply: current rating and stability | Phase 0, before you energize the HAT |
-| 9 | Weather vendor, quota and location | Phase 2 |
+| 9 | Weather vendor, quota and location | Phase 2. **Update (2026-12-07):** [ADR-0022](0022-weather-provider-open-meteo.md) proposes Open-Meteo (status Proposed, not Accepted): the decision of tano is still necessary |
 | 13 | Final polling and refresh intervals | Phase 2 (RFP §6.3 has proposed defaults) |
 | 14 (rest) | Initial widget catalog and composition (themes and fonts: [ADR-0016](0016-fonts-and-themes.md)) | Phase 1 uses the `price` widget; defined in Phase 2 |
 | 15 | Export, backup and key recovery | Before you implement export/import |

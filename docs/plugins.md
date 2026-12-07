@@ -68,6 +68,7 @@ Your widget gets its data from one or more capabilities. The capabilities that e
 | `market.quote` | `symbol`, `price`, `currency`, `change` (`1h`, `24h`, `7d`, each optional), `icon` (optional image) | Prices of assets. The `price` widget uses it |
 | `device.info` | `hostname`, `ips`, `adminUrl`, `version`, `network`, `clock` | Status of the device. Only the system provider of the server gives it |
 | `time.clock` | `time` (ISO time, rounded down to the `stepMinutes` of the query: 5, 15, 30 or 60) | The time of the device. Only the system provider of the server gives it. The `clock` widget uses it. **[PROPOSED]**: waits for the review of the maintainer |
+| `weather.current` | `temperature`, `condition`, `isDay`, `units`; optional `apparentTemperature`, `humidity`, `windSpeed`, `today` (`high`, `low`) | The current weather at a latitude and a longitude. The `weather` widget uses it; the `open-meteo` provider gives it. Not approved yet: it waits for the review of the maintainer |
 
 Read the file of the capability (for example `packages/capabilities/src/market-quote.ts`). Each field has a `.describe()` text that tells you what the field means, and the `examples` show real values. If no capability has the data that you need, see [Add a capability](#add-a-capability).
 
@@ -428,10 +429,10 @@ Know these limits before you start:
 A capability is a contract between all widgets and all providers that use it, so **a new or changed capability needs a review by the maintainer**. Open an issue first.
 
 ```bash
-pnpm gen capability weather.current
+pnpm gen capability weather.forecast
 ```
 
-The generator writes `packages/capabilities/src/weather-current.ts` and its export. Write the query and the data with Zod, with a `.describe()` for each field, and a `full` and a `minimal` example. The `minimal` example has only the required fields: each widget must draw it.
+The generator writes `packages/capabilities/src/weather-forecast.ts` and its export. Write the query and the data with Zod, with a `.describe()` for each field, and a `full` and a `minimal` example. The `minimal` example has only the required fields: each widget must draw it.
 
 After a merge, change a capability only by addition: an optional data field, or a query field with a default. An incompatible change is a new capability, for example `weather.current.v2`.
 

@@ -2,6 +2,7 @@ import type { AnyWidget, WidgetRegistry } from '@magicdashboard/sdk/widget';
 import clock from './clock/index.js';
 import deviceStatus from './device-status/index.js';
 import price from './price/index.js';
+import weather from './weather/index.js';
 import welcome from './welcome/index.js';
 
 // The widget registry (ADR-0011). One import and one entry for each widget, in alphabetical
@@ -14,6 +15,7 @@ export const widgets: readonly AnyWidget[] = [
   clock,
   deviceStatus,
   price,
+  weather,
   welcome,
 ];
 

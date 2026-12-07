@@ -1,5 +1,6 @@
 import type { AnyProvider } from '@magicdashboard/sdk/provider';
 import coinbase from './coinbase/index.js';
+import openMeteo from './open-meteo/index.js';
 
 // The provider registry (ADR-0011): one import and one entry for each provider of `src/<id>/`, in
 // alphabetical order of the id, one entry for each line. The first provider is `coinbase` (card
@@ -10,4 +11,5 @@ import coinbase from './coinbase/index.js';
 /** All the providers, in alphabetical order of the id. */
 export const providers: readonly AnyProvider[] = [
   coinbase,
+  openMeteo,
 ];

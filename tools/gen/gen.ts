@@ -16,7 +16,7 @@ import { RegistryError } from './registry.ts';
 const usage = `Usage:
   pnpm gen widget <id> [--capability <capability id>]                   (default capability: market.quote)
   pnpm gen provider <id> [--capability <capability id>] [--host <host>] (default host: api.example.com)
-  pnpm gen capability <capability id>                                   (for example weather.current)`;
+  pnpm gen capability <capability id>                                   (for example weather.forecast)`;
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 

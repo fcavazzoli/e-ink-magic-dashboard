@@ -24,7 +24,7 @@ The assets, from the most sensitive:
 | The display hardware | The coordinator and the display adapter (180 s minimum between refreshes, sleep after each refresh) | Yes for the file profile. The HAT (E) adapter exists (card 3.2, [ADR-0021](../adr/0021-hat-e-through-the-official-python-driver.md)): a Python helper with the official driver, started as a child process. Since card 3.4 (2026-12-06, [PROPOSED]), the server uses it with `profile: "hat-e"`, through the coordinator only; the panel check CLI of card 3.2 also uses it on the Pi, never at the same time (the SPI lock) |
 | Availability of the device on the LAN | The server on the Raspberry Pi 2 | Yes |
 
-Personal data: the device stores no personal data now. A future Gmail provider ([ADR-0014](../adr/0014-oauth-google-gmail.md), Pending) would read email metadata.
+Personal data: the device stores no personal data now, except the location of a `weather.current` query (a latitude and a longitude that the user gives, card 2.9). The device sends that location to the weather service (boundary 2). A future Gmail provider ([ADR-0014](../adr/0014-oauth-google-gmail.md), Pending) would read email metadata.
 
 ## Trust boundaries
 
@@ -52,7 +52,7 @@ flowchart LR
 The boundaries:
 
 1. **LAN to server**: each request to the API comes from the network. The server does not trust the browser (INV-020).
-2. **Server to external services**: each response of a service is input that the server validates (INV-020). The first real service is Coinbase Exchange (card 2.8, [ADR-0019](../adr/0019-price-provider-coinbase.md)): the provider requests only `api.exchange.coinbase.com`, with no credential, and validates the candles before it uses them.
+2. **Server to external services**: each response of a service is input that the server validates (INV-020). The first real service is Coinbase Exchange (card 2.8, [ADR-0019](../adr/0019-price-provider-coinbase.md)): the provider requests only `api.exchange.coinbase.com`, with no credential, and validates the candles before it uses them. The second real service is Open-Meteo (card 2.9, [ADR-0022](../adr/0022-weather-provider-open-meteo.md), **Proposed**): the provider requests only `api.open-meteo.com`, with no credential, and validates the forecast before it uses it. The request URL contains the latitude and the longitude of the `weather.current` query, so the location that the user gives (for example the home) goes to Open-Meteo in each request. The server logs only the host and the path of a provider request, not its query (`apps/server/src/http/client.ts`), so the location does not go into the logs. The location is in the dashboard bindings in `dataDir`, as all other queries.
 3. **Plugin code inside the server**: widgets and providers run in the same process as the future vault. A provider is trusted code after a merge ([ADR-0011](../adr/0011-widgets-and-providers-as-plugins.md), "Honest security limits").
 4. **Server to SD card**: the store and the future keyring are files on the same SD card.
 5. **Supply chain**: dependencies from npm and code from PRs become part of the server.

@@ -3,6 +3,7 @@
     { "id": "clock", "version": 1 },
     { "id": "device-status", "version": 1 },
     { "id": "price", "version": 1 },
+    { "id": "weather", "version": 1 },
     { "id": "welcome", "version": 1 }
   ]
 }
