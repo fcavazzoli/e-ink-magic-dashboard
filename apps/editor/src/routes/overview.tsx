@@ -4,6 +4,7 @@ import { useResource } from '../api/api-context';
 import { ResourceStatus } from '../api/resource-status';
 import type { DashboardsResponse, DisplayStateResponse } from '../api/types';
 import { DeviceControls } from '../device/device-controls';
+import { DeviceHealth } from '../device/device-health';
 import { NextRefresh } from '../device/next-refresh';
 import { DashboardList } from './dashboards';
 
@@ -45,6 +46,7 @@ export function Overview() {
       <ActiveDashboard />
       <DisplayState />
       <DeviceControls />
+      <DeviceHealth />
       <DashboardList />
     </section>
   );

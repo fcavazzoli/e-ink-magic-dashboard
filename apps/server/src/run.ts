@@ -18,7 +18,7 @@ export type RunServerOptions = {
   /** One line for the person who started the server (start-up errors). */
   stderr: (line: string) => void;
   /**
-   * Default: in the environment `production` (the Pi, `NODE_ENV=production`) the marker of
+   * Default: in the environment `production` on Linux (the Pi, `NODE_ENV=production`) the marker of
    * systemd-timesyncd (`createSystemdTimeSync`, card 2.3), else the development `TimeSync`
    * (always synced: `pnpm dev:server` on macOS). The server watches it for `time.synced`.
    */
@@ -31,7 +31,9 @@ export type RunServerOptions = {
   server?: Omit<CreateServerOptions, 'config' | 'clock' | 'timeSyncWatch'>;
 };
 
-const defaultTimeSync = (config: ServerConfig): TimeSyncWatch => (config.environment === 'production' ? createSystemdTimeSync() : createDevelopmentTimeSync());
+// The same selection as the network monitor (card 2.4): the real source only in production on Linux.
+const defaultTimeSync = (config: ServerConfig): TimeSyncWatch =>
+  config.environment === 'production' && process.platform === 'linux' ? createSystemdTimeSync() : createDevelopmentTimeSync();
 
 /**
  * The life of the server process: config → signal handlers → `createServer` (lock, backup →

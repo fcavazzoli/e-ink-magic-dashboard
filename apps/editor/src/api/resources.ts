@@ -99,6 +99,9 @@ export function createResourceStore(options: { load: (path: string) => Promise<u
   };
 }
 
+/** `GET /api/health`: the health per area and the metrics (card 2.14). */
+export const HEALTH_PATH = '/api/health';
+
 /** `GET /api/dashboards/:id/data`: the data states of the instances of one dashboard (card 1.33). */
 const dashboardDataPath = /^\/api\/dashboards\/[^/]+\/data$/;
 
@@ -118,13 +121,19 @@ export function pathsChangedBy(type: string): (path: string) => boolean {
       return (path) => path.startsWith('/api/dashboards') || path.startsWith('/api/display/state') || path.startsWith('/api/data/');
     case 'refresh.requested':
     case 'refresh.scheduled':
+      return (path) => path.startsWith('/api/display/state');
+    // The end of a refresh changes the display area and the metrics of `/api/health` (card 2.14).
     case 'refresh.completed':
     case 'refresh.failed':
     case 'time.synced':
-      return (path) => path.startsWith('/api/display/state');
+      return (path) => path.startsWith('/api/display/state') || path === HEALTH_PATH;
+    // A render that gives the same frame has no `refresh.*` event: its metric still changes.
+    case 'render.finished':
+    case 'network.changed':
+      return (path) => path === HEALTH_PATH;
     case 'snapshot.updated':
     case 'snapshot.stale':
-      return (path) => path.startsWith('/api/data/') || dashboardDataPath.test(path);
+      return (path) => path.startsWith('/api/data/') || dashboardDataPath.test(path) || path === HEALTH_PATH;
     case 'connection.changed':
       return (path) => path.startsWith('/api/providers');
     default:

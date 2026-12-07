@@ -13,6 +13,8 @@ export const SSE_EVENT_TYPES = [
   'refresh.scheduled',
   'refresh.completed',
   'refresh.failed',
+  'render.finished',
+  'present.finished',
   'network.changed',
   'time.synced',
 ] as const satisfies readonly DomainEvent['type'][];
@@ -52,6 +54,10 @@ export const toSseMessage = (event: DomainEvent): SseMessage => {
       return { type: event.type, frameHash: event.frameHash };
     case 'refresh.failed':
       return { type: event.type, reason: event.reason };
+    case 'render.finished':
+    case 'present.finished':
+      // Only the result: the durations and the failure kind are in `GET /api/health` (card 2.14).
+      return { type: event.type, ok: event.ok };
     case 'network.changed':
       return { type: event.type, online: event.online };
     case 'time.synced':

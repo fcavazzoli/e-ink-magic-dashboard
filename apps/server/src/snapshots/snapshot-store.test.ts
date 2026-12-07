@@ -477,6 +477,25 @@ describe('snapshot store: snapshot.stale', () => {
     expect(device.events).toEqual([{ type: 'snapshot.stale', key: KEY }]);
   });
 
+  it('isStale (card 2.14) says what toSlotState says: by age, after a failure, and fresh again after a larger maxAgeMs with no event', async () => {
+    let maxAgeMs = MAX_AGE_MS;
+    const device = await start({ maxAgeMsOf: () => maxAgeMs });
+    expect(device.store.isStale(KEY)).toBe(false);
+    await device.store.record(success(1, quote(100)));
+    expect(device.store.isStale(KEY)).toBe(false);
+    elapse(device, MAX_AGE_MS + 1);
+    await device.flush();
+    expect(device.store.isStale(KEY)).toBe(true);
+    device.events.length = 0;
+    // A replan with a larger maxAgeMs: fresh again, and no event tells it.
+    maxAgeMs = 15 * 60_000;
+    device.store.rescheduleStaleTimers();
+    expect(device.events).toEqual([]);
+    expect(device.store.isStale(KEY)).toBe(false);
+    await device.store.record(failure(2));
+    expect(device.store.isStale(KEY)).toBe(true);
+  });
+
   it('after a larger maxAgeMs makes a stale value fresh again, a failure publishes snapshot.stale', async () => {
     let maxAgeMs = MAX_AGE_MS;
     const device = await start({ maxAgeMsOf: () => maxAgeMs });
