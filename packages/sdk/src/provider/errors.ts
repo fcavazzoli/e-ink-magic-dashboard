@@ -12,7 +12,7 @@ export type ProviderErrorOptions = {
   /** The HTTP status of the response, if there is one. */
   status?: number;
   /** For `rate_limited`: the wait that the service asks for (`Retry-After`), in ms. */
-  retryAfterMs?: number;
+  retryAfterMs?: number | undefined;
   cause?: unknown;
 };
 

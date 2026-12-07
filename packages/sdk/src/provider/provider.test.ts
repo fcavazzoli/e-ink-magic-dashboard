@@ -176,7 +176,7 @@ describe('runProvider', () => {
     expect(pendingCount()).toBe(0);
   });
 
-  it('makes one attempt only (no retries in Phase 1)', async () => {
+  it('makes one attempt only without the retry option (the kit, pnpm record and pnpm render)', async () => {
     let requests = 0;
     const { client } = httpClient(() => {
       requests += 1;

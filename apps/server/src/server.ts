@@ -32,6 +32,7 @@ import { createNetworkMonitor, linuxNetworkSources, type NetworkSources } from '
 import { createDevelopmentNetworkStatus, type NetworkStatus } from './network/network-status.js';
 import { capabilitiesOf, createProviderSet, type ProviderSet } from './providers/provider-set.js';
 import { SYSTEM_PROVIDER_ID, adminUrlOf, createSystemProvider, readServerVersion, type SystemHost } from './providers/system-provider.js';
+import { createQuotaGates } from './quota/quota-gates.js';
 import { createScheduler, type Scheduler } from './scheduler/scheduler.js';
 import { createDeviceSettingsService, readSystemTimeZone, type DeviceSettingsService } from './settings/device-settings-service.js';
 import { createSnapshotStore, type SnapshotStore } from './snapshots/snapshot-store.js';
@@ -57,7 +58,7 @@ export type CreateServerOptions = {
   clock: Clock;
   /** Default: `systemTimers()`. A test with a fake clock gives timers on the same monotonic time. */
   timers?: Timers;
-  /** The jitter of the scheduler, in `[0, 1)`. Default: `Math.random`. */
+  /** The jitter of the scheduler and of the retry backoff (card 2.7), in `[0, 1)`. Default: `Math.random`. */
   random?: () => number;
   /** Default: `info`. */
   logLevel?: LogLevel;
@@ -282,10 +283,12 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       if (config.simulateHatE) logger.warn('simulateHatE has no effect with the profile hat-e: the panel always has the 180 s policy');
     }
 
+    const random = options.random ?? Math.random;
+    const quotaGates = createQuotaGates({ clock, counters: store.quotaCounters, logger });
     const scheduler = createScheduler({
       clock,
       timers,
-      random: options.random ?? Math.random,
+      random,
       bus,
       logger,
       network,
@@ -300,6 +303,8 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       images,
       minIntervalMs: device.profile.refreshPolicy.minIntervalMs,
       worksOffline: (id) => id === SYSTEM_PROVIDER_ID,
+      quotaGateFor: (providerId, connectionId, quota) => quotaGates.gateFor(providerId, connectionId, quota),
+      retry: { random },
     });
     late.scheduler = scheduler;
 
