@@ -14,6 +14,8 @@
 #   /opt/magicdashboard/backups/<name>-<time>/data/
 #                                          the copy of the data folder before the update of <name>
 #   /etc/systemd/system/magicdashboard.service   the unit of the installed release
+#   /etc/systemd/journald.conf.d/magicdashboard.conf   the journal size limit (card 2.2); a
+#                                          rollback keeps it (it is a limit, not a part of a release)
 # The script keeps the 3 newest releases (always `current` and the release before it) and the 3
 # newest backups.
 #
@@ -54,6 +56,7 @@ SERVICE=magicdashboard
 SERVICE_USER=magicdashboard
 SERVICE_GROUPS=spi,gpio
 UNIT_PATH=/etc/systemd/system/magicdashboard.service
+JOURNALD_DROPIN=/etc/systemd/journald.conf.d/magicdashboard.conf
 LOG_FILE=$PREFIX/update.log
 CONFIG_PATH=/etc/magicdashboard/config.json
 LOCK_DIR=/run/magicdashboard
@@ -237,6 +240,22 @@ install_unit() {
   install -m 0644 "$PREFIX/releases/$1/infra/systemd/magicdashboard.service" "$UNIT_PATH" && systemctl daemon-reload && systemctl enable --quiet "$SERVICE"
 }
 
+# The journal size limit of the release $1 (card 2.2), if it has one and it is different. A failure
+# is only a message: the limit must not stop an update after the stop of the service. journald
+# reads its drop-ins only at its start, so a changed limit restarts it (the streams of the
+# services stay open: journald keeps them in its file descriptor store).
+install_journald_limit() {
+  src=$PREFIX/releases/$1/infra/journald/magicdashboard.conf
+  [ -f "$src" ] || return 0
+  if [ -f "$JOURNALD_DROPIN" ] && cmp -s "$src" "$JOURNALD_DROPIN"; then return 0; fi
+  if mkdir -p "$(dirname "$JOURNALD_DROPIN")" && install -m 0644 "$src" "$JOURNALD_DROPIN"; then
+    log "installed the journal limit $JOURNALD_DROPIN"
+    systemctl try-restart systemd-journald 2>/dev/null || log "the restart of systemd-journald failed: the limit applies at the next boot"
+  else
+    log "the journal limit $JOURNALD_DROPIN cannot be installed: the update goes on without it"
+  fi
+}
+
 # Back to the previous release with the data of before the update, then exit with $1.
 rollback() {
   code=$1
@@ -278,6 +297,7 @@ fi
 # ---- Switch and start ----
 
 install_unit "$NAME" || { log "the installation of the unit of $NAME failed: roll back"; rollback 3; }
+install_journald_limit "$NAME"
 switch_current "$NAME" || { log "the switch of current to $NAME failed: roll back"; rollback 3; }
 log "current -> releases/$NAME; start $SERVICE"
 systemctl start "$SERVICE" || { log "the start of $NAME failed: roll back"; rollback 3; }

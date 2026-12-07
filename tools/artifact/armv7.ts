@@ -5,7 +5,8 @@
 //                               the tracked files and the `dist` folders into the armv7 container
 //                               of `infra/armv7/` (QEMU), and installs the production dependencies
 //                               of the server there, so the armv7 native binaries come in. Adds
-//                               `infra/update/update.sh` and the systemd unit (card 1.41). Writes
+//                               `infra/update/update.sh`, the systemd unit (card 1.41) and the
+//                               journald drop-in (card 2.2). Writes
 //                               `artifacts/magicdashboard-<version>-armv7.tar.gz` and its `.sha256`.
 //   pnpm artifact:armv7:check   starts an artifact (default: the newest in `artifacts/`) in a new
 //                               runtime container (Debian + Node only, as on the Pi), as an
@@ -127,9 +128,10 @@ function build(): void {
     'find "$stage/app" -type d -name __golden__ -prune -exec rm -rf {} +',
     'find "$stage/app" -type f \\( -name "*.test.ts" -o -name "*.test.tsx" \\) -delete',
     'test -n "$(find "$stage/app/node_modules/.pnpm" -maxdepth 1 -name "@resvg+resvg-js-linux-arm-gnueabihf@*")" || { echo "the armv7 binary of @resvg/resvg-js is missing" >&2; exit 1; }',
-    // The installation files of card 1.41: update.sh and the systemd unit go with each release.
+    // The installation files of cards 1.41 and 2.2: update.sh, the systemd unit and the journald
+    // drop-in go with each release.
     'mkdir "$stage/infra"',
-    'cp -R /work/infra/systemd /work/infra/update "$stage/infra/"',
+    'cp -R /work/infra/systemd /work/infra/journald /work/infra/update "$stage/infra/"',
     'chmod 0755 "$stage/infra/update/update.sh"',
     'printf "%s\\n" "$MANIFEST" > "$stage/MANIFEST.json"',
     'cd /stage',
