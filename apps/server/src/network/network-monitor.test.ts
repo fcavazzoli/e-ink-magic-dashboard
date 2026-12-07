@@ -22,13 +22,16 @@ const iface = (address: string, family: 'IPv4' | 'IPv6', internal = false): Netw
 const LO = { lo: [iface('127.0.0.1', 'IPv4', true)] };
 const WLAN0_UP = { ...LO, wlan0: [iface('192.168.1.20', 'IPv4'), iface('fe80::1', 'IPv6')] };
 
-/** Sources that a test changes: the routes, the interfaces, or a read that throws. */
-const fakeSources = (state: { routes: string; interfaces: Record<string, NetworkInterfaceInfo[] | undefined>; fail?: boolean }): NetworkSources => ({
+type SourceState = { routes: string; interfaces: Record<string, NetworkInterfaceInfo[] | undefined>; operState?: string; fail?: boolean };
+
+/** Sources that a test changes: the routes, the interfaces, the link state, or a read that throws. */
+const fakeSources = (state: SourceState): NetworkSources => ({
   readRoutes: () => {
     if (state.fail === true) throw new Error('ENOENT: /proc/net/route');
     return state.routes;
   },
   interfaces: () => state.interfaces,
+  operState: () => state.operState ?? 'up',
 });
 
 describe('one network sample (card 2.4)', () => {
@@ -47,13 +50,18 @@ describe('one network sample (card 2.4)', () => {
     expect(sampleOnline(fakeSources({ routes: ROUTES_ONLINE, interfaces: LO }))).toBe(false);
     // A link-local IPv4 address (no DHCP) is not a LAN address.
     expect(sampleOnline(fakeSources({ routes: ROUTES_ONLINE, interfaces: { ...LO, wlan0: [iface('169.254.3.4', 'IPv4')] } }))).toBe(false);
+    // The kernel can keep the route and the address after the link goes down: the link state decides.
+    expect(sampleOnline(fakeSources({ routes: ROUTES_ONLINE, interfaces: WLAN0_UP, operState: 'down' }))).toBe(false);
+    expect(sampleOnline(fakeSources({ routes: ROUTES_ONLINE, interfaces: WLAN0_UP, operState: 'dormant' }))).toBe(false);
+    // A driver that never sets the state gives `unknown`: the route and the address decide.
+    expect(sampleOnline(fakeSources({ routes: ROUTES_ONLINE, interfaces: WLAN0_UP, operState: 'unknown' }))).toBe(true);
     // An address on a different interface than the default route does not count.
     expect(sampleOnline(fakeSources({ routes: ROUTES_ONLINE, interfaces: { ...LO, eth0: [iface('192.168.1.21', 'IPv4')] } }))).toBe(false);
   });
 });
 
 describe('network monitor (card 2.4)', () => {
-  const setup = (initial: { routes: string; interfaces: Record<string, NetworkInterfaceInfo[] | undefined>; fail?: boolean }) => {
+  const setup = (initial: SourceState) => {
     const clock = createFakeClock({ wall: '2026-12-07T10:00:00.000Z' });
     const timers = createFakeTimers(clock);
     const state = { ...initial };
@@ -66,12 +74,16 @@ describe('network monitor (card 2.4)', () => {
     return { clock, timers, state, published, lines, monitor, advance };
   };
 
-  it('takes the first answer at start without an event and without a wait', () => {
+  it('has its first answer when it is made, without an event and without a wait, and samples only after start', () => {
     const t = setup({ routes: ROUTES_ONLINE, interfaces: WLAN0_UP });
-    expect(t.monitor.isOnline()).toBe(false);
-    t.monitor.start();
     expect(t.monitor.isOnline()).toBe(true);
-    expect(t.published).toEqual([]);
+    t.state.routes = ROUTES_NO_DEFAULT;
+    t.advance(60_000);
+    expect(t.monitor.isOnline()).toBe(true);
+    t.monitor.start();
+    t.advance(15_000);
+    expect(t.monitor.isOnline()).toBe(false);
+    expect(t.published).toEqual([{ type: 'network.changed', online: false }]);
   });
 
   it('changes the answer only after the debounce, and publishes network.changed one time with the change', () => {

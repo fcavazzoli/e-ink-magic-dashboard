@@ -72,9 +72,9 @@ export type CreateServerOptions = {
    */
   providers?: (timers: Timers) => readonly AnyProvider[];
   /**
-   * A fixed `NetworkStatus` (tests). Default: in production, the network monitor of card 2.4 on
-   * `/proc/net/route` and `os.networkInterfaces()`; in development, the development
-   * `NetworkStatus` (always online), so `pnpm dev:server` runs on macOS [PROPOSED, ADR-0018].
+   * A fixed `NetworkStatus` (tests). Default: in production on Linux, the network monitor of
+   * card 2.4 on `/proc/net/route`, `os.networkInterfaces()` and `/sys/class/net`; else the
+   * development `NetworkStatus` (always online), so `pnpm dev:server` runs on macOS [PROPOSED, ADR-0018].
    */
   network?: NetworkStatus;
   /** Only for tests: the network monitor of card 2.4 with these sources, in each environment. */
@@ -208,7 +208,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
     if (await putWelcomeDashboardIfEmpty({ dashboards: store.dashboards, registry, clock })) logger.info('the store has no dashboard: the welcome dashboard was made');
 
     const bus = createEventBus({ onSubscriberError: createSubscriberErrorReporter(logger) });
-    const networkSources = options.networkSources ?? (config.environment === 'production' ? linuxNetworkSources : undefined);
+    const networkSources = options.networkSources ?? (config.environment === 'production' && process.platform === 'linux' ? linuxNetworkSources : undefined);
     const networkMonitor = options.network === undefined && networkSources !== undefined ? createNetworkMonitor({ sources: networkSources, bus, timers, clock, logger }) : undefined;
     const network = options.network ?? networkMonitor ?? createDevelopmentNetworkStatus();
     const systemProvider = createSystemProvider({

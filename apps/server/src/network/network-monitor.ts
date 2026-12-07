@@ -18,7 +18,7 @@ export const NETWORK_DEBOUNCE_MS = 10_000;
 export const PROC_NET_ROUTE = '/proc/net/route';
 
 /**
- * The two reads of the network monitor. The real ones read the kernel (no process, no shell, no
+ * The reads of the network monitor. The real ones read the kernel (no process, no shell, no
  * native module, no packet); the tests give fakes. A read can throw: the monitor then says "offline".
  */
 export type NetworkSources = {
@@ -26,13 +26,28 @@ export type NetworkSources = {
   readRoutes(): string;
   /** The interfaces and their addresses (`os.networkInterfaces()`). */
   interfaces(): Record<string, NetworkInterfaceInfo[] | undefined>;
+  /** The operational state of an interface (`/sys/class/net/<name>/operstate`, for example `up` or `down`). */
+  operState(name: string): string;
 };
 
-/** The sources of the Pi (Linux): `/proc/net/route` and `os.networkInterfaces()`. */
+/** The interface names that `/sys/class/net/<name>` can have: no `/` and no `..`. */
+const INTERFACE_NAME = /^[A-Za-z0-9_.:@-]{1,15}$/;
+
+/** The sources of the Pi (Linux): `/proc/net/route`, `os.networkInterfaces()` and `/sys/class/net/<name>/operstate`. */
 export const linuxNetworkSources: NetworkSources = {
   readRoutes: () => readFileSync(PROC_NET_ROUTE, 'utf8'),
   interfaces: () => networkInterfaces(),
+  operState: (name) => {
+    if (!INTERFACE_NAME.test(name) || name === '.' || name === '..') throw new Error(`not an interface name: ${JSON.stringify(name)}`);
+    return readFileSync(`/sys/class/net/${name}/operstate`, 'utf8').trim();
+  },
 };
+
+/**
+ * The operational states (RFC 2863, as Linux gives them) that say the link can carry packets.
+ * Some drivers never set the state and give `unknown`: the route and the address then decide.
+ */
+const LINK_UP_STATES = new Set(['up', 'unknown']);
 
 const RTF_UP = 0x1;
 
@@ -55,19 +70,23 @@ export const defaultRouteInterfaces = (routes: string): string[] => {
 
 /**
  * One sample: "online" when an interface with an IPv4 default route that is up also has an IPv4
- * address that is not loopback and not link-local. It says nothing about the internet past the
- * router (no probe of an external host) and it ignores a network with only IPv6 [PROPOSED, ADR-0018].
+ * address that is not loopback and not link-local, and its link is up (`operstate` `up` or
+ * `unknown`; the kernel can keep the route and the address after the link goes down). It says
+ * nothing about the internet past the router (no probe of an external host) and it ignores a
+ * network with only IPv6 [PROPOSED, ADR-0018].
  */
 export const sampleOnline = (sources: NetworkSources): boolean => {
   const routed = defaultRouteInterfaces(sources.readRoutes());
   if (routed.length === 0) return false;
   const interfaces = sources.interfaces();
-  return routed.some((name) => lanAddresses({ [name]: interfaces[name] }).some((address) => !address.includes(':')));
+  return routed.some(
+    (name) => lanAddresses({ [name]: interfaces[name] }).some((address) => !address.includes(':')) && LINK_UP_STATES.has(sources.operState(name)),
+  );
 };
 
 /** A `NetworkStatus` that the server starts and stops. */
 export interface NetworkMonitor extends NetworkStatus {
-  /** Takes the first sample (no debounce, no event), then samples each `pollMs`. */
+  /** Samples each `pollMs`. (The first sample is taken when the monitor is made.) */
   start(): void;
   /** No sample and no event after this call. */
   stop(): void;
@@ -91,14 +110,14 @@ export type NetworkMonitorOptions = {
  * that differs from the accepted answer must stay the same for `debounceMs` (monotonic time);
  * then the monitor changes the answer of `isOnline()` and publishes `network.changed` in the same
  * step, one time for each change. A sample that goes back to the accepted answer cancels the
- * wait. `isOnline()` is "offline" before `start()`.
+ * wait. The first answer is the sample taken when the monitor is made (no debounce, no event):
+ * `isOnline()` never changes without `network.changed`.
  */
 export function createNetworkMonitor(options: NetworkMonitorOptions): NetworkMonitor {
   const { sources, bus, timers, clock, logger } = options;
   const pollMs = options.pollMs ?? NETWORK_POLL_MS;
   const debounceMs = options.debounceMs ?? NETWORK_DEBOUNCE_MS;
 
-  let online = false;
   let running = false;
   let cancel: (() => void) | undefined;
   /** The monotonic time of the first sample that differed from `online`, or `undefined`. */
@@ -118,6 +137,8 @@ export function createNetworkMonitor(options: NetworkMonitorOptions): NetworkMon
       return false;
     }
   };
+
+  let online = sample();
 
   const poll = (): void => {
     if (!running) return;
@@ -142,7 +163,6 @@ export function createNetworkMonitor(options: NetworkMonitorOptions): NetworkMon
     start() {
       if (running) return;
       running = true;
-      online = sample();
       differentSince = undefined;
       logger.info({ online, pollMs, debounceMs }, 'network monitor started');
       cancel = timers.after(pollMs, poll);

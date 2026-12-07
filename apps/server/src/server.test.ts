@@ -481,6 +481,7 @@ describe('network monitor (card 2.4)', () => {
       networkSources: {
         readRoutes: () => `${HEADER}\n${link.up ? `${DEFAULT_ROUTE}\n` : ''}${LAN_ROUTE}\n`,
         interfaces: () => ({ wlan0: [wlan0] }),
+        operState: () => 'up',
       },
     });
     const changes: { online: boolean; at: number }[] = [];
@@ -511,7 +512,33 @@ describe('network monitor (card 2.4)', () => {
     await server.stop();
   });
 
-  it('with a fixed NetworkStatus or in development, makes no monitor: the development status stays online', async () => {
+  it('a fixed NetworkStatus wins over the monitor sources: no monitor, and no request while it says offline', async () => {
+    await seed(board('a'));
+    const h = harness();
+    const sampled: string[] = [];
+    const server = await createServer({
+      ...h.options,
+      config: configOf(),
+      clock: h.clock,
+      network: { isOnline: () => false },
+      networkSources: {
+        readRoutes: () => {
+          sampled.push('routes');
+          return `${HEADER}\n${DEFAULT_ROUTE}\n`;
+        },
+        interfaces: () => ({ wlan0: [wlan0] }),
+        operState: () => 'up',
+      },
+    });
+    await server.start();
+    await run(server, h.timers, 60 * S);
+    expect(sampled).toEqual([]);
+    expect(h.logs().some((line) => line['msg'] === 'network monitor started')).toBe(false);
+    expect(priceRequests(h)).toHaveLength(0);
+    await server.stop();
+  });
+
+  it('in development without monitor sources, makes no monitor: the development status stays online', async () => {
     await seed(board('a'));
     const h = harness();
     const server = await createServer({ ...h.options, config: configOf(), clock: h.clock });

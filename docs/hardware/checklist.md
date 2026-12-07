@@ -206,17 +206,24 @@ Preconditions on the Pi: a release with card 2.4 is installed with `update.sh` (
 ```bash
 # 1. The first sample at start-up.
 sudo systemctl restart magicdashboard
-sleep 15 && journalctl -u magicdashboard -b --no-pager | grep -e 'network monitor started'   # "online":true
+sleep 15 && journalctl -u magicdashboard --no-pager --since "$(systemctl show -p ActiveEnterTimestamp --value magicdashboard)" | grep -e 'network monitor started'   # "online":true, one line
 # 2. The default route now (write it down). Expected: one line "default via <router> dev wlan0 ...".
 ip -4 route show default
 # 3. Remove the default route for 20 minutes (longer than the 15 min maxAge of the price widget),
-#    then add the same route again. One transient unit: it runs also if this SSH session closes.
+#    then add the same route again. One transient unit: it runs also if this SSH session closes,
+#    and a stop of the unit (or the end of the 20 minutes) adds the route again (the trap).
 ROUTE="$(ip -4 route show default | head -n 1)"; echo "$ROUTE"
-sudo systemd-run --unit=magicdashboard-offline-test --collect sh -c "ip route del $ROUTE && sleep 1200; ip route replace $ROUTE"
+sudo systemd-run --unit=magicdashboard-offline-test --collect sh -c "trap 'ip route replace $ROUTE' EXIT; trap 'exit 0' TERM; ip route del $ROUTE && { sleep 1200 & wait \$!; }"
 # 4. Watch the journal (Ctrl+C stops only journalctl). Expected order: "network changed" false
 #    (10 to 15 s after step 3), no "provider request started" except the provider "system",
 #    "network changed" true (10 to 15 s after the route comes back), then the expired keys.
 journalctl -u magicdashboard -f | grep --line-buffered -e 'network changed' -e 'provider request started' -e 'network monitor'
+```
+
+During the 20 minutes, check in a second SSH session that the default route stays removed. A DHCP renewal or a reconnect of the Wi-Fi can add it again before the data expires; then the test does not show the request of the expired data, so do it again:
+
+```bash
+ip -4 route show default || true                               # no output while the test runs
 ```
 
 After the 20 minutes, check that the route is back and that the unit ended:
@@ -227,6 +234,6 @@ systemctl status magicdashboard-offline-test --no-pager || echo "unit ended"
 journalctl -u magicdashboard --since '-30 min' --no-pager | grep -e 'network changed' -e 'provider request started'
 ```
 
-If the route does not come back (for example, the Pi restarted during the test), a restart of the network or of the Pi restores it: `sudo systemctl restart NetworkManager` (Raspberry Pi OS with NetworkManager) or `sudo reboot`. To stop the test early: `sudo systemctl stop magicdashboard-offline-test`, then `sudo ip route replace $ROUTE` (the `ROUTE` of step 3).
+To stop the test early: `sudo systemctl stop magicdashboard-offline-test` (the trap adds the route again; check with `ip -4 route show default`). If the route does not come back, a restart of the network or of the Pi restores it: `sudo systemctl restart NetworkManager` (Raspberry Pi OS with NetworkManager) or `sudo reboot`.
 
 Write the result and the date in item 6.
