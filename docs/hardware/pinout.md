@@ -62,7 +62,7 @@ Measured on the Pi of tano, 2026-12-04.
 | Pi 2 revision (v1.1 / v1.2) | Raspberry Pi 2 Model B Rev 1.1 (revision a21041, BCM2836 Cortex-A7, 4 cores, armv7l; CPU features include neon, vfpv4, idiva) |
 | USB Wi-Fi adapter (model, AP support) | Realtek RTL8188CUS (0bda:8176), 2.4 GHz only, AP mode supported; NetworkManager 1.52.1 with dnsmasq-base 2.91, no hostapd |
 | 7" LCD (model, DSI/HDMI interface, resolution) | Not detected: fb0 is vc4drmfb 1920x1080 16 bpp on HDMI-A-1 (an HDMI screen). **Not necessary any more (2026-12-06):** the HDMI LCD MVP is dropped; the HAT (E) is the MVP display ([ADR-0020](../adr/0020-e-ink-hat-e-is-the-mvp-display.md)) |
-| 5 V power supply (measured current rating) | Not measured. `vcgencmd get_throttled` = `0x50000`: under-voltage and throttling occurred since boot. Use a better supply (2.5 A or more) |
+| 5 V power supply (measured current rating) | Not measured. `vcgencmd get_throttled` = `0x50000`: under-voltage and throttling occurred since boot. Use a better supply (2.5 A or more). 2026-12-06, after a restart of the Pi and the HAT (E) refreshes of items 4 and 5: `get_throttled` = `0x50000` again (bits 16 and 18: under-voltage and throttling occurred since that boot; bits 0 and 2: none at the time of the reading). Card 0.2 is done by owner decision |
 | HAT (E) revision | — (not recorded yet; card 0.4). The HAT (E) is connected and the official driver operates it (2026-12-06, [Board as tested](#board-as-tested)) |
 | Measured panel colors (`measuredRgb`) | — (not measured yet: card 0.5; until then `measuredRgb` = `nominalRgb`) |
 
