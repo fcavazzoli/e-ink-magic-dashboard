@@ -11,7 +11,7 @@ import { fileDevice } from '@magicdashboard/display/adapters';
 import { loadFonts, type RendererFont } from '@magicdashboard/renderer';
 import { resvgRasterize } from '@magicdashboard/renderer/resvg';
 import { defineWidget, slot, z, type AnyWidget, type Assets, type WidgetRegistry } from '@magicdashboard/sdk/widget';
-import type { Binding, Dashboard, Frame, DashboardId, DomainEvent, PresentRequest, ProviderId, Snapshot, SnapshotKey, ThemeToken, WidgetInstance } from '@magicdashboard/types';
+import type { Binding, Dashboard, DisplayFailure, Frame, DashboardId, DomainEvent, PresentRequest, ProviderId, Snapshot, SnapshotKey, ThemeToken, WidgetInstance } from '@magicdashboard/types';
 import { decode } from 'fast-png';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -110,6 +110,8 @@ type HarnessOptions = {
   newRenderId?: () => string;
   /** The first `timers.after()` throws. */
   failFirstTimer?: boolean;
+  /** The `failureOf` of the device (card 2.14). */
+  failureOf?: (error: unknown) => DisplayFailure;
 };
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -131,6 +133,9 @@ const harness = async (options: HarnessOptions = {}) => {
   });
   const events: DomainEvent[] = [];
   for (const type of ['refresh.scheduled', 'refresh.completed', 'refresh.failed'] as const) bus.subscribe(type, (event) => void events.push(event));
+  /** `render.finished`, `present.finished` and the `refresh.*` results, in the order of the bus (card 2.14). */
+  const measured: DomainEvent[] = [];
+  for (const type of ['render.finished', 'present.finished', 'refresh.completed', 'refresh.failed'] as const) bus.subscribe(type, (event) => void measured.push(event));
   const chunks: string[] = [];
   const logger = createLogger({ clock, level: 'trace', destination: { write: (chunk: string) => void chunks.push(chunk) } });
   const logLines = () =>
@@ -190,7 +195,11 @@ const harness = async (options: HarnessOptions = {}) => {
 
   let renderIds = 0;
   const coordinator = createCoordinator({
-    device: { profile: options.toPalette === undefined ? device.profile : { ...device.profile, toPalette: options.toPalette }, adapter },
+    device: {
+      profile: options.toPalette === undefined ? device.profile : { ...device.profile, toPalette: options.toPalette },
+      adapter,
+      ...(options.failureOf === undefined ? {} : { failureOf: options.failureOf }),
+    },
     clock,
     timers: coordinatorTimers,
     bus,
@@ -232,7 +241,7 @@ const harness = async (options: HarnessOptions = {}) => {
     return { data: image.data as Uint8Array, pixel };
   };
 
-  return { clock, timers, bus, events, logLines, store, settings, setPrice, coordinator, calls, presents, run, flush, publish, png };
+  return { clock, timers, bus, events, measured, logLines, store, settings, setPrice, coordinator, calls, presents, run, flush, publish, png };
 };
 
 const scheduled = (events: DomainEvent[]) => events.filter((event) => event.type === 'refresh.scheduled');
@@ -691,5 +700,61 @@ describe('refresh coordinator executor', () => {
     await h.run(1 * S);
     expect(h.presents()).toEqual([10 * S, 11 * S]);
     expect(h.coordinator.lastPresentedFrame()).toBeNull();
+  });
+
+  it('publishes the monotonic duration of each render and present before its refresh result (card 2.14)', async () => {
+    const h = await harness({
+      present: async (request, write) => {
+        // The panel takes 25 s (the HAT (E) helper takes about this time).
+        h.clock.advanceMonotonic(25 * S);
+        await write(request);
+      },
+    });
+    h.setPrice(150);
+    await h.coordinator.start();
+    await h.run(10 * S);
+    expect(h.measured.map((event) => event.type)).toEqual(['render.finished', 'present.finished', 'refresh.completed']);
+    expect(h.measured[0]).toMatchObject({ type: 'render.finished', ok: true });
+    expect(h.measured[1]).toEqual({ type: 'present.finished', ok: true, durationMs: 25 * S, failure: null });
+  });
+
+  it('a failed present gives the kind and the code of failureOf of the device, never the text of the error (card 2.14)', async () => {
+    let failures = 1;
+    const h = await harness({
+      present: async (request, write) => {
+        if (failures-- > 0) throw new Error(`BUSY timeout, token=${SECRET}`);
+        await write(request);
+      },
+      failureOf: (error) => ({ kind: error instanceof Error && error.message.startsWith('BUSY') ? 'busy' : 'other', code: 'timeout' }),
+    });
+    h.setPrice(150);
+    await h.coordinator.start();
+    await h.run(10 * S);
+    expect(h.measured).toContainEqual({ type: 'present.finished', ok: false, durationMs: 0, failure: { kind: 'busy', code: 'timeout' } });
+    expect(JSON.stringify(h.measured)).not.toContain(SECRET);
+  });
+
+  it('a failureOf that throws gives other/unknown (card 2.14)', async () => {
+    const h = await harness({
+      present: async () => {
+        throw new Error('write failed');
+      },
+      failureOf: () => {
+        throw new Error('classifier failed');
+      },
+    });
+    h.setPrice(150);
+    await h.coordinator.start();
+    await h.run(10 * S);
+    expect(h.measured).toContainEqual({ type: 'present.finished', ok: false, durationMs: 0, failure: { kind: 'other', code: 'unknown' } });
+  });
+
+  it('a failed render gives render.finished with ok false before refresh.failed (card 2.14)', async () => {
+    const broken = await harness();
+    await broken.coordinator.start();
+    await broken.store.dashboards.delete('a' as DashboardId);
+    await broken.run(10 * S);
+    expect(broken.measured.map((event) => event.type)).toEqual(['render.finished', 'refresh.failed']);
+    expect(broken.measured[0]).toMatchObject({ type: 'render.finished', ok: false });
   });
 });

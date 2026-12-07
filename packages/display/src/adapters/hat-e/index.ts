@@ -1,7 +1,7 @@
 import { access, constants } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import type { IndexedFrame, PresentRequest } from '@magicdashboard/types';
+import type { DisplayFailure, DisplayFailureKind, IndexedFrame, PresentRequest } from '@magicdashboard/types';
 
 import { hatE } from '../../hat-e/profile.js';
 import type { DisplayAdapter, DisplayDevice } from '../../profile.js';
@@ -178,8 +178,35 @@ export const createHatEAdapter = (options: HatEAdapterOptions = {}): DisplayAdap
   };
 };
 
+/**
+ * The metric kind of each failure of the helper (card 2.14) [PROPOSED, ADR-0018, row "Health and
+ * metrics"]: `busy` for the BUSY line, `spi` for the driver, the GPIO and SPI devices, the init and
+ * the transfer, `other` for the helper process itself (arguments, start, signals, PWR).
+ */
+const FAILURE_KINDS: Readonly<Record<HatEFailure, DisplayFailureKind>> = {
+  timeout: 'busy',
+  'busy-never-low': 'busy',
+  'driver-unavailable': 'spi',
+  'init-failed': 'spi',
+  'refresh-failed': 'spi',
+  usage: 'other',
+  'bad-input': 'other',
+  terminated: 'other',
+  'stopped-during-load': 'other',
+  'power-not-cut': 'other',
+  'modules-missing': 'other',
+  crashed: 'other',
+  killed: 'other',
+  'start-failed': 'other',
+};
+
+/** The kind and the code of an error of the HAT (E) adapter: the `failure` of a helper error, else `other`/`unknown`. */
+export const hatEFailureOf = (error: unknown): DisplayFailure =>
+  error instanceof HatEHelperError ? { kind: FAILURE_KINDS[error.failure], code: error.failure } : { kind: 'other', code: 'unknown' };
+
 /** The HAT (E) device: the pure profile `hatE` and the helper adapter (ADR-0012, ADR-0021). */
 export const hatEDevice = (options: HatEAdapterOptions = {}): DisplayDevice<IndexedFrame> => ({
   profile: hatE,
   adapter: createHatEAdapter(options),
+  failureOf: hatEFailureOf,
 });

@@ -19,4 +19,4 @@ export type { Clock } from './clock.js';
 export type { DisplayCapabilities, PresentRequest, RefreshPolicy } from './display.js';
 export { commandSchema } from './commands.js';
 export type { Command, CommandSource, RedactedCommand } from './commands.js';
-export type { DomainEvent } from './events.js';
+export type { DisplayFailure, DisplayFailureKind, DomainEvent } from './events.js';

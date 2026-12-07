@@ -51,6 +51,12 @@ export type SnapshotStore = {
    * fails, the snapshot stays in memory, the events are published, and the promise rejects.
    */
   record(outcome: RequestOutcome): Promise<RecordResult>;
+  /**
+   * Stale as `toSlotState` sees it (card 2.14, for `GET /api/health`): the key has a `lastError`, a
+   * `snapshot.stale` with no success after it, or (with a synced clock) an age over `maxAgeMs`.
+   * `false` for a key with no snapshot.
+   */
+  isStale(key: SnapshotKey): boolean;
   /** Sets the stale timers again, for example after a change of the dashboards (`maxAgeMsOf`). */
   rescheduleStaleTimers(): void;
   /**
@@ -258,6 +264,10 @@ export function createSnapshotStore(options: SnapshotStoreOptions): SnapshotStor
       arm(key);
       const { written } = await saving;
       return { status: 'saved', written };
+    },
+    isStale: (key) => {
+      const snapshot = repository.get(key);
+      return snapshot !== undefined && isStale(snapshot);
     },
     rescheduleStaleTimers,
     stop() {

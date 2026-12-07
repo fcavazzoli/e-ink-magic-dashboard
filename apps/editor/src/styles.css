@@ -93,6 +93,47 @@ a {
   margin: 0.25rem 0;
 }
 
+/* --- Health and metrics (card 2.14) --- */
+
+.device-health {
+  margin: 1.5rem 0;
+}
+
+.device-health table {
+  width: 100%;
+  margin: 0.75rem 0;
+  border-collapse: collapse;
+}
+
+.device-health caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 0.25rem;
+}
+
+.device-health th,
+.device-health td {
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid #e5e5ea;
+  text-align: left;
+}
+
+/* The status is also text: the color only helps. */
+.health-ok {
+  color: #1a7f37;
+}
+
+.health-degraded,
+.health-starting,
+.health-stopping {
+  color: #9a6700;
+}
+
+.health-down {
+  color: #cf222e;
+  font-weight: 600;
+}
+
 /* --- Device controls (card 1.34) --- */
 
 .device-controls {

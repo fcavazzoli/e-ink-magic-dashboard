@@ -132,11 +132,51 @@ describe('GET /api/health', () => {
     const h = await make({ start: false });
     const before = await call(h.server, 'GET', '/api/health');
     expect(before.statusCode).toBe(503);
-    expect(before.json()).toEqual({ status: 'starting' });
+    expect(before.json()).toMatchObject({ status: 'starting', areas: { server: { status: 'starting' }, display: { status: 'starting', state: 'BOOTING' } } });
     await h.server.start();
     const after = await call(h.server, 'GET', '/api/health');
     expect(after.statusCode).toBe(200);
-    expect(after.json()).toEqual({ status: 'ok' });
+    // The liveness shape of update.sh and of the artifact check stays (card 2.14).
+    expect(after.json()).toMatchObject({ status: 'ok' });
+  });
+
+  it('shows a separate status for each area, the last update of each slot and the render and refresh metrics (card 2.14)', async () => {
+    let online = true;
+    const clock = createFakeClock({ wall: WALL, bootId: 'boot-health' });
+    const timers = createFakeTimers(clock);
+    const server = await createServer({ config: configOf(), clock, timers, random: () => 0, logLevel: 'silent', widgetsDir, network: { isOnline: () => online } });
+    open.push(server);
+    await server.start();
+    await flush(server);
+    // The coalescing window of the first refresh (10 s), then the render and the present.
+    for (let second = 0; second < 15; second += 1) {
+      timers.advance(S);
+      await flush(server);
+    }
+    const response = await call(server, 'GET', '/api/health');
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as {
+      status: string;
+      areas: Record<string, { status: string }>;
+      slots: { key: string; status: string; lastUpdateAt: string | null }[];
+      metrics: { render: { count: number; failures: number }; refresh: { count: number; failures: number }; displayFailures: Record<string, number> };
+    };
+    expect(body.status).toBe('ok');
+    expect(Object.keys(body.areas).sort()).toEqual(['display', 'network', 'providers', 'server']);
+    expect(body.areas['network']?.status).toBe('ok');
+    expect(body.areas['display']).toMatchObject({ status: 'ok', state: 'IDLE', lastRefresh: { ok: true, reason: null } });
+    // The welcome dashboard has slots (the system provider): each one ok, with its last update.
+    expect(body.slots.length).toBeGreaterThan(0);
+    for (const slot of body.slots) expect(slot).toMatchObject({ status: 'ok', lastUpdateAt: WALL });
+    expect(body.metrics.render).toMatchObject({ count: 1, failures: 0 });
+    expect(body.metrics.refresh).toMatchObject({ count: 1, failures: 0 });
+    expect(body.metrics.displayFailures).toEqual({ busy: 0, spi: 0, other: 0, sleep: 0 });
+
+    // An offline network shows in its area; the liveness stays 200.
+    online = false;
+    const offline = await call(server, 'GET', '/api/health');
+    expect(offline.statusCode).toBe(200);
+    expect(offline.json()).toMatchObject({ status: 'ok', areas: { network: { status: 'down', online: false } } });
   });
 });
 
