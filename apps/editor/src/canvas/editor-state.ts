@@ -2,7 +2,7 @@ import type { AnyWidget } from '@magicdashboard/sdk/widget';
 import type { Dashboard } from '@magicdashboard/types';
 
 import type { ProviderEntry } from '../providers/provider-options';
-import { addInstance, fromDashboard, moveInstance, removeInstance, resizeInstance, setConfig, setLayer, setProvider, setQuery, type EditorDocument } from './document';
+import { addInstance, fromDashboard, moveInstance, removeInstance, resizeInstance, setConfig, setLayer, setProvider, setQuery, withRealProviders, type EditorDocument } from './document';
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from './history';
 
 /**
@@ -33,6 +33,8 @@ export type EditorAction =
   | { readonly type: 'query'; readonly key: string; readonly slot: string; readonly index: number | null; readonly query: Record<string, unknown> }
   /** A different provider for the binding of a slot; `index` as for `query` (card 1.31). */
   | { readonly type: 'provider'; readonly key: string; readonly slot: string; readonly index: number | null; readonly providerId: string }
+  /** Each binding to an example provider goes to a real provider of its capability, when the server has one. */
+  | { readonly type: 'realData'; readonly providers: readonly ProviderEntry[] | null }
   | { readonly type: 'select'; readonly key: string | null }
   | { readonly type: 'undo' }
   | { readonly type: 'redo' }
@@ -82,6 +84,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return change(state, setQuery(document, action.key, action.slot, action.index, action.query));
     case 'provider':
       return change(state, setProvider(document, action.key, action.slot, action.index, action.providerId));
+    case 'realData':
+      return change(state, withRealProviders(document, action.providers));
     case 'remove': {
       const next = change(state, removeInstance(document, action.key));
       return next.selected === action.key ? { ...next, selected: null } : next;

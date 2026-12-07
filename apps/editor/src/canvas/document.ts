@@ -289,3 +289,41 @@ export const setProvider = (document: EditorDocument, key: string, slot: string,
     if (index !== null || current.providerId === providerId) return instance;
     return { ...instance, bindings: { ...instance.bindings, [slot]: withProvider(current, providerId) } };
   });
+
+/** `true` for an example provider (`mock:<capability>` or `mock:<capability>:<variant>`): it shows fixed example data, also on the panel. */
+export const isMockProvider = (providerId: string): boolean => providerId.startsWith('mock:');
+
+type WithBindings = { readonly bindings: WidgetInstanceInput['bindings'] };
+
+const boundItems = (instance: WithBindings): BoundItem[] =>
+  Object.values(instance.bindings).flatMap((binding) => (binding === undefined || binding === null ? [] : Array.isArray(binding) ? binding : [binding as BoundItem]));
+
+/** The real provider that replaces the example provider of `binding`; `null` when the binding is real or no real provider fits. */
+const realProviderFor = (binding: BoundItem, providers: readonly ProviderEntry[] | null): string | null =>
+  isMockProvider(binding.providerId) ? defaultProviderOf(binding.providerId.split(':')[1] ?? '', providers) : null;
+
+/** The number of widget instances with at least one binding to an example provider. */
+export const exampleDataCount = (widgets: readonly WithBindings[]): number =>
+  widgets.filter((instance) => boundItems(instance).some((binding) => isMockProvider(binding.providerId))).length;
+
+/**
+ * Each binding to an example provider goes to the real provider of its capability that needs no
+ * credential (`defaultProviderOf`), with the same query. A binding with no such provider stays.
+ * The same document when nothing changes.
+ */
+export const withRealProviders = (document: EditorDocument, providers: readonly ProviderEntry[] | null): EditorDocument => {
+  const swap = (binding: BoundItem): BoundItem => {
+    const real = realProviderFor(binding, providers);
+    return real === null ? binding : withProvider(binding, real);
+  };
+  let changed = false;
+  const widgets = document.widgets.map((instance) => {
+    if (!boundItems(instance).some((binding) => realProviderFor(binding, providers) !== null)) return instance;
+    changed = true;
+    const bindings = Object.fromEntries(
+      Object.entries(instance.bindings).map(([slot, binding]) => [slot, binding === undefined || binding === null ? binding : Array.isArray(binding) ? binding.map(swap) : swap(binding as BoundItem)]),
+    );
+    return { ...instance, bindings: bindings as DraftInstance['bindings'] };
+  });
+  return changed ? { ...document, widgets } : document;
+};

@@ -191,3 +191,14 @@ describe('the provider of a slot (card 1.31)', () => {
     expect(editorReducer(start, { type: 'provider', key: 'i-1', slot: 'quote', index: null, providerId: 'mock:market.quote' })).toBe(start);
   });
 });
+
+describe('use real data', () => {
+  it('is one change: the dashboard has unsaved changes, and one undo gives the example data back', () => {
+    const coinbase = { id: 'coinbase', name: { es: 'Coinbase', en: 'Coinbase' }, auth: { kind: 'none' }, capabilities: ['market.quote'] } as const;
+    const added = run({ type: 'add', widget: price }, { type: 'saved', dashboard: { ...dashboard, widgets: [] } }, { type: 'add', widget: price });
+    const real = editorReducer(added, { type: 'realData', providers: [coinbase] });
+    expect(real.history.present.widgets[0]?.bindings['quote']).toMatchObject({ providerId: 'coinbase' });
+    expect(isDirty(real)).toBe(true);
+    expect(editorReducer(real, { type: 'undo' }).history.present.widgets[0]?.bindings['quote']).toMatchObject({ providerId: 'mock:market.quote' });
+  });
+});

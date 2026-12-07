@@ -945,3 +945,39 @@ button.danger.primary:hover:not(:disabled) {
 .preview-outdated {
   opacity: 0.5;
 }
+
+/* --- Example data warning: MUI Alert (standard, warning) and Chip (small) --- */
+
+.example-data-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--md-radius);
+  background: var(--md-warning-bg);
+  color: var(--md-warning-text);
+}
+
+.example-data-banner p {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  margin-left: 0.5rem;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  vertical-align: middle;
+}
+
+.chip-warning {
+  background: var(--md-warning-bg);
+  color: var(--md-warning-text);
+  box-shadow: inset 0 0 0 1px var(--md-warning);
+}

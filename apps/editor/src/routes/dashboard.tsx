@@ -10,6 +10,7 @@ import { browserRenderContext } from '../clock';
 import { Canvas } from '../canvas/canvas';
 import { serverDataOf, waitsForServer, type DashboardDataResponse } from '../canvas/data-states';
 import { DashboardEditorProvider, useDashboardEditor } from '../canvas/editor-context';
+import { ExampleDataBanner } from '../canvas/example-data-banner';
 import { Inspector } from '../canvas/inspector';
 import { Toolbar } from '../canvas/toolbar';
 import { UnsavedChangesGuard } from '../canvas/unsaved-changes';
@@ -57,6 +58,7 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
     >
       <DataRecheck path={dataPath} answer={data} failed={data.status === 'error' && isTransient(data.error)} />
       <Toolbar />
+      <ExampleDataBanner />
       <UnsavedChangesGuard />
       <div className="editor-body">
         <Canvas />

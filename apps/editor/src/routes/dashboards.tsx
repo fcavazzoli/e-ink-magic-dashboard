@@ -6,6 +6,7 @@ import type { ApiError } from '../api/api-client';
 import { useApiClient, useResource } from '../api/api-context';
 import { ApiErrorMessage, ResourceStatus } from '../api/resource-status';
 import type { DashboardsResponse } from '../api/types';
+import { exampleDataCount } from '../canvas/document';
 import { DeleteDashboard } from './delete-dashboard';
 
 /** Makes an empty dashboard (`POST /api/dashboards`; the server gives the id) and opens it. */
@@ -59,6 +60,7 @@ export function DashboardList() {
                   {dashboard.widgets.length === 1 ? '1 widget' : `${dashboard.widgets.length} widgets`}
                   {dashboard.id === dashboards.data.activeDashboardId ? ' · active' : ''}
                 </span>
+                {exampleDataCount(dashboard.widgets) === 0 ? null : <span className="chip chip-warning">Example data</span>}
               </span>
               <DeleteDashboard id={dashboard.id} name={dashboard.name} />
             </li>

@@ -3,7 +3,7 @@ import { registry } from '@magicdashboard/widgets';
 import { describe, expect, it } from 'vitest';
 
 import type { ProviderEntry } from '../providers/provider-options';
-import { addInstance, fromDashboard, moveInstance, placeFor, resizeInstance, setConfig, setLayer, setQuery, spansOf, toWriteBody } from './document';
+import { addInstance, exampleDataCount, fromDashboard, moveInstance, placeFor, resizeInstance, setConfig, setLayer, setProvider, setQuery, spansOf, toWriteBody, withRealProviders } from './document';
 
 const price = registry.get('price')!;
 
@@ -156,5 +156,37 @@ describe('configuration and query changes (card 1.30)', () => {
     expect(setConfig(document, 'new-1', { changeWindow: '24h' })).toBe(document);
     expect(setQuery(document, 'new-1', 'quote', null, { currency: 'USD', symbol: 'BTC' })).toBe(document);
     expect(setQuery(document, 'new-1', 'missing', null, { symbol: 'ETH' })).toBe(document);
+  });
+});
+
+describe('a dashboard with example data', () => {
+  const coinbase: ProviderEntry = { id: 'coinbase', name: { es: 'Coinbase', en: 'Coinbase' }, auth: { kind: 'none' }, capabilities: ['market.quote'] };
+  const eth = () => setQuery(addInstance(withPrice(), price, 'new-2'), 'new-2', 'quote', null, { symbol: 'ETH', currency: 'USD' });
+
+  it('counts each widget that shows example data', () => {
+    expect(exampleDataCount(eth().widgets)).toBe(2);
+    expect(exampleDataCount(addInstance(fromDashboard(empty), price, 'new-1', [coinbase]).widgets)).toBe(0);
+  });
+
+  it('with "use real data", gets the real provider and keeps each query, so the ETH widget shows ETH', () => {
+    const real = withRealProviders(eth(), [coinbase]);
+    expect(real.widgets.map((instance) => instance.bindings['quote'])).toEqual([
+      { providerId: 'coinbase', query: { symbol: 'BTC', currency: 'USD' } },
+      { providerId: 'coinbase', query: { symbol: 'ETH', currency: 'USD' } },
+    ]);
+    expect(exampleDataCount(real.widgets)).toBe(0);
+  });
+
+  it('with "use real data", also replaces a variant of the example provider (minimal, error, slow)', () => {
+    const minimal = setProvider(withPrice(), 'new-1', 'quote', null, 'mock:market.quote:minimal');
+    expect(exampleDataCount(minimal.widgets)).toBe(1);
+    expect(withRealProviders(minimal, [coinbase]).widgets[0]?.bindings['quote']).toMatchObject({ providerId: 'coinbase' });
+  });
+
+  it('stays the same when no real provider without a credential gives the capability', () => {
+    const document = eth();
+    const keyed: ProviderEntry = { ...coinbase, id: 'keyed', auth: { kind: 'apiKey', optional: false } };
+    expect(withRealProviders(document, [keyed])).toBe(document);
+    expect(withRealProviders(document, null)).toBe(document);
   });
 });

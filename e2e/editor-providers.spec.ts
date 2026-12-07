@@ -156,3 +156,34 @@ test('a provider with a mandatory credential shows as disabled, with the reason,
   await expect(data.getByText('Bearer example: Needs a sign-in token. Connections are not available yet (ADR-0006 is pending).')).toBeVisible();
   await expect(data.getByLabel('Provider')).toHaveValue('mock:market.quote');
 });
+
+test('a dashboard with example data: a chip in the list, a warning in the editor, and "Use real data" binds the real provider', async ({ page }) => {
+  const violations = await recordCspViolations(page);
+  const dashboardPath = await newDashboardWithPrice(page, 'Old prices');
+  const provider = page.getByRole('region', { name: 'Data' }).getByLabel('Provider');
+  const warning = page.getByRole('note', { name: 'Example data' });
+  await expect(warning).toHaveCount(0);
+
+  // A dashboard that was saved with an example provider, as before the default binding changed.
+  await provider.selectOption('mock:market.quote:minimal');
+  await expect(warning).toContainText('1 widget shows example data, not real data.');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Saved');
+
+  await page.goto(`http://localhost:${port}/`);
+  const row = page.getByRole('listitem').filter({ hasText: 'Old prices' });
+  await expect(row.getByText('Example data')).toBeVisible();
+  await row.getByRole('link', { name: 'Old prices' }).click();
+
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button', { name: 'Use real data' }).click();
+  await expect(warning).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Saved');
+
+  const saved = await getJson<{ widgets: { bindings: Record<string, { providerId: string }> }[] }>(page, dashboardPath);
+  expect(saved.widgets.map((instance) => instance.bindings['quote']?.providerId)).toEqual(['coinbase']);
+  await page.goto(`http://localhost:${port}/`);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Old prices' }).getByText('Example data')).toHaveCount(0);
+  expect(await violations()).toEqual([]);
+});
