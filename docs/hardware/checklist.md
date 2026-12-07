@@ -11,6 +11,7 @@ Manual checks on the Raspberry Pi that tests on the PC cannot do. Card 3.3 of th
 | 5 | The server with the profile `hat-e` shows the active dashboard on the panel (card 3.4, scenario 2 on the HAT (E), [ADR-0020](../adr/0020-e-ink-hat-e-is-the-mvp-display.md)). **Status: partly done (2026-12-06, tano).** `update.sh` updated the Pi from `magicdashboard-0.0.0-6e2117b09531-armv7` to `magicdashboard-0.0.0-749c09db6b77-armv7` (exit 0); the start-up checks passed (`devices ok`, helper `check` exit 0); with `"profile": "hat-e"` the service started (`{"status":"ok"}`), the coordinator started with the `welcome` dashboard, and its first refresh took 34.9 s (`present started` 00:24:19Z, `present done` 00:24:54Z, then `display asleep`); after tano activated a new dashboard (two price widgets with mock data and a device status widget), the panel showed it (photo seen by the agent, not in the repo). Not recorded yet: the comparison with the `hat-e` preview of the editor, and the 180 s check with `/api/commands`. Do items 3 and 4 first, and install a release with card 3.4 with `update.sh` (item 3) while the profile is still `file` | Do the steps in [Server with the profile hat-e](#server-with-the-profile-hat-e) | The service starts (`/api/health` gives `200`) and the journal has `display: the HAT (E) panel through the Python helper` and no `The server did not start`; the first refresh comes at most 180 s after the last refresh of the panel (plus the 10 s window and about 35 s for the refresh); the panel shows the active dashboard and it is equal to the `hat-e` preview of that dashboard in the editor (and to `frame.png`); each `present done` is followed by `display asleep`; two refreshes are always 180 s or more apart; with `profile: "file"` again, the panel does not change and the server writes `frame.png` again | 3.4 |
 | 6 | systemd keeps the server running and stops it in order (card 2.2): a killed server restarts, a server without watchdog pings restarts, a stop during a refresh leaves the panel asleep with a complete image, the memory limit applies and the journal has a size limit. The container part passes with `pnpm install:check` (steps 6 to 9). Do items 3 and 5 first, and install a release with card 2.2 with `update.sh` (item 3) | Do the steps in [systemd on the Pi](#systemd-on-the-pi) | `cgroup.controllers` lists `memory` and `memory.max` of the service is `536870912`; `WatchdogTimestamp` moves and `NRestarts` does not change in 1 min; after `kill -KILL`, no new `MainPID` for 180 s, then a new `MainPID` and `/api/health` `200`; after `kill -STOP`, the journal has `Watchdog timeout`, and a new `MainPID` comes about 255 s after the stop (60 s + 15 s + 180 s), and `/api/health` gives `200` again; a `systemctl stop` in the middle of a refresh takes until the refresh ends, the journal has `present done` and `display asleep` before `server stopped`, the panel shows the complete image, and `ExecMainStatus` is `0`; `journalctl --disk-usage` is at most 64 MB (or 16 MB without a persistent journal) | 2.2 |
 | 7 | The network monitor sees a loss of the route to the router and its return, the scheduler makes no provider request while offline, and requests the expired data with jitter when the network comes back (card 2.4, [ADR-0018](../adr/0018-phase-1-implementation-defaults.md) row "Network monitor"). **Status: not done.** | The steps in [Network monitor](#network-monitor) | The journal shows `network monitor started` with `"online":true`; about 10 to 15 s after the route is removed, `network changed` with `"online":false`; no `provider request started` of a provider other than `system` between the two `network changed` lines; about 10 to 15 s after the route comes back, `network changed` with `"online":true`, then (if the active dashboard has expired data of a network provider) `provider request started` 0 to 30 s later; SSH stays open | 2.4 |
+| 8 | The server waits for the time sync of systemd-timesyncd: no provider request before it, requests after it (card 2.3) | The steps in [Time sync on the Pi](#time-sync-on-the-pi) | Before the sync: the log has `the wall-clock time is not synced` and no `time synced`. After the marker is there: one `time synced` line, at most 5 s after the marker time, then requests of the providers. With a clock that was synced before the start: no `not synced` line | 2.3 |
 
 ## Artifact on the Pi
 
@@ -281,3 +282,37 @@ journalctl -u magicdashboard --since '-30 min' --no-pager | grep -e 'network cha
 To stop the test early: `sudo systemctl stop magicdashboard-offline-test` (the trap adds the route again; check with `ip -4 route show default`). If the route does not come back, a restart of the network or of the Pi restores it: `sudo systemctl restart NetworkManager` (Raspberry Pi OS with NetworkManager) or `sudo reboot`.
 
 Write the result and the date in item 7.
+
+## Time sync on the Pi
+
+The steps of item 8 (card 2.3, [ADR-0018](../adr/0018-phase-1-implementation-defaults.md), rows "Time sync source" and "Time sync wiring"). The server reads the marker file of systemd-timesyncd. Run the commands in an SSH session on the Pi, with a release of card 2.3 or later installed.
+
+1. Make sure that the Pi uses systemd-timesyncd and that the user `magicdashboard` can see the marker:
+
+```bash
+systemctl is-active systemd-timesyncd                  # active
+timedatectl show -p NTPSynchronized --value            # yes
+ls -l --time-style=full-iso /run/systemd/timesync/synchronized
+sudo -u magicdashboard test -e /run/systemd/timesync/synchronized && echo marker-visible
+```
+
+2. Normal start (the clock was synced before the start): restart the server and read the journal. There is no line `the wall-clock time is not synced`:
+
+```bash
+sudo systemctl restart magicdashboard
+sleep 20 && journalctl -u magicdashboard --since '-1 min' --no-pager | grep -e 'not synced' -e 'time synced' -e 'server started'
+```
+
+3. Start before the sync: stop the time sync, remove the marker, start the server, wait 60 s, then start the time sync again. The marker comes back after the next sync (this needs the network):
+
+```bash
+sudo systemctl stop systemd-timesyncd
+sudo rm -f /run/systemd/timesync/synchronized
+sudo systemctl restart magicdashboard
+sleep 60 && journalctl -u magicdashboard --since '-2 min' --no-pager | grep -e 'not synced' -e 'time synced' -e 'jobId' | head -20
+sudo systemctl start systemd-timesyncd
+sleep 30 && ls -l --time-style=full-iso /run/systemd/timesync/synchronized
+journalctl -u magicdashboard --since '-2 min' --no-pager | grep -e 'time synced' -e 'jobId' | head -20
+```
+
+Expected: before `systemctl start systemd-timesyncd`, the line `the wall-clock time is not synced` and no request line of a provider that needs the network (the system provider of the status and welcome dashboards still runs). After it, one line `time synced` (its time is at most 5 s after the time of the marker), then the requests start. Write the result and the date in item 8.
