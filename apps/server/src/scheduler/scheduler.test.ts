@@ -15,7 +15,7 @@ import { createQuotaGates, type QuotaGates } from '../quota/quota-gates.js';
 import { createSnapshotStore, type SnapshotStore } from '../snapshots/snapshot-store.js';
 import type { QuotaCount, QuotaCounterRepository, SnapshotRepository } from '../store/repositories.js';
 import { QUOTA_MONTH_MS, SCHEDULER_MARGIN_EXTRA_MS } from './plan.js';
-import { SCHEDULER_JITTER_MS, createScheduler, type Scheduler } from './scheduler.js';
+import { SCHEDULER_JITTER_MS, SCHEDULER_MAX_RETRY_AFTER_MS, createScheduler, type Scheduler } from './scheduler.js';
 
 const MIN = 60_000;
 const empty = () => ({ type: 'div', props: { style: { display: 'flex' } }, key: null });
@@ -695,5 +695,46 @@ describe('scheduler: Retry-After and quota (card 2.7)', () => {
     expect(device.events.some((event) => event.type === 'snapshot.updated')).toBe(true);
     expect(device.store.get(keyOf('BTC'))?.lastError ?? null).toBeNull();
     expect(device.store.get(keyOf('ETH'))?.lastError ?? null).toBeNull();
+  });
+
+  it('a Retry-After of one year makes the key wait at most SCHEDULER_MAX_RETRY_AFTER_MS', async () => {
+    let answers = 0;
+    const device = startDevice({
+      dashboards: [dashboard('a', instance('price', 'BTC'))],
+      active: 'a',
+      answer: () => (answers++ === 0 ? { status: 429, headers: { 'retry-after': String(365 * 24 * 3600) } } : { status: 200, headers: {} }),
+      quotaGates: gatesFor,
+      retry: { random: () => 0 },
+    });
+    device.scheduler.start();
+    await device.run(SCHEDULER_JITTER_MS);
+    expect(answers).toBe(1);
+    // The first request was at 15 s; now is 30 s.
+    await device.run(SCHEDULER_MAX_RETRY_AFTER_MS - 16_000, undefined, 60 * MIN);
+    expect(answers).toBe(1);
+    await device.run(2_000);
+    expect(answers).toBe(2);
+  });
+
+  it('stop() aborts a request that waits for its backoff: settled() resolves, no new attempt, and nothing is recorded', async () => {
+    let answers = 0;
+    const device = startDevice({
+      dashboards: [dashboard('a', instance('price', 'BTC'))],
+      active: 'a',
+      random: () => 0,
+      answer: () => (answers++, { status: 503, headers: {} }),
+      quotaGates: gatesFor,
+      retry: { random: () => 0 },
+    });
+    device.scheduler.start();
+    device.timers.advance(0);
+    for (let i = 0; i < 5; i++) await tick();
+    expect(answers).toBe(1);
+    device.scheduler.stop();
+    await device.scheduler.settled();
+    device.timers.advance(60_000);
+    for (let i = 0; i < 5; i++) await tick();
+    expect(answers).toBe(1);
+    expect(device.store.get(keyOf('BTC'))).toBeUndefined();
   });
 });

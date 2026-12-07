@@ -12,7 +12,7 @@ export { PROVIDER_TIMEOUT_MS, runProvider } from './run.js';
 export type { ProviderResult, RunProviderOptions } from './run.js';
 export { unlimitedQuota } from './quota.js';
 export type { QuotaDecision, QuotaGate } from './quota.js';
-export { isRetryable, parseRetryAfter, PROVIDER_BACKOFF_INITIAL_MS, PROVIDER_BACKOFF_MAX_MS, PROVIDER_RETRIES, PROVIDER_RETRY_AFTER_CAP_MS } from './retry.js';
+export { isRetryable, parseRetryAfter, PROVIDER_BACKOFF_INITIAL_MS, PROVIDER_BACKOFF_MAX_MS, PROVIDER_RETRIES, PROVIDER_RETRY_AFTER_CAP_MS, PROVIDER_RETRY_AFTER_MARGIN_MS } from './retry.js';
 export type { RetryOptions } from './retry.js';
 export { systemTimers } from './timers.js';
 export type { Timers } from './timers.js';

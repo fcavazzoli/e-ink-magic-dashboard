@@ -13,7 +13,7 @@ import { createFakeTimers } from '../clock/fake-timers.js';
 import { createLogger } from '../logger/logger.js';
 import type { StoreFs } from '../store/atomic-file.js';
 import { STORE_FILES, openJsonStore } from '../store/json-store.js';
-import { createQuotaGates, quotaGroupOf } from './quota-gates.js';
+import { QUOTA_MAX_BLOCK_MS, createQuotaGates, quotaGroupOf } from './quota-gates.js';
 
 let dataDir: string;
 
@@ -129,6 +129,19 @@ describe('quota gates (card 2.7)', () => {
     expect(counter.requests).toBe(3);
   });
 
+  it('a saved month more than one month after the clock (a wrong time source) does not stop the provider for months', async () => {
+    const clock = createFakeClock({ wall: '2027-06-10T00:00:00Z' });
+    const process = await startProcess(clock);
+    const { client, counter } = countingClient();
+    for (let i = 0; i < 3; i++) await runOnce(process, client);
+    expect(counter.requests).toBe(3);
+
+    // The clock comes back from the wrong jump to the real month: the count starts again.
+    clock.setWall('2026-12-10T00:00:00Z');
+    expect(await runOnce(process, client)).toMatchObject({ ok: true });
+    expect(process.store.quotaCounters.get(quotaGroupOf(providerId, undefined))).toEqual({ month: '2026-12', used: 1 });
+  });
+
   it('two requests at the same time with one unit left: only one reaches the network', async () => {
     const process = await startProcess();
     const { client, counter } = countingClient();
@@ -192,6 +205,15 @@ describe('quota gates (card 2.7)', () => {
     expect((await other.take()).ok).toBe(true);
     process.clock.advanceMonotonic(30_000);
     expect((await gateB.take()).ok).toBe(true);
+  });
+
+  it('a Retry-After of one year blocks the gate for at most QUOTA_MAX_BLOCK_MS', async () => {
+    const process = await startProcess();
+    const gate = process.gates.gateFor('shared' as ProviderId, undefined, {});
+    gate.blockFor(365 * 24 * 60 * 60 * 1000);
+    expect(await gate.take()).toEqual({ ok: false, retryAfterMs: QUOTA_MAX_BLOCK_MS });
+    process.clock.advanceMonotonic(QUOTA_MAX_BLOCK_MS);
+    expect((await gate.take()).ok).toBe(true);
   });
 
   it('a store of format 1 without the counter file opens with no count', async () => {

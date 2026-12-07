@@ -6,8 +6,8 @@ import type { AnyProvider, FetchHandler } from './define.js';
 import { ProviderError, slotError, toSlotError } from './errors.js';
 import { providerHttp, QuotaRefusedError, type AbortSignalLike, type HttpClient } from './http.js';
 import { unlimitedQuota, type QuotaGate } from './quota.js';
-import { backoffOf, isRetryable, PROVIDER_RETRIES, PROVIDER_RETRY_AFTER_CAP_MS, type RetryOptions } from './retry.js';
-import type { Timers } from './timers.js';
+import { backoffOf, isRetryable, PROVIDER_RETRIES, PROVIDER_RETRY_AFTER_CAP_MS, PROVIDER_RETRY_AFTER_MARGIN_MS, type RetryOptions } from './retry.js';
+import { wait, type Timers } from './timers.js';
 
 /** A request that takes more than 10 s fails with `timeout`. With retries, the limit is for each attempt [PROPOSED, ADR-0018]. */
 export const PROVIDER_TIMEOUT_MS = 10_000;
@@ -34,6 +34,12 @@ export type RunProviderOptions = {
   retry?: RetryOptions;
   /** The quota of the `(provider, connection)`. Default: no limit. */
   quota?: QuotaGate;
+  /**
+   * Stops the run (the scheduler aborts it at `stop()`): the attempt in flight aborts, a backoff
+   * wait ends, and no new attempt starts. The result is the failure of the last attempt, or
+   * `unknown` [PROPOSED, ADR-0018].
+   */
+  signal?: AbortSignalLike;
 };
 
 type AbortControllerLike = { readonly signal: AbortSignalLike; abort(reason?: unknown): void };
@@ -42,6 +48,8 @@ const newAbortController = (): AbortControllerLike =>
 
 /** The result of one attempt: the data, or the failure with the thrown value (to decide on a retry). */
 type Attempt<T> = { ok: true; data: T } | { ok: false; failure: unknown };
+
+type Failure = Extract<ProviderResult<never>, { ok: false }>;
 
 /** One attempt with its own abort controller and timeout. */
 const attemptOnce = async <D extends z.ZodType>(
@@ -61,6 +69,23 @@ const attemptOnce = async <D extends z.ZodType>(
     });
   });
 
+  // The signal of the run aborts the attempt too.
+  const outer = options.signal;
+  let removeStop = () => {};
+  const stopped = new Promise<Attempt<never>>((resolve) => {
+    if (outer === undefined) return;
+    const onStop = () => {
+      const error = new ProviderError('unknown', 'stopped');
+      controller.abort(error);
+      resolve({ ok: false, failure: error });
+    };
+    if (outer.aborted) onStop();
+    else {
+      outer.addEventListener('abort', onStop, { once: true });
+      removeStop = () => outer.removeEventListener('abort', onStop);
+    }
+  });
+
   const fetched = (async (): Promise<Attempt<z.output<D>>> => {
     try {
       const raw = await handler({
@@ -77,14 +102,14 @@ const attemptOnce = async <D extends z.ZodType>(
   })();
 
   try {
-    return await Promise.race([fetched, timedOut]);
+    return await Promise.race([fetched, timedOut, stopped]);
   } finally {
     cancelTimer();
+    removeStop();
   }
 };
 
-/** Resolves after `ms` through the injected timers. */
-const pause = (timers: Timers, ms: number): Promise<void> => new Promise((resolve) => void timers.after(ms, resolve));
+const neverAborted: AbortSignalLike = { aborted: false, reason: undefined, addEventListener: () => {}, removeEventListener: () => {} };
 
 /**
  * The fetch skeleton of the SDK (ADR-0011, decision 4, Template Method): query and
@@ -121,19 +146,36 @@ export const runProvider = async <D extends z.ZodType>(
   const retries = options.retry === undefined ? 0 : Math.max(0, options.retry.retries ?? PROVIDER_RETRIES);
   const retryAfterCapMs = options.retry?.retryAfterCapMs ?? PROVIDER_RETRY_AFTER_CAP_MS;
   let backoff: IBackoff<unknown> | undefined;
+  const signal = options.signal ?? neverAborted;
+  /** The failure of the previous attempt: the result when the run stops before the next attempt ends. */
+  let previous: Failure | undefined;
 
   for (let attempt = 0; ; attempt++) {
+    if (signal.aborted) return previous ?? { ok: false, error: slotError('unknown') };
     const result = await attemptOnce(handler, context, provider, capability, options);
     if (result.ok) return result;
     const { failure } = result;
     const error = toSlotError(failure);
     const retryAfterMs = failure instanceof ProviderError ? failure.retryAfterMs : undefined;
-    const failed: ProviderResult<never> = retryAfterMs === undefined ? { ok: false, error } : { ok: false, error, retryAfterMs };
-    if (failure instanceof QuotaRefusedError) return failed;
+    const failed: Failure = retryAfterMs === undefined ? { ok: false, error } : { ok: false, error, retryAfterMs };
+    if (signal.aborted) return previous ?? failed;
+    if (failure instanceof QuotaRefusedError) {
+      // A retry that the quota refuses keeps the real failure of the previous attempt, with the wait of the quota.
+      if (previous === undefined) return failed;
+      return retryAfterMs === undefined ? previous : { ...previous, retryAfterMs: Math.max(previous.retryAfterMs ?? 0, retryAfterMs) };
+    }
     if (error.code === 'rate_limited' && retryAfterMs !== undefined) options.quota?.blockFor(retryAfterMs);
     if (options.retry === undefined || attempt >= retries || !isRetryable(error.code)) return failed;
     if (retryAfterMs !== undefined && retryAfterMs > retryAfterCapMs) return failed;
+    previous = failed;
     backoff = backoff === undefined ? backoffOf(options.retry) : backoff.next(undefined);
-    await pause(options.timers, Math.max(backoff.duration, retryAfterMs ?? 0));
+    // A small margin after `Retry-After`: a real timer can fire a little before the monotonic
+    // time reaches the end of the block of the quota gate.
+    const waitMs = Math.max(backoff.duration, retryAfterMs === undefined ? 0 : retryAfterMs + PROVIDER_RETRY_AFTER_MARGIN_MS);
+    try {
+      await wait(options.timers, waitMs, signal);
+    } catch {
+      return failed;
+    }
   }
 };

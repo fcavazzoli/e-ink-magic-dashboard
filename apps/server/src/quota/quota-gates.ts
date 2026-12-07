@@ -8,6 +8,15 @@ import type { QuotaCount, QuotaCounterRepository } from '../store/repositories.j
 /** The window of a `perMinute` quota. */
 const MINUTE_MS = 60_000;
 
+/**
+ * The longest block of a gate after a 429: a `Retry-After` comes from the service, so a value of
+ * one year must not stop the provider until a restart [PROPOSED, ADR-0018].
+ */
+export const QUOTA_MAX_BLOCK_MS = 24 * 60 * 60 * 1000;
+
+/** The months since year 0 of a `YYYY-MM` text, to compare two months. */
+const monthIndex = (month: string): number => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
+
 /** The UTC month of a wall-clock time, `YYYY-MM`. */
 export const utcMonthOf = (time: Date): string => time.toISOString().slice(0, 7);
 
@@ -38,9 +47,13 @@ export type QuotaGates = {
  * - `perMonth`: at most `perMonth` units in each UTC calendar month of the wall clock, counted in
  *   `quota-counters.json`. The unit is written before the request starts, so a restart never
  *   forgets a request. With an unsynced clock the month is not known: the gate refuses. A saved
- *   month later than the clock (the clock went back) keeps its count; it never resets early.
- *   If the write fails, the gate refuses: no request without a saved unit;
- * - `blockFor`: after a 429 with `Retry-After`, the gate refuses until the wait ends.
+ *   month one month later than the clock (the clock went back over the start of a month) keeps
+ *   its count. A saved month more than one month later comes from a wrong clock (a bad time
+ *   source): the count starts again in the month of the clock, with a warning, so one wrong
+ *   jump cannot stop the provider for months. If the write fails, the gate refuses: no request
+ *   without a saved unit;
+ * - `blockFor`: after a 429 with `Retry-After`, the gate refuses until the wait ends (at most
+ *   `QUOTA_MAX_BLOCK_MS`).
  * A refusal gives the wait until the next unit, if it is known.
  */
 export function createQuotaGates(options: QuotaGatesOptions): QuotaGates {
@@ -61,8 +74,10 @@ export function createQuotaGates(options: QuotaGatesOptions): QuotaGates {
       let saved: QuotaCount | undefined;
       try {
         saved = await counters.change(group, (current) => {
-          // A saved month later than the clock keeps its count: the clock went back.
-          const same = current !== undefined && current.month >= month;
+          const ahead = current === undefined ? 0 : monthIndex(current.month) - monthIndex(month);
+          if (ahead > 1) logger.warn({ group, saved: current?.month, month }, 'quota: the saved month is more than one month after the clock; the count starts again');
+          // The same month, or one month later (the clock went back): keep the count.
+          const same = current !== undefined && ahead >= 0 && ahead <= 1;
           const used = same ? current.used : 0;
           if (used >= perMonth) return undefined;
           return { month: same ? current.month : month, used: used + 1 };
@@ -73,7 +88,7 @@ export function createQuotaGates(options: QuotaGatesOptions): QuotaGates {
       }
       if (saved !== undefined) return { ok: true };
       const current = counters.get(group);
-      return refuse(current !== undefined && current.month > month ? undefined : untilNextUtcMonth(now));
+      return refuse(current !== undefined && monthIndex(current.month) > monthIndex(month) ? undefined : untilNextUtcMonth(now));
     };
 
     return {
@@ -99,7 +114,7 @@ export function createQuotaGates(options: QuotaGatesOptions): QuotaGates {
       },
       blockFor(ms) {
         if (!(Number.isFinite(ms) && ms > 0)) return;
-        blockedUntil = Math.max(blockedUntil, clock.monotonicNow() + ms);
+        blockedUntil = Math.max(blockedUntil, clock.monotonicNow() + Math.min(ms, QUOTA_MAX_BLOCK_MS));
       },
     };
   };

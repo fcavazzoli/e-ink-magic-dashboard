@@ -22,6 +22,13 @@ export const SCHEDULER_JITTER_MS = 30_000;
  */
 export const SCHEDULER_MAX_TIMER_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * The longest wait of a key after a failure with `retryAfterMs` (card 2.7). The wait comes from
+ * the service (`Retry-After`) or from the quota (up to the next month): after this time the key
+ * asks again, and a gate that still has no unit refuses without a request [PROPOSED, ADR-0018].
+ */
+export const SCHEDULER_MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+
 /** What a request of one provider needs, other than the provider: its configuration and its `http`. */
 export type ProviderRuntime = { readonly config: unknown; readonly http: HttpClient };
 
@@ -77,7 +84,11 @@ export type SchedulerOptions = {
 export type Scheduler = {
   /** Reads the network and the clock, and requests the expired keys of the active dashboard with jitter. */
   start(): void;
-  /** Cancels the timers and stops the reactions to the bus. A request in flight still records its result. */
+  /**
+   * Cancels the timers and stops the reactions to the bus. A request in flight is aborted (its
+   * retries and backoff waits end, card 2.7); a success that arrives still records its result,
+   * a failure that the stop caused records nothing.
+   */
   stop(): void;
   /** The keys whose interval the quota made longer than the freshness needs (`schedule.warnings`, card 1.25). */
   warnings(): readonly ScheduleWarning[];
@@ -140,6 +151,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   const jittering = new Set<SnapshotKey>();
   let unsubscribes: Unsubscribe[] = [];
   let running = false;
+  /** Aborts the provider runs in flight at `stop()`: their retries and backoff waits end (card 2.7). */
+  let runs = new AbortController();
 
   const canPoll = () => running && network.isOnline() && clock.isWallTimeSynced();
   /** A key of a provider that needs no network is requested also offline and with an unsynced clock. */
@@ -213,6 +226,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     const seq = Math.max(seqs.get(key) ?? 0, snapshots.get(key)?.seq ?? 0) + 1;
     seqs.set(key, seq);
     const log = logger.child({ jobId: newJobId(), key, provider: providerId, capability: capability.id });
+    const stopSignal = runs.signal;
     log.info('provider request started');
     try {
       const provider = options.providerOf(providerId);
@@ -230,8 +244,14 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
           timers,
           ...(quota === undefined ? {} : { quota }),
           ...(options.retry === undefined || provider.manifest.hosts.length === 0 ? {} : { retry: options.retry }),
+          signal: stopSignal,
         });
-        if (!result.ok && result.retryAfterMs !== undefined) notBefore.set(key, clock.monotonicNow() + result.retryAfterMs);
+        // A run that `stop()` cut short has no real result: nothing is recorded.
+        if (!result.ok && stopSignal.aborted) {
+          log.info('provider request stopped');
+          return;
+        }
+        if (!result.ok && result.retryAfterMs !== undefined) notBefore.set(key, clock.monotonicNow() + Math.min(result.retryAfterMs, SCHEDULER_MAX_RETRY_AFTER_MS));
         else notBefore.delete(key);
       }
       if (result.ok && images !== undefined) {
@@ -303,6 +323,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       for (const unsubscribe of unsubscribes) unsubscribe();
       unsubscribes = [];
       cancelAll();
+      runs.abort();
+      runs = new AbortController();
     },
     warnings: () => plan.warnings,
     maxAgeMsOf: (key) => plan.keys.get(key)?.maxAgeMs,

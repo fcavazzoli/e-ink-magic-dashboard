@@ -17,6 +17,11 @@ export const PROVIDER_BACKOFF_MAX_MS = 10_000;
  * retried: the result is `rate_limited` with `retryAfterMs`, and the scheduler waits [PROPOSED, ADR-0018].
  */
 export const PROVIDER_RETRY_AFTER_CAP_MS = 60_000;
+/**
+ * Added to a `Retry-After` wait before the retry: a real timer can fire a little before the
+ * monotonic time reaches the end of the block of the quota gate [PROPOSED, ADR-0018].
+ */
+export const PROVIDER_RETRY_AFTER_MARGIN_MS = 1_000;
 
 export type RetryOptions = {
   /** Default: `PROVIDER_RETRIES`. 0 = one attempt. */

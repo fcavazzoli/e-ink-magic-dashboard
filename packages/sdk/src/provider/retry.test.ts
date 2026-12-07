@@ -7,6 +7,7 @@ import {
   ProviderError,
   runProvider,
   z,
+  type AbortSignalLike,
   type FetchHandler,
   type HttpClient,
   type HttpResponse,
@@ -37,6 +38,10 @@ const fakeTimers = () => {
   };
   return { timers, advance, now: () => now };
 };
+
+/** The `AbortController` of the runtime (the sdk has no DOM or Node types). */
+const newController = () =>
+  new (globalThis as unknown as { AbortController: new () => { readonly signal: AbortSignalLike; abort(): void } }).AbortController();
 
 const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -143,11 +148,46 @@ describe('runProvider with retries (card 2.7)', () => {
     expect(times).toEqual([0, 500, 11_500]);
   });
 
-  it('a 429 waits for its Retry-After before the retry', async () => {
+  it('a 429 waits for its Retry-After (and a margin of 1 s) before the retry', async () => {
     const fake = fakeTimers();
     const { client, times } = scripted(fake.now, [status(429, { 'retry-after': '30' }), ok]);
     expect(await runToEnd(client, fake)).toMatchObject({ ok: true });
-    expect(times).toEqual([0, 30_000]);
+    expect(times).toEqual([0, 31_000]);
+  });
+
+  it('an abort of the run during the backoff ends the run at once with the last failure, and starts no new attempt', async () => {
+    const fake = fakeTimers();
+    const controller = newController();
+    const { client, times } = scripted(fake.now, [status(503), ok]);
+    let result: Awaited<ReturnType<typeof runProvider>> | undefined;
+    void runProvider(provider, marketQuote, { query: { symbol: 'BTC' }, config: {}, http: client, timers: fake.timers, retry, signal: controller.signal }).then((value) => (result = value));
+    await settle();
+    expect(times).toHaveLength(1);
+    controller.abort();
+    await settle();
+    expect(result).toMatchObject({ ok: false, error: { code: 'upstream' } });
+    fake.advance(10_000);
+    await settle();
+    expect(times).toHaveLength(1);
+  });
+
+  it('an abort of the run aborts the attempt in flight', async () => {
+    const fake = fakeTimers();
+    const controller = newController();
+    const signals: AbortSignalLike[] = [];
+    const client: HttpClient = {
+      request: (_url, init) => {
+        signals.push(init.signal);
+        return new Promise<HttpResponse>(() => {});
+      },
+    };
+    let result: Awaited<ReturnType<typeof runProvider>> | undefined;
+    void runProvider(provider, marketQuote, { query: { symbol: 'BTC' }, config: {}, http: client, timers: fake.timers, retry, signal: controller.signal }).then((value) => (result = value));
+    await settle();
+    controller.abort();
+    await settle();
+    expect(signals[0]?.aborted).toBe(true);
+    expect(result).toMatchObject({ ok: false, error: { code: 'unknown' } });
   });
 
   it('a Retry-After longer than the cap is not retried: the result carries the wait', async () => {
@@ -185,15 +225,15 @@ describe('runProvider with retries (card 2.7)', () => {
     expect(times).toHaveLength(0);
   });
 
-  it('the quota refuses a retry after it gave the first unit: no request beyond the quota', async () => {
+  it('the quota refuses a retry after it gave the first unit: no request beyond the quota, and the result keeps the real failure', async () => {
     const fake = fakeTimers();
     let units = 1;
     const quota: QuotaGate = {
-      take: () => Promise.resolve(units > 0 ? ((units -= 1), { ok: true }) : { ok: false, retryAfterMs: undefined }),
+      take: () => Promise.resolve(units > 0 ? ((units -= 1), { ok: true }) : { ok: false, retryAfterMs: 40_000 }),
       blockFor: () => {},
     };
     const { client, times } = scripted(fake.now, [status(503), ok]);
-    expect(await runToEnd(client, fake, { retry, quota })).toMatchObject({ ok: false, error: { code: 'rate_limited' } });
+    expect(await runToEnd(client, fake, { retry, quota })).toMatchObject({ ok: false, error: { code: 'upstream' }, retryAfterMs: 40_000 });
     expect(times).toHaveLength(1);
   });
 });
