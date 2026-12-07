@@ -52,6 +52,8 @@ const messages: Record<SlotErrorCode, string> = {
   network: 'The service could not be reached.',
   schema: 'The data of the service is not valid.',
   upstream: 'The service had an error.',
+  not_supported: 'The service does not have this item, for example a pair that it does not trade.',
+  no_recent_data: 'The service has no recent data for this item.',
   unknown: 'The request failed.',
 };
 

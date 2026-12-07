@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { CommandDispatcher } from '@magicdashboard/core';
 import type { DisplayDevice } from '@magicdashboard/display';
 import { fileDevice, hatEDevice, type HatEAdapterOptions } from '@magicdashboard/display/adapters';
+import { providers as realProviders } from '@magicdashboard/providers';
 import { loadFonts } from '@magicdashboard/renderer';
 import { resvgRasterize } from '@magicdashboard/renderer/resvg';
 import { mockProviders, systemTimers, type AnyProvider, type HttpClient, type Timers } from '@magicdashboard/sdk/provider';
@@ -69,8 +70,9 @@ export type CreateServerOptions = {
   registry?: WidgetRegistry;
   /**
    * Default: the mock providers of each capability of the registry (`mock:<capability>`, `:minimal`,
-   * `:error`, `:slow`). There are no real providers yet (Phase 2) [PROPOSED, ADR-0018]. The
-   * system provider (card 1.26) is always added: it is a part of the server, not an option.
+   * `:error`, `:slow`) [PROPOSED, ADR-0018] and the real providers of `@magicdashboard/providers`
+   * (card 2.8). The system provider (card 1.26) is always added: it is a part of the server, not
+   * an option.
    */
   providers?: (timers: Timers) => readonly AnyProvider[];
   /**
@@ -227,7 +229,10 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       adminUrl: adminUrlOf(config),
       ...(options.systemHost === undefined ? {} : { host: options.systemHost }),
     });
-    const providers = createProviderSet([...(options.providers ?? ((t) => mockProviders(capabilitiesOf(registry), { timers: t })))(timers), systemProvider]);
+    const providers = createProviderSet([
+      ...(options.providers ?? ((t) => [...mockProviders(capabilitiesOf(registry), { timers: t }), ...realProviders]))(timers),
+      systemProvider,
+    ]);
     const resolver = options.resolver ?? createSystemResolver();
     const httpFor = (provider: AnyProvider, httpLogger: Logger) =>
       options.http?.(provider) ?? createHttpClient({ manifest: provider.manifest, resolver, timers, logger: httpLogger });

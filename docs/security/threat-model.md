@@ -52,7 +52,7 @@ flowchart LR
 The boundaries:
 
 1. **LAN to server**: each request to the API comes from the network. The server does not trust the browser (INV-020).
-2. **Server to external services**: each response of a service is input that the server validates (INV-020).
+2. **Server to external services**: each response of a service is input that the server validates (INV-020). The first real service is Coinbase Exchange (card 2.8, [ADR-0019](../adr/0019-price-provider-coinbase.md)): the provider requests only `api.exchange.coinbase.com`, with no credential, and validates the candles before it uses them.
 3. **Plugin code inside the server**: widgets and providers run in the same process as the future vault. A provider is trusted code after a merge ([ADR-0011](../adr/0011-widgets-and-providers-as-plugins.md), "Honest security limits").
 4. **Server to SD card**: the store and the future keyring are files on the same SD card.
 5. **Supply chain**: dependencies from npm and code from PRs become part of the server.
