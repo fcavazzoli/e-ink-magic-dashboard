@@ -67,6 +67,7 @@ Your widget gets its data from one or more capabilities. The capabilities that e
 |---|---|---|
 | `market.quote` | `symbol`, `price`, `currency`, `change` (`1h`, `24h`, `7d`, each optional), `icon` (optional image) | Prices of assets. The `price` widget uses it |
 | `device.info` | `hostname`, `ips`, `adminUrl`, `version`, `network`, `clock` | Status of the device. Only the system provider of the server gives it |
+| `time.clock` | `time` (ISO time, rounded down to the `stepMinutes` of the query: 5, 15, 30 or 60) | The time of the device. Only the system provider of the server gives it. The `clock` widget uses it. **[PROPOSED]**: waits for the review of the maintainer |
 
 Read the file of the capability (for example `packages/capabilities/src/market-quote.ts`). Each field has a `.describe()` text that tells you what the field means, and the `examples` show real values. If no capability has the data that you need, see [Add a capability](#add-a-capability).
 
@@ -189,7 +190,7 @@ These are the properties that `render` receives:
 - **`size`**: `{ w, h }` of the tile. Your drawing must fit in each size between `size.min` and `size.max`.
 - **`theme`**: `theme.colors` has the tokens `fg`, `bg`, `muted`, `positive`, `negative`, `accent` and `warning`; `theme.fonts` has `body` and `display`. Use only these values.
 - **`assets`**: `assets.resolve(imageRef)` for an image of the data, and `assets.local('file.png')` for a file of your widget. See [Images and asset licenses](#images-and-asset-licenses).
-- **`ctx`**: `{ now, locale, timeZone }`. `now` is a `Date` rounded to the minute, or `null` when the clock of the device is not synchronized. Use it and the format functions of `fmt` for all times and numbers: `fmt.price(ctx, n, currency)` (for example `$97,250.50`), `fmt.percent(ctx, n)` with `n` in percent units (`-1.85` gives `-1.85%`), `fmt.time(ctx, iso)` and `fmt.date(ctx, iso)`. They use the locale and the time zone of `ctx`.
+- **`ctx`**: `{ now, locale, timeZone }`. `now` is a `Date` rounded to the minute, or `null` when the clock of the device is not synchronized. Use it and the format functions of `fmt` for all times and numbers: `fmt.price(ctx, n, currency)` (for example `$97,250.50`), `fmt.percent(ctx, n)` with `n` in percent units (`-1.85` gives `-1.85%`), `fmt.time(ctx, iso)`, `fmt.date(ctx, iso)` and `fmt.weekday(ctx, iso)` (for example `Wednesday`). They use the locale and the time zone of `ctx`.
 
 ### Step 4: write tests of what the widget shows
 

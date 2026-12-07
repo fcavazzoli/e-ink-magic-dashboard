@@ -1,14 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import type { NetworkInterfaceInfo } from 'node:os';
 
-import { deviceInfo } from '@magicdashboard/capabilities';
+import { deviceInfo, timeClock } from '@magicdashboard/capabilities';
 import { testProvider } from '@magicdashboard/plugin-testing';
 import { runProvider, type HttpClient } from '@magicdashboard/sdk/provider';
 import { describe, expect, it } from 'vitest';
 
 import { createFakeClock } from '../clock/fake-clock.js';
 import { createFakeTimers } from '../clock/fake-timers.js';
-import { SYSTEM_PROVIDER_ID, adminUrlOf, createSystemProvider, lanAddresses, readServerVersion, type SystemHost } from './system-provider.js';
+import { SYSTEM_PROVIDER_ID, adminUrlOf, createSystemProvider, lanAddresses, readServerVersion, roundDownToStep, type SystemHost } from './system-provider.js';
 
 const iface = (address: string, family: 'IPv4' | 'IPv6', internal = false): NetworkInterfaceInfo =>
   ({ address, family, internal, netmask: family === 'IPv4' ? '255.255.255.0' : 'ffff:ffff:ffff:ffff::', mac: '02:00:00:00:00:01', cidr: null, ...(family === 'IPv6' ? { scopeid: 0 } : {}) }) as NetworkInterfaceInfo;
@@ -32,7 +32,7 @@ const noNetwork: HttpClient = {
 const fetchInfo = async (state: { online: boolean; synced: boolean }) => {
   const provider = createSystemProvider({
     network: { isOnline: () => state.online },
-    timeSync: { isSynced: () => state.synced },
+    timeSync: { isSynced: () => state.synced }, clock: createFakeClock(),
     version: '1.2.3',
     adminUrl: 'http://magicdashboard.local:8080/',
     host,
@@ -67,7 +67,7 @@ describe('system provider (card 1.26)', () => {
 
   it('reads the ports at each request: a change shows in the next data', async () => {
     const state = { online: true, synced: false };
-    const provider = createSystemProvider({ network: { isOnline: () => state.online }, timeSync: { isSynced: () => state.synced }, version: '1', adminUrl: 'http://x/', host });
+    const provider = createSystemProvider({ network: { isOnline: () => state.online }, timeSync: { isSynced: () => state.synced }, clock: createFakeClock(), version: '1', adminUrl: 'http://x/', host });
     const timers = createFakeTimers(createFakeClock());
     const run = () => runProvider(provider, deviceInfo, { query: {}, config: {}, http: noNetwork, timers });
     expect(await run()).toMatchObject({ ok: true, data: { network: { online: true }, clock: { synced: false } } });
@@ -127,17 +127,65 @@ describe('readServerVersion', () => {
   });
 });
 
+describe('time.clock of the system provider (card 2.19)', () => {
+  const clockProvider = (wall: string, state = { synced: true }) => {
+    const clock = createFakeClock({ wall });
+    const provider = createSystemProvider({ network: { isOnline: () => true }, timeSync: { isSynced: () => state.synced }, clock, version: '1', adminUrl: 'http://x/', host });
+    const timers = createFakeTimers(createFakeClock());
+    const run = (query: Record<string, unknown> = {}) => runProvider(provider, timeClock, { query, config: {}, http: noNetwork, timers });
+    return { clock, run, state };
+  };
+
+  it('gives the wall-clock time of the injected clock, rounded down to the step of the query', async () => {
+    const { run } = clockProvider('2026-12-09T23:59:59.999Z');
+    expect(await run()).toEqual({ ok: true, data: { time: '2026-12-09T23:55:00.000Z' } });
+    expect(await run({ stepMinutes: 15 })).toEqual({ ok: true, data: { time: '2026-12-09T23:45:00.000Z' } });
+    expect(await run({ stepMinutes: 30 })).toEqual({ ok: true, data: { time: '2026-12-09T23:30:00.000Z' } });
+    expect(await run({ stepMinutes: 60 })).toEqual({ ok: true, data: { time: '2026-12-09T23:00:00.000Z' } });
+  });
+
+  it('gives the same data for each request in one step, and new data at the start of the next step', async () => {
+    const { clock, run } = clockProvider('2026-12-09T12:05:00.000Z');
+    const first = await run();
+    clock.advanceWall(4 * 60_000 + 59_999);
+    expect(await run()).toEqual(first);
+    clock.advanceWall(1);
+    expect(await run()).toEqual({ ok: true, data: { time: '2026-12-09T12:10:00.000Z' } });
+  });
+
+  it('gives no data with an unsynced clock (error no_recent_data), and data again after the sync', async () => {
+    const { run, state } = clockProvider('2026-12-09T12:07:00.000Z', { synced: false });
+    expect(await run()).toMatchObject({ ok: false, error: { code: 'no_recent_data' } });
+    state.synced = true;
+    expect(await run()).toEqual({ ok: true, data: { time: '2026-12-09T12:05:00.000Z' } });
+  });
+
+  it('rounds on the Unix epoch: a step of 60 min starts on the UTC hour', () => {
+    expect(roundDownToStep(new Date('2026-12-09T05:44:00.000Z'), 60)).toBe('2026-12-09T05:00:00.000Z');
+  });
+});
+
 describe('system provider with the provider kit (card 1.35)', () => {
-  it('gives valid device.info and sends no request, so no host and no 401/429/timeout can reach it', async () => {
+  it('gives valid device.info and time.clock and sends no request, so no host and no 401/429/timeout can reach it', async () => {
     const provider = createSystemProvider({
       network: { isOnline: () => true },
       timeSync: { isSynced: () => true },
+      clock: createFakeClock(),
       version: '1.2.3',
       adminUrl: 'http://magicdashboard.local:8080/',
       host,
     });
-    const report = await testProvider(provider, { cases: [{ name: 'device', capability: deviceInfo, query: {} }] });
+    const report = await testProvider(provider, {
+      cases: [
+        { name: 'device', capability: deviceInfo, query: {} },
+        { name: 'clock', capability: timeClock, query: { stepMinutes: 5 } },
+      ],
+    });
     expect(report.problems).toEqual([]);
-    expect(report.cases).toEqual([{ name: 'device', requests: 0, errors: { '401': 'not-applicable', '429': 'not-applicable', timeout: 'not-applicable' } }]);
+    const noRequest = { requests: 0, errors: { '401': 'not-applicable', '429': 'not-applicable', timeout: 'not-applicable' } };
+    expect(report.cases).toEqual([
+      { name: 'device', ...noRequest },
+      { name: 'clock', ...noRequest },
+    ]);
   });
 });

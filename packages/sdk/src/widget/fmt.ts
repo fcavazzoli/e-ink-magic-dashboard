@@ -68,4 +68,11 @@ const time = (ctx: Ctx, iso: string): string =>
 const date = (ctx: Ctx, iso: string): string =>
   toFontSubset(new Intl.DateTimeFormat(ctx.locale, { dateStyle: 'medium', timeZone: ctx.timeZone, numberingSystem: latn }).format(parseIso(iso)));
 
-export const fmt = { price, percent, time, date } as const;
+/**
+ * The day of the week of an ISO time, in `ctx.timeZone`, as the full name of the locale
+ * ("Wednesday", "miércoles") [PROPOSED, ADR-0018]. For the `clock` widget (card 2.19).
+ */
+const weekday = (ctx: Ctx, iso: string): string =>
+  toFontSubset(new Intl.DateTimeFormat(ctx.locale, { weekday: 'long', timeZone: ctx.timeZone, numberingSystem: latn }).format(parseIso(iso)));
+
+export const fmt = { price, percent, time, date, weekday } as const;

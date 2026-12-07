@@ -63,16 +63,23 @@ describe('fmt', () => {
     expect(fmt.date(us, iso)).toContain('31');
   });
 
+  it('formats the weekday by ctx.locale and ctx.timeZone', () => {
+    const iso = '2026-12-10T02:00:00Z'; // Thursday in UTC, still Wednesday in Buenos Aires
+    expect(fmt.weekday(ctx('en-US', 'UTC'), iso)).toBe('Thursday');
+    expect(fmt.weekday(us, iso)).toBe('Wednesday');
+    expect(fmt.weekday(ar, iso)).toBe('miércoles');
+  });
+
   it('writes only characters of the font subset, also in locales that use U+202F or U+2212', () => {
     for (const locale of ['fr-FR', 'sv-SE', 'en-US', 'es-AR', 'de-DE', 'nb-NO']) {
       const c = ctx(locale);
-      const texts = [fmt.price(c, -97_250.5, 'USD'), fmt.percent(c, -1.85), fmt.time(c, '2026-01-01T14:05:00Z'), fmt.date(c, '2026-01-01T14:05:00Z')];
+      const texts = [fmt.price(c, -97_250.5, 'USD'), fmt.percent(c, -1.85), fmt.time(c, '2026-01-01T14:05:00Z'), fmt.date(c, '2026-01-01T14:05:00Z'), fmt.weekday(c, '2026-01-01T14:05:00Z')];
       for (const text of texts) expect(inFontSubset(text), `${locale}: ${JSON.stringify(text)}`).toBe(true);
     }
   });
 
   it('has no relativeTime', () => {
-    expect(Object.keys(fmt).sort()).toEqual(['date', 'percent', 'price', 'time']);
+    expect(Object.keys(fmt).sort()).toEqual(['date', 'percent', 'price', 'time', 'weekday']);
   });
 
   it('rejects a text that is not an ISO date', () => {
