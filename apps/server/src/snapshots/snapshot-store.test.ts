@@ -181,6 +181,17 @@ describe('snapshot store: what it saves', () => {
     expect(JSON.parse(await readSnapshotsFile()).snapshots[0]).toMatchObject({ lastError: timeout, value: { data: quote(100) } });
   });
 
+  it.each(['not_supported', 'no_recent_data'] as const)('a failure with the code %s (card 2.8) is saved and comes back after a restart', async (code) => {
+    const error: SlotError = { code, message: 'fixed text' };
+    const first = await start();
+    await first.store.record(success(1, quote(100)));
+    await first.store.record(failure(2, error));
+    first.store.stop();
+
+    const second = await start();
+    expect(second.store.get(KEY)).toMatchObject({ value: { data: quote(100) }, lastError: error });
+  });
+
   it('a failure without a previous value shows the slot as error', async () => {
     const device = await start();
     await device.store.record(failure(1));

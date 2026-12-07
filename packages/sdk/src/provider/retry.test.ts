@@ -3,6 +3,7 @@ import { marketQuote } from '@magicdashboard/capabilities';
 import { defineProviderManifest, noAuth } from '../manifest/index.js';
 import {
   defineProvider,
+  isRetryable,
   parseRetryAfter,
   ProviderError,
   runProvider,
@@ -235,6 +236,13 @@ describe('runProvider with retries (card 2.7)', () => {
     const { client, times } = scripted(fake.now, [status(503), ok]);
     expect(await runToEnd(client, fake, { retry, quota })).toMatchObject({ ok: false, error: { code: 'upstream' }, retryAfterMs: 40_000 });
     expect(times).toHaveLength(1);
+  });
+});
+
+describe('isRetryable', () => {
+  it('does not retry not_supported and no_recent_data (card 2.8): a new attempt gives the same answer', () => {
+    expect(isRetryable('not_supported')).toBe(false);
+    expect(isRetryable('no_recent_data')).toBe(false);
   });
 });
 

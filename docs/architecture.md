@@ -201,7 +201,7 @@ export const imageRefSchema = z.object({
 export type ImageRef = z.infer<typeof imageRefSchema>;
 
 // State of a slot as the widget receives it
-export type SlotErrorCode = 'auth' | 'rate_limited' | 'timeout' | 'network' | 'schema' | 'upstream' | 'unknown';
+export type SlotErrorCode = 'auth' | 'rate_limited' | 'timeout' | 'network' | 'schema' | 'upstream' | 'not_supported' | 'no_recent_data' | 'unknown';
 export type SlotError = { code: SlotErrorCode; message: string };
 export type SlotState<T> =
   | { status: 'unbound' }                                                        // no provider assigned
