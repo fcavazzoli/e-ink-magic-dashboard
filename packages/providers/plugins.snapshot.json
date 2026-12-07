@@ -1,3 +1,5 @@
 {
-  "providers": []
+  "providers": [
+    { "id": "coinbase", "provides": ["market.quote"] }
+  ]
 }

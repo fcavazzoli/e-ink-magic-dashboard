@@ -55,9 +55,12 @@ test('select a provider for a slot: only the providers of its capability, with u
   const provider = page.getByRole('region', { name: 'Data' }).getByLabel('Provider');
   const status = page.getByRole('status', { name: 'Save status' });
 
-  // The price slot (market.quote) shows its four mocks, and not the providers of device.info.
+  // The price slot (market.quote) shows the real provider of card 2.8 and its four mocks, and not
+  // the providers of device.info.
   await expect(provider).toHaveValue('mock:market.quote');
+  await expect(provider.locator('option[value="coinbase"]')).toHaveText('Coinbase');
   expect(await optionsOf(page, 'Provider')).toEqual([
+    { value: 'coinbase', disabled: false },
     { value: 'mock:market.quote', disabled: false },
     { value: 'mock:market.quote:minimal', disabled: false },
     { value: 'mock:market.quote:error', disabled: false },
@@ -127,10 +130,10 @@ test('a provider with a mandatory credential shows as disabled, with the reason,
     const response = await route.fetch();
     const body = (await response.json()) as { providers: unknown[] };
     const withAuth = {
-      id: 'coinbase',
-      name: { es: 'Coinbase', en: 'Coinbase' },
+      id: 'bearer-example',
+      name: { es: 'Bearer example', en: 'Bearer example' },
       auth: { kind: 'bearer', optional: false },
-      hosts: ['api.coinbase.com'],
+      hosts: ['api.example.com'],
       quota: {},
       capabilities: ['market.quote'],
       configSchema: {},
@@ -139,8 +142,8 @@ test('a provider with a mandatory credential shows as disabled, with the reason,
   });
   await newDashboardWithPrice(page, 'Credentials');
   const data = page.getByRole('region', { name: 'Data' });
-  await expect(data.getByLabel('Provider').locator('option[value="coinbase"]')).toHaveText('Coinbase (not available)');
-  expect((await optionsOf(page, 'Provider'))[0]).toEqual({ value: 'coinbase', disabled: true });
-  await expect(data.getByText('Coinbase: Needs a sign-in token. Connections are not available yet (ADR-0006 is pending).')).toBeVisible();
+  await expect(data.getByLabel('Provider').locator('option[value="bearer-example"]')).toHaveText('Bearer example (not available)');
+  expect(await optionsOf(page, 'Provider')).toContainEqual({ value: 'bearer-example', disabled: true });
+  await expect(data.getByText('Bearer example: Needs a sign-in token. Connections are not available yet (ADR-0006 is pending).')).toBeVisible();
   await expect(data.getByLabel('Provider')).toHaveValue('mock:market.quote');
 });

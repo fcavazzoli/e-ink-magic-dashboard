@@ -550,6 +550,8 @@ describe('read routes', () => {
     const response = await call(h.server, 'GET', '/api/providers');
     const { providers } = response.json() as { providers: { id: string; auth: { kind: string }; capabilities: string[] }[] };
     expect(providers.map((provider) => provider.id)).toContain('mock:market.quote');
+    // The real providers of `@magicdashboard/providers` are installed by default (card 2.8).
+    expect(providers.find((provider) => provider.id === 'coinbase')).toMatchObject({ auth: { kind: 'none' }, capabilities: ['market.quote'] });
     expect(providers.every((provider) => provider.auth.kind === 'none')).toBe(true);
     expect(response.body).not.toMatch(/credential|secret|token/i);
   });

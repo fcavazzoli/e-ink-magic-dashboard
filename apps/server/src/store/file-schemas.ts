@@ -39,7 +39,7 @@ export const lastRefreshFileSchema = z.object({
 });
 
 const slotErrorSchema = z.object({
-  code: z.enum(['auth', 'rate_limited', 'timeout', 'network', 'schema', 'upstream', 'unknown']),
+  code: z.enum(['auth', 'rate_limited', 'timeout', 'network', 'schema', 'upstream', 'not_supported', 'no_recent_data', 'unknown']),
   message: z.string(),
 });
 
