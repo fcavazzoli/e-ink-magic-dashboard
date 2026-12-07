@@ -103,6 +103,16 @@ describe('renderWidget, required slot', () => {
     expect(textsOf(renderWidget(widget, props({ a: loading, b: unbound, c: ok })))).toEqual(['No data source']);
   });
 
+  it.each([
+    ['not_supported', 'en-US', 'Not offered by the service'],
+    ['not_supported', 'es-AR', 'No disponible en el servicio'],
+    ['no_recent_data', 'en-US', 'No recent data'],
+    ['no_recent_data', 'es-AR', 'Sin datos recientes'],
+  ] as const)('draws the fixed text of the error %s in the language of %s (card 2.8)', (code, locale, text) => {
+    const state: SlotState<Quote> = { status: 'error', error: { code, message: 'from the service' } };
+    expect(textsOf(renderWidget(priceWidget(() => null), props({ quote: state }, { ...synced, locale })))).toEqual([text]);
+  });
+
   it('draws the tiles in Spanish for an es locale', () => {
     const tree = renderWidget(priceWidget(() => null), props({ quote: loading }, { ...synced, locale: 'es-AR' }));
     expect(textsOf(tree)).toEqual(['Cargando…']);

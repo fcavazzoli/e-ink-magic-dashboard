@@ -97,6 +97,18 @@ describe('the data states on the canvas', () => {
     expect(unbound).toEqual({ state: 'unbound', badge: 'Unbound', tile: 'No data source' });
   });
 
+  it.each([
+    ['not_supported', 'Not offered by the service'],
+    ['no_recent_data', 'No recent data'],
+  ] as const)('the error %s of card 2.8 shows its code in the badge and its fixed text in the tile', (code, tile) => {
+    const error: SlotState<unknown> = { status: 'error', error: { code, message: 'fixed text' } };
+    const answer: DashboardDataResponse = {
+      ...response,
+      instances: Object.entries({ ...states, error }).map(([instanceId, quote]) => ({ instanceId, status: 'available', slots: { quote } })),
+    };
+    expect(frames(render(answer))[2]).toEqual({ state: 'error', badge: `Error · ${code}`, tile });
+  });
+
   it('an answer of the server for a different version of the dashboard is not used: the canvas shows the local states', () => {
     const [ok, stale, error] = frames(render({ ...response, updatedAt: '2026-12-06T09:00:00.000Z' }));
     expect(ok?.state).toBe('ok');
