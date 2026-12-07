@@ -234,4 +234,24 @@ describe('hatEDevice', () => {
     const device = hatEDevice({ run: fakeRunner().run });
     expect(device.profile).toBe(hatE);
   });
+
+  it('gives the metric kind and the fixed code of a failed present, never the text of the error (card 2.14)', async () => {
+    const kindOf = async (result: HelperResult) => {
+      const device = hatEDevice({ run: fakeRunner(result).run });
+      const error = await device.adapter.present(frame()).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      return device.failureOf?.(error);
+    };
+    expect(await kindOf(exit(6))).toEqual({ kind: 'busy', code: 'timeout' });
+    expect(await kindOf(exit(7))).toEqual({ kind: 'busy', code: 'busy-never-low' });
+    expect(await kindOf(exit(4))).toEqual({ kind: 'spi', code: 'driver-unavailable' });
+    expect(await kindOf(exit(8))).toEqual({ kind: 'spi', code: 'refresh-failed' });
+    expect(await kindOf(exit(null, { signal: 'SIGKILL' }))).toEqual({ kind: 'other', code: 'killed' });
+    // An error that is not of the helper (a wrong frame length): no code of its own.
+    const device = hatEDevice({ run: fakeRunner().run });
+    const wrongLength = await device.adapter.present({ mode: 'full', bytes: new Uint8Array(1) }).catch((e: unknown) => e);
+    expect(device.failureOf?.(wrongLength)).toEqual({ kind: 'other', code: 'unknown' });
+  });
 });

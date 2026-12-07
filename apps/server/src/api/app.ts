@@ -12,8 +12,10 @@ import { z } from 'zod';
 import type { EventBus, Unsubscribe } from '../bus/event-bus.js';
 import { publishDelivered } from '../bus/publish-delivered.js';
 import { renderContextOf, type RefreshCoordinator } from '../coordinator/coordinator.js';
+import { createHealthCollector, healthReport, type HealthStatus } from '../health/health.js';
 import type { ImageCache } from '../images/image-cache.js';
 import type { LogLevel, Logger } from '../logger/logger.js';
+import type { NetworkStatus } from '../network/network-status.js';
 import type { ProviderSet } from '../providers/provider-set.js';
 import type { Scheduler } from '../scheduler/scheduler.js';
 import type { DeviceSettingsService } from '../settings/device-settings-service.js';
@@ -59,9 +61,6 @@ const previewProfiles: Readonly<Record<string, { theme: Theme; png: (frame: Fram
   'hat-e': { theme: hatE.theme, png: (frame) => encodeIndexedFramePng(hatE.toPalette(frame)) },
 };
 
-/** The status of the process for `GET /api/health`. */
-export type HealthStatus = 'starting' | 'ok' | 'stopping';
-
 export type ApiOptions = {
   allowedHosts: readonly string[];
   clock: Clock;
@@ -74,6 +73,8 @@ export type ApiOptions = {
   welcome: Pick<WelcomeKeeper, 'settled'>;
   dispatch: CommandDispatcher;
   snapshots: Pick<SnapshotStore, 'list'>;
+  /** The network port (card 2.4 gives the real one): the network area of `GET /api/health` (card 2.14). */
+  network: NetworkStatus;
   scheduler: Pick<Scheduler, 'warnings'>;
   images: Pick<ImageCache, 'read'>;
   coordinator: Pick<RefreshCoordinator<Frame>, 'state'>;
@@ -86,6 +87,7 @@ export type ApiOptions = {
   widgetAssets: WidgetAssetIndex;
   /** The editor build (card 1.28), served at `/` with the strict CSP; `null` when it is not built. */
   editor: EditorFiles | null;
+  /** The liveness of the process: `GET /api/health` gives 200 only for `ok`. */
   health: () => HealthStatus;
   /** Default: `randomUUID` (UUID v4). */
   newId?: () => string;
@@ -167,6 +169,10 @@ export function createApi(options: ApiOptions): Api {
     jsonParser(request, body as string, done);
   });
 
+  // The metrics and the last refresh for `GET /api/health` (card 2.14), from the creation of the API.
+  const startedAtMono = clock.monotonicNow();
+  const collector = createHealthCollector({ bus, clock });
+
   // The next refresh, in wall-clock time: the last `refresh.scheduled` of the coordinator.
   let nextRefreshAt: string | null = null;
   const unsubscribeSchedule = bus.subscribe('refresh.scheduled', (event) => {
@@ -224,9 +230,21 @@ export function createApi(options: ApiOptions): Api {
 
   // ---- Routes (plan, "Phase 1 API routes") ----
 
+  // The liveness check of update.sh and of the artifact check: 200 and `status: 'ok'` only after
+  // `start()`, else 503. The areas, the slots and the metrics never change the status code: a
+  // network or provider problem must not make update.sh roll back (card 2.14) [PROPOSED, ADR-0018].
   app.get('/api/health', async (request, reply) => {
     const status = options.health();
-    return reply.code(status === 'ok' ? 200 : 503).send({ status });
+    const report = healthReport({
+      process: status,
+      startedAtMono,
+      clock,
+      network: options.network,
+      snapshots: options.snapshots.list(),
+      coordinatorState: options.coordinator.state().name,
+      collector,
+    });
+    return reply.code(status === 'ok' ? 200 : 503).send(report);
   });
 
   const orderedDashboards = (): Dashboard[] => {
@@ -470,6 +488,7 @@ export function createApi(options: ApiOptions): Api {
   });
   app.addHook('onClose', async () => {
     unsubscribeSchedule();
+    collector.stop();
   });
 
   return { app, closeStreams };
