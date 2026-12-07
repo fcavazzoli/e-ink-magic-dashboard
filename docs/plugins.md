@@ -428,10 +428,10 @@ Know these limits before you start:
 A capability is a contract between all widgets and all providers that use it, so **a new or changed capability needs a review by the maintainer**. Open an issue first.
 
 ```bash
-pnpm gen capability weather.current
+pnpm gen capability weather.forecast
 ```
 
-The generator writes `packages/capabilities/src/weather-current.ts` and its export. Write the query and the data with Zod, with a `.describe()` for each field, and a `full` and a `minimal` example. The `minimal` example has only the required fields: each widget must draw it.
+The generator writes `packages/capabilities/src/weather-forecast.ts` and its export. Write the query and the data with Zod, with a `.describe()` for each field, and a `full` and a `minimal` example. The `minimal` example has only the required fields: each widget must draw it.
 
 After a merge, change a capability only by addition: an optional data field, or a query field with a default. An incompatible change is a new capability, for example `weather.current.v2`.
 
