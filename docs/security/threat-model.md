@@ -120,7 +120,8 @@ A service that a provider requests sends wrong data, very large responses, redir
 | The data of each response is validated against the capability schema; an error has a fixed text of the SDK, never the text of the service | Confirmed (INV-020, ADR-0011) | In code: `runProvider` in `packages/sdk/src/provider/` |
 | Images: the format and the size come from the first bytes, not from `Content-Type`; limits on bytes and pixels | Confirmed (ADR-0011, Decision 4: size limits); values Proposed (ADR-0018) | In code: `apps/server/src/images/` |
 | Text from a service is always text, never markup; the renderer accepts only an allowlist of elements | Confirmed (ADR-0011) | In code: `allowedElements` in `packages/renderer/src/checks.ts`; the lint rule `magicdashboard/widget-asset-src` |
-| Quota for each provider and connection (token bucket) | Confirmed (ADR-0011, Phase 2) | Planned. Phase 1 has the `quota` warnings of the scheduler only |
+| Quota for each provider and connection (token bucket) | Confirmed (ADR-0011, Phase 2); values Proposed (ADR-0018, card 2.7) | In code: `createQuotaGates` in `apps/server/src/quota/quota-gates.ts` (a minute window in memory, a UTC month count in the store file quota-counters.json, saved before each request), the `QuotaGate` port of `packages/sdk/src/provider/quota.ts`, and the `quota` warnings of the scheduler |
+| A `Retry-After` of a service (untrusted input) cannot stop a provider for long | Proposed (ADR-0018, card 2.7) | In code: the SDK waits at most 60 s (`PROVIDER_RETRY_AFTER_CAP_MS`) before a retry; a gate block and the wait of a key are at most 24 h (`QUOTA_MAX_BLOCK_MS`, `SCHEDULER_MAX_RETRY_AFTER_MS`) |
 
 **Residual risk:** a compromised service can show false data on the display (for example a wrong price). The device cannot detect it.
 
