@@ -12,7 +12,7 @@
 #            them). `pnpm install:check` (card 1.41) installs and rolls back releases here.
 #
 # Pins: the Dockerfile frontend and the base image by the digest of their index; Node by version
-# and by the SHA-256 of the tarball from https://nodejs.org/dist/v22.22.3/SHASUMS256.txt; pnpm by
+# and by the SHA-256 of the tarball from https://nodejs.org/dist/v22.23.5/SHASUMS256.txt; pnpm by
 # version (the version of `packageManager` of the root `package.json`) and by the SHA-256 of its
 # npm tarball (the same file as the `sha512` integrity of the registry).
 # `tests/artifact-recipe.test.ts` checks the pins, and that the Node and pnpm versions are the
@@ -20,8 +20,8 @@
 
 FROM arm32v7/debian:trixie-slim@sha256:4f1f97a1dd7f86199f8e9506671c1e2e876e9d3f7f9ea536e909249b0219f1d3 AS runtime
 
-ARG NODE_VERSION=22.22.3
-ARG NODE_SHA256=18fbe1bfdd42045af15f02256ae3e59490d1b9ff93dfc27a223acc2c92740250
+ARG NODE_VERSION=22.23.5
+ARG NODE_SHA256=02cd221808721481ba3edd8b51624a391b45357543b8144e6ff7aac35e1500ac
 
 # The Node binary needs `libatomic.so.1`, which the slim image does not have (on the Pi:
 # docs/hardware/checklist.md, item 2).

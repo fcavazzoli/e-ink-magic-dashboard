@@ -28,4 +28,4 @@ The project rules tell us to use Turborepo to organize apps, packages and depend
 
 ## Open questions
 
-- None. Card 1.1 pins Node 22.22.3 in `.nvmrc`, Node 22 in `engines` and pnpm 11.29.0 in `packageManager` (the exact values are in [ADR-0018](0018-phase-1-implementation-defaults.md), Proposed). The Pi must use the same Node 22 version ([ADR-0010](0010-os-platform-and-node.md)).
+- None. Card 1.1 pinned Node 22.22.3 in `.nvmrc` (22.23.5 since 2026-12-07), Node 22 in `engines` and pnpm 11.29.0 in `packageManager` (the exact values are in [ADR-0018](0018-phase-1-implementation-defaults.md), Proposed). The Pi must use the same Node 22 version ([ADR-0010](0010-os-platform-and-node.md)).

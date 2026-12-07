@@ -27,7 +27,7 @@ Hardware:
 - A 5 V power supply of 2.5 A or more. A weak supply causes under-voltage ([pinout](hardware/pinout.md#hardware-to-record-in-phase-0)).
 - A network connection: Ethernet, or a USB Wi-Fi adapter. The Pi 2 has no Wi-Fi of its own.
 
-A computer (macOS or Linux) with the tools of [docs/plugins.md, "What you need"](plugins.md#what-you-need): Git, Node.js 22.22.3, pnpm 11.29.0 and Docker. Docker must run, because the build of the artifact uses an armv7 container with emulation.
+A computer (macOS or Linux) with the tools of [docs/plugins.md, "What you need"](plugins.md#what-you-need): Git, Node.js 22.23.5, pnpm 11.29.0 and Docker. Docker must run, because the build of the artifact uses an armv7 container with emulation.
 
 In this guide, replace `<pi>` with the host name of the Pi, `<user>` with the user name that you set in step 1, and `<name>` with the name of the artifact file without `.tar.gz` (for example `magicdashboard-0.0.0-6e2117b09531-armv7`).
 
@@ -83,18 +83,18 @@ sudo apt install libatomic1 python3-spidev python3-gpiozero python3-pil
 
 ### Install Node 22
 
-The server needs the official Node 22 `linux-armv7l` binary from nodejs.org, not the Debian `nodejs` package (Debian trixie has Node 20) ([ADR-0010](adr/0010-os-platform-and-node.md)). The repository pins 22.22.3. The Pi can also use any Node 22 from 22.18.0 **[PROPOSED]** ([ADR-0020](adr/0020-e-ink-hat-e-is-the-mvp-display.md)). The systemd unit and `update.sh` start Node from `/usr/local/bin/node` **[PROPOSED]** (ADR-0018, row "systemd unit").
+The server needs the official Node 22 `linux-armv7l` binary from nodejs.org, not the Debian `nodejs` package (Debian trixie has Node 20) ([ADR-0010](adr/0010-os-platform-and-node.md)). The repository pins 22.23.5. The Pi can also use any Node 22 from 22.18.0 **[PROPOSED]** ([ADR-0020](adr/0020-e-ink-hat-e-is-the-mvp-display.md)). The systemd unit and `update.sh` start Node from `/usr/local/bin/node` **[PROPOSED]** (ADR-0018, row "systemd unit").
 
 This installs the version and the SHA-256 that `infra/armv7/Dockerfile` uses:
 
 ```bash
 cd /tmp
-curl -fLO https://nodejs.org/dist/v22.22.3/node-v22.22.3-linux-armv7l.tar.gz
-echo "18fbe1bfdd42045af15f02256ae3e59490d1b9ff93dfc27a223acc2c92740250  node-v22.22.3-linux-armv7l.tar.gz" | sha256sum -c
-sudo tar -xzf node-v22.22.3-linux-armv7l.tar.gz -C /usr/local --strip-components=1 --no-same-owner \
+curl -fLO https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-armv7l.tar.gz
+echo "02cd221808721481ba3edd8b51624a391b45357543b8144e6ff7aac35e1500ac  node-v22.23.5-linux-armv7l.tar.gz" | sha256sum -c
+sudo tar -xzf node-v22.23.5-linux-armv7l.tar.gz -C /usr/local --strip-components=1 --no-same-owner \
   --exclude=CHANGELOG.md --exclude=LICENSE --exclude=README.md
-rm node-v22.22.3-linux-armv7l.tar.gz
-/usr/local/bin/node --version               # v22.22.3
+rm node-v22.23.5-linux-armv7l.tar.gz
+/usr/local/bin/node --version               # v22.23.5
 ```
 
 If `sha256sum -c` does not give `OK`, stop: the file is not the file that the repository pins.

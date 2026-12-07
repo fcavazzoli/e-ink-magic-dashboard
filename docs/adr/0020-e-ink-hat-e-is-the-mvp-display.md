@@ -47,7 +47,7 @@ The rows of card 2.1, of card 0.3 and of the RFP §15.3 line about the LCD are d
 | RFP §15.2 scenario 10 ("the mock, the LCD and the HAT") | The file profile (mock) and the HAT (E). Card 3.3 verifies it on the panel |
 | RFP §9.4 (development LCD mode) | No LCD mode. The development simulation of the panel is the file profile with the 180 s policy (`simulateHatE`, ADR-0018 row "Configuration fields") |
 | RFP §12.3 row "Raspberry Pi 2 + LCD 7”" | Not a target of the MVP. The row "Raspberry Pi 2 + Waveshare E" is the MVP target |
-| [Hardware checklist](../hardware/checklist.md) items 2 and 3: `node --version` gives `v22.22.3` | Any Node 22 from 22.18.0 (the range of `engines.node`, `>=22.18.0 <23`). The Pi runs the official Node 22.23.5 (`linux-armv7l`, [pinout](../hardware/pinout.md#board-as-tested)); `.nvmrc` and the armv7 image stay at 22.22.3 |
+| [Hardware checklist](../hardware/checklist.md) items 2 and 3: `node --version` gives `v22.22.3` | Any Node 22 from 22.18.0 (the range of `engines.node`, `>=22.18.0 <23`). The Pi runs the official Node 22.23.5 (`linux-armv7l`, [pinout](../hardware/pinout.md#board-as-tested)); `.nvmrc` and the armv7 image pin 22.23.5 since 2026-12-07 (before: 22.22.3) |
 
 ## Consequences
 
