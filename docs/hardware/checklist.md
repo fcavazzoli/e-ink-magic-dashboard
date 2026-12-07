@@ -12,6 +12,7 @@ Manual checks on the Raspberry Pi that tests on the PC cannot do. Card 3.3 of th
 | 6 | systemd keeps the server running and stops it in order (card 2.2): a killed server restarts, a server without watchdog pings restarts, a stop during a refresh leaves the panel asleep with a complete image, the memory limit applies and the journal has a size limit. The container part passes with `pnpm install:check` (steps 6 to 9). Do items 3 and 5 first, and install a release with card 2.2 with `update.sh` (item 3) | Do the steps in [systemd on the Pi](#systemd-on-the-pi) | `cgroup.controllers` lists `memory` and `memory.max` of the service is `536870912`; `WatchdogTimestamp` moves and `NRestarts` does not change in 1 min; after `kill -KILL`, no new `MainPID` for 180 s, then a new `MainPID` and `/api/health` `200`; after `kill -STOP`, the journal has `Watchdog timeout`, and a new `MainPID` comes about 255 s after the stop (60 s + 15 s + 180 s), and `/api/health` gives `200` again; a `systemctl stop` in the middle of a refresh takes until the refresh ends, the journal has `present done` and `display asleep` before `server stopped`, the panel shows the complete image, and `ExecMainStatus` is `0`; `journalctl --disk-usage` is at most 64 MB (or 16 MB without a persistent journal) | 2.2 |
 | 7 | The network monitor sees a loss of the route to the router and its return, the scheduler makes no provider request while offline, and requests the expired data with jitter when the network comes back (card 2.4, [ADR-0018](../adr/0018-phase-1-implementation-defaults.md) row "Network monitor"). **Status: not done.** | The steps in [Network monitor](#network-monitor) | The journal shows `network monitor started` with `"online":true`; about 10 to 15 s after the route is removed, `network changed` with `"online":false`; no `provider request started` of a provider other than `system` between the two `network changed` lines; about 10 to 15 s after the route comes back, `network changed` with `"online":true`, then (if the active dashboard has expired data of a network provider) `provider request started` 0 to 30 s later; SSH stays open | 2.4 |
 | 8 | The server waits for the time sync of systemd-timesyncd: no provider request before it, requests after it (card 2.3) | The steps in [Time sync on the Pi](#time-sync-on-the-pi) | Before the sync: the log has `the wall-clock time is not synced` and no `time synced`. After the marker is there: one `time synced` line, at most 5 s after the marker time, then requests of the providers. With a clock that was synced before the start: no `not synced` line | 2.3 |
+| 9 | Without internet the panel keeps the last frame with a stale status, and a restart of the server without internet shows the last dashboard from the cached snapshots and images (card 2.17, RFP scenario 3). The tests on the PC (`apps/server/src/offline.test.ts`) cover the same steps with a fake network. **Status: not done.** Do item 7 first | The steps in [Offline start-up](#offline-start-up) | Before the cut, the panel shows the price with no stale badge. At most about 18 min after the default route is removed (15 min after the last request of the price, plus the 180 s policy; it can be earlier if the last request came some minutes before the cut), the panel shows the same price with the badge `Stale · <time of the data>` (or `Desactualizado · …` with an `es` locale) in the `muted` color, and the journal has no `provider request started` of a provider other than `system`. After the restart of the service without the route: `network monitor started` with `"online":false`, one `render done` and one `present done`, and the panel shows the same dashboard, price, badge and icons as before the restart. When the route comes back: `network changed` with `"online":true`, `provider request started` 10 to 45 s later, and the badge goes away at the next refresh (at most 180 s after the last refresh) | 2.17 |
 
 ## Artifact on the Pi
 
@@ -316,3 +317,36 @@ journalctl -u magicdashboard --since '-2 min' --no-pager | grep -e 'time synced'
 ```
 
 Expected: before `systemctl start systemd-timesyncd`, the line `the wall-clock time is not synced` and no request line of a provider that needs the network (the system provider of the status and welcome dashboards still runs). After it, one line `time synced` (its time is at most 5 s after the time of the marker), then the requests start. Write the result and the date in item 8.
+
+## Offline start-up
+
+The steps of item 9 (card 2.17). They use the same transient unit as item 7: only the **default route** goes away, so SSH from the LAN stays open. They restart the **service**, not the Pi: the system clock stays synced. After a reboot of the Pi without a network, the clock is not synced (the Pi has no hardware clock): then the panel shows the last value and the icons with the "time not synced" indicator in place of the stale badge. The tests on the PC cover that case; do not check it on the Pi with this procedure.
+
+Preconditions on the Pi: a release with cards 2.4 and 2.17 is installed with `update.sh` (item 3); the service runs; the active dashboard has a price widget (a mock provider is sufficient: offline, only the provider `system` runs); the last refresh of the panel shows the price with no stale badge.
+
+```bash
+# 1. Remove the default route for 25 minutes (as in item 7, with a longer wait).
+ROUTE="$(ip -4 route show default | head -n 1)"; echo "$ROUTE"
+sudo systemd-run --unit=magicdashboard-offline-start --collect sh -c "trap 'ip route replace $ROUTE' EXIT; trap 'exit 0' TERM; ip route del $ROUTE && { sleep 1500 & wait \$!; }"
+date -u                                                        # write down the time of the cut
+# 2. Watch the journal in a second SSH session (Ctrl+C stops only journalctl).
+journalctl -u magicdashboard -f | grep --line-buffered -e 'network changed' -e 'provider request started' -e 'snapshot' -e 'render done' -e 'present done'
+# 3. At most about 18 minutes after the cut: look at the panel. Expected: the same price with "Stale · <time>".
+# 4. Still without the route (less than 25 minutes after the cut), restart the service. A restart of the
+#    service keeps the boot id, so the 180 s policy still applies: the first present can wait up to 180 s.
+ip -4 route show default || echo "no default route"            # expected: "no default route"
+sudo systemctl restart magicdashboard
+sleep 240 && journalctl -u magicdashboard --no-pager --since '-5 min' | grep -e 'network monitor started' -e 'render done' -e 'present done' -e 'provider request started'
+# Expected: "network monitor started" with "online":false, one "render done", one "present done",
+# no "provider request started" except the provider "system". The panel shows the same frame as in step 3.
+# 5. Wait for the end of the 25 minutes (or stop the unit), then check the return.
+sudo systemctl stop magicdashboard-offline-start
+ip -4 route show default                                       # the same line as in step 1
+sleep 240 && journalctl -u magicdashboard --no-pager --since '-5 min' | grep -e 'network changed' -e 'provider request started' -e 'present done'
+# Expected: "network changed" with "online":true, then "provider request started", then "present done";
+# the panel shows the price without the stale badge.
+```
+
+If the route does not come back, do the recovery of item 7 (`sudo systemctl restart NetworkManager` or `sudo reboot`).
+
+Write the result and the date in item 9.

@@ -27,8 +27,8 @@ export type RunServerOptions = {
   clock?: (config: ServerConfig, timeSync: TimeSyncWatch) => Clock;
   /** Called after `start()` resolves (the HTTP server listens). `pnpm dev:server` prints the URL. */
   onStarted?: (server: Server) => void;
-  /** The other options of `createServer` (tests). */
-  server?: Omit<CreateServerOptions, 'config' | 'clock' | 'timeSyncWatch'>;
+  /** The other options of `createServer` (tests). Not the test-only transport `http` (card 2.17): a process never replaces the client of card 1.17. */
+  server?: Omit<CreateServerOptions, 'config' | 'clock' | 'timeSyncWatch' | 'http'>;
 };
 
 // The same selection as the network monitor (card 2.4): the real source only in production on Linux.

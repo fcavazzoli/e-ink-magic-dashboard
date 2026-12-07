@@ -6,7 +6,7 @@ import { fileDevice, hatEDevice, type HatEAdapterOptions } from '@magicdashboard
 import { providers as realProviders } from '@magicdashboard/providers';
 import { loadFonts } from '@magicdashboard/renderer';
 import { resvgRasterize } from '@magicdashboard/renderer/resvg';
-import { mockProviders, systemTimers, type AnyProvider, type Timers } from '@magicdashboard/sdk/provider';
+import { mockProviders, systemTimers, type AnyProvider, type HttpClient, type Timers } from '@magicdashboard/sdk/provider';
 import type { Assets, WidgetRegistry } from '@magicdashboard/sdk/widget';
 import type { Clock, Command, Frame, IndexedFrame, WidgetInstance } from '@magicdashboard/types';
 import type { FastifyInstance } from 'fastify';
@@ -100,6 +100,13 @@ export type CreateServerOptions = {
   systemHost?: SystemHost;
   /** Default: the system DNS. */
   resolver?: Resolver;
+  /**
+   * TEST ONLY (card 2.17) [PROPOSED, ADR-0018]: the transport of each provider, for its requests
+   * and for the downloads of its images (a fake network that a test can cut). Default: the
+   * `createHttpClient` of card 1.17 (HTTPS to the manifest hosts only). The configuration and the
+   * environment cannot set it: only code that calls `createServer` can.
+   */
+  http?: (provider: AnyProvider) => HttpClient;
   /** Default: no buttons (ADR-0008): no events and no GPIO process. */
   buttons?: ButtonInput;
   /**
@@ -233,7 +240,8 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       systemProvider,
     ]);
     const resolver = options.resolver ?? createSystemResolver();
-    const httpFor = (provider: AnyProvider, httpLogger: Logger) => createHttpClient({ manifest: provider.manifest, resolver, timers, logger: httpLogger });
+    const httpFor = (provider: AnyProvider, httpLogger: Logger) =>
+      options.http?.(provider) ?? createHttpClient({ manifest: provider.manifest, resolver, timers, logger: httpLogger });
     const imageHttp = new Map(providers.providers.map((provider) => [provider.manifest.id as string, { hosts: provider.manifest.hosts, http: httpFor(provider, logger) }]));
 
     const images = await openImageCache({
