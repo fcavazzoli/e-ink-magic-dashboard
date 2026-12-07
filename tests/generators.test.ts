@@ -18,7 +18,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // build), the `node_modules/` of each package (relative links) and a link to the root `node_modules/`.
 
 const repoRoot = join(import.meta.dirname, '..');
-const skipped = new Set(['.git', '.turbo', '.dev-data', '.golden-diff', '.preview', 'test-results', 'playwright-report', 'coverage', join('docs', 'research')]);
+// Local folders that are not part of the repo: `.claude/` holds the agent worktrees (each with its
+// own `node_modules/`, GBs in all), `.pnpm-store/` a project store, `artifacts/` the armv7 tarballs.
+// A copy of them makes the copy and its removal slow enough to time out.
+const skipped = new Set(['.git', '.turbo', '.dev-data', '.golden-diff', '.preview', 'test-results', 'playwright-report', 'coverage', '.claude', '.pnpm-store', 'artifacts', join('docs', 'research')]);
 const node = process.execPath;
 const timeoutMs = 300_000;
 
@@ -80,7 +83,7 @@ beforeAll(() => {
 
 afterAll(() => {
   if (copy !== undefined) rmSync(copy, { recursive: true, force: true });
-});
+}, timeoutMs);
 
 describe('pnpm gen in a copy of the repo', () => {
   it('makes a capability, a widget and a provider that build, pass the lint and their kits, each in alphabetical order in its registry', () => {
