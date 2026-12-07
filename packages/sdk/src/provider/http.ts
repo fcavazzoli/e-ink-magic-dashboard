@@ -1,4 +1,6 @@
 import { ProviderError } from './errors.js';
+import { unlimitedQuota, type QuotaGate } from './quota.js';
+import { parseRetryAfter } from './retry.js';
 
 // The `http` that a provider receives (ADR-0011). The SDK defines the contract; card 1.17
 // implements the `HttpClient` with the allowlist of the manifest hosts, the size limits and
@@ -42,7 +44,9 @@ export type HttpClient = {
 
 /**
  * What the provider receives. It resolves only with a 2xx response. Any other status throws a
- * `ProviderError`: the one of the provider `mapError`, else `ProviderError.fromStatus`.
+ * `ProviderError`: the one of the provider `mapError`, else `ProviderError.fromStatus` (with the
+ * wait of a `Retry-After` header in `retryAfterMs`). Each request first takes one unit of the
+ * quota; with no unit, it throws a `QuotaRefusedError` and sends nothing.
  */
 export type Http = {
   get(url: string, init?: Omit<HttpRequest, 'method' | 'body'>): Promise<HttpResponse>;
@@ -51,9 +55,23 @@ export type Http = {
 
 export type MapError = (response: HttpResponse) => ProviderError | undefined;
 
-/** The `Http` of one request of the runner: the signal of the runner and the error mapping. */
-export const providerHttp = (client: HttpClient, signal: AbortSignalLike, mapError: MapError | undefined): Http => {
+/**
+ * The quota of the `(provider, connection)` had no unit: the SDK sent no request. The runner
+ * does not retry it; `retryAfterMs` is the time until the next unit, if known.
+ */
+export class QuotaRefusedError extends ProviderError {
+  constructor(retryAfterMs: number | undefined) {
+    super('rate_limited', 'The quota of the provider is used up.', { retryAfterMs });
+  }
+}
+
+/** The `Http` of one attempt of the runner: the signal of the attempt, the error mapping and the quota. */
+export const providerHttp = (client: HttpClient, signal: AbortSignalLike, mapError: MapError | undefined, quota: QuotaGate = unlimitedQuota): Http => {
   const request = async (url: string, init: HttpRequest = {}): Promise<HttpResponse> => {
+    if (signal.aborted) throw signal.reason;
+    const unit = await quota.take();
+    if (!unit.ok) throw new QuotaRefusedError(unit.retryAfterMs);
+    if (signal.aborted) throw signal.reason;
     const response = await client.request(url, { ...init, signal }).catch((error: unknown) => {
       // An abort keeps its reason (the runner timeout); a `ProviderError` keeps its code. Any
       // other rejection of the transport is a network failure, whatever the client throws.
@@ -61,7 +79,7 @@ export const providerHttp = (client: HttpClient, signal: AbortSignalLike, mapErr
       throw new ProviderError('network', 'The request failed before a response.', { cause: error });
     });
     if (response.status >= 200 && response.status <= 299) return response;
-    throw mapError?.(response) ?? ProviderError.fromStatus(response.status);
+    throw mapError?.(response) ?? ProviderError.fromStatus(response.status, { retryAfterMs: parseRetryAfter(response.headers) });
   };
   return { request, get: (url, init = {}) => request(url, { ...init, method: 'GET' }) };
 };

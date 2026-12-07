@@ -1,4 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
+import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,7 +14,7 @@ import { createFakeClock } from './clock/fake-clock.js';
 import { createFakeTimers, type FakeTimers } from './clock/fake-timers.js';
 import type { ServerConfig } from './config/server-config.js';
 import { SPI_LOCK_FILE } from './lock/spi-lock.js';
-import { runServer } from './run.js';
+import { runServer, type StopSignal } from './run.js';
 import { FRAME_FILE, createServer, type CreateServerOptions, type Server } from './server.js';
 import { openJsonStore } from './store/json-store.js';
 
@@ -94,6 +95,16 @@ const fakeHelper = (presentResults: number[] = []) => {
     presentTimes: () => runs.flatMap((r, i) => (r.args[0] === 'present' ? [times[i]!] : [])),
   };
 };
+
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const probe = createNetServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      probe.close(() => (typeof address === 'object' && address !== null ? resolve(address.port) : reject(new Error('no port'))));
+    });
+  });
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -236,6 +247,53 @@ describe('the server with the profile hat-e (card 3.4)', () => {
     await server.stop();
     expect(helper.presents()).toEqual([]);
     expect(helper.modes()).toEqual(['check', 'power-off']);
+  });
+
+  it('a SIGTERM during a present (card 2.2): the process waits until the present ends and the panel sleeps, then exits 0', async () => {
+    await seed(board('a'));
+    // The present run stays in progress until the test ends it, as the 30 s refresh of the panel.
+    const helper = fakeHelper();
+    let endPresent: (() => void) | undefined;
+    const run: HelperRunner = async (request) => {
+      if (request.args[0] !== 'present') return helper.run(request);
+      helper.runs.push(request);
+      await new Promise<void>((resolve) => (endPresent = resolve));
+      return exit(0);
+    };
+    const h = harness(helper);
+    const handlers = new Map<StopSignal, () => void>();
+    let exited: number | undefined;
+    const exitCode = runServer({
+      env: { MAGICDASHBOARD_DATA_DIR: dataDir, MAGICDASHBOARD_PROFILE: 'hat-e', MAGICDASHBOARD_PORT: String(await freePort()) },
+      onSignal: (signal, handler) => void handlers.set(signal, handler),
+      stderr: () => undefined,
+      clock: () => h.clock,
+      server: { ...h.options, hatE: { run, access: async () => undefined } },
+    }).then((code) => (exited = code));
+    const messages = () => h.logs().map((line) => line['msg']);
+    for (let round = 0; round < 20_000 && !messages().includes('server started'); round += 1) await tick();
+    for (let second = 0; second < 15 && endPresent === undefined; second += 1) {
+      h.timers.advance(S);
+      for (let round = 0; round < 50; round += 1) await tick();
+    }
+    expect(endPresent).toBeDefined();
+    expect(messages()).toContain('present started');
+
+    handlers.get('SIGTERM')?.();
+    for (let round = 0; round < 200; round += 1) await tick();
+    // The stop waits for the present: the process has not exited, and nothing cut the run.
+    expect(exited).toBeUndefined();
+    expect(messages()).not.toContain('server stopped');
+
+    endPresent!();
+    expect(await exitCode).toBe(0);
+    const log = messages();
+    expect(log.indexOf('present done')).toBeGreaterThan(log.indexOf('server stopping'));
+    expect(log.indexOf('display asleep')).toBeGreaterThan(log.indexOf('present done'));
+    expect(log.at(-1)).toBe('server stopped');
+    // The helper cut PWR at the end of its present (exit 0): no other run was necessary.
+    expect(helper.modes()).toEqual(['check', 'present']);
+    await expect(nodeFs.access(join(dataDir, SPI_LOCK_FILE))).rejects.toThrow();
   });
 
   it('a device without SPI: the start-up stops with an error that names /dev/spidev0.0, nothing reaches the panel and the lock is released', async () => {

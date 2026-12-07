@@ -451,6 +451,17 @@ export default defineConfig(
     files: [testsIn('packages/sdk/src')],
     rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod', 'vitest'], leafImports('sdk', '`zod`'))) },
   },
+  // `sdk/provider` (server only) also uses `cockatiel` for the backoff of the retries [PROPOSED,
+  // ADR-0018, card 2.7]. The other entries (`widget`, `manifest`) stay with `zod` only: the
+  // editor imports them.
+  {
+    files: [sourcesIn('packages/sdk/src/provider')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod', 'cockatiel'], leafImports('sdk/provider', '`zod` and `cockatiel`'))) },
+  },
+  {
+    files: [testsIn('packages/sdk/src/provider')],
+    rules: { 'no-restricted-imports': restrictedImports(onlyExternal(['zod', 'cockatiel', 'vitest'], leafImports('sdk/provider', '`zod` and `cockatiel`'))) },
+  },
 
   // The provider `http` [PROPOSED, ADR-0018, card 1.17]: only tests use the loopback client,
   // and only `src/http/` makes a client with a mode. The rest of the server (and its scripts)
