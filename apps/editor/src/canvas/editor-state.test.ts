@@ -21,11 +21,11 @@ const layoutOf = (state: EditorState) => state.history.present.widgets[0]?.layou
 
 describe('undo and redo', () => {
   it('undo of a move puts the widget back; redo moves it again', () => {
-    const moved = run({ type: 'add', widget: price }, { type: 'move', key: 'new-1', x: 200, y: 100 });
-    expect(layoutOf(moved)).toMatchObject({ x: 200, y: 100 });
+    const moved = run({ type: 'add', widget: price }, { type: 'move', key: 'new-1', x: 240, y: 80 });
+    expect(layoutOf(moved)).toMatchObject({ x: 240, y: 80 });
     const undone = editorReducer(moved, { type: 'undo' });
     expect(layoutOf(undone)).toMatchObject({ x: 0, y: 0 });
-    expect(layoutOf(editorReducer(undone, { type: 'redo' }))).toMatchObject({ x: 200, y: 100 });
+    expect(layoutOf(editorReducer(undone, { type: 'redo' }))).toMatchObject({ x: 240, y: 80 });
   });
 
   it('a new change after an undo removes the redo', () => {
@@ -40,10 +40,11 @@ describe('undo and redo', () => {
   });
 
   it(`keeps at most ${HISTORY_LIMIT} steps`, () => {
-    const moves = Array.from({ length: HISTORY_LIMIT + 20 }, (_, index): EditorAction => ({ type: 'move', key: 'new-1', x: index + 1, y: 0 }));
+    // Each move goes to a different cell than the move before it (x 80, 160, ... 400, 0, 80, ...).
+    const moves = Array.from({ length: HISTORY_LIMIT + 20 }, (_, index): EditorAction => ({ type: 'move', key: 'new-1', x: ((index + 1) % 6) * 80, y: 0 }));
     let state = run({ type: 'add', widget: price }, ...moves);
     for (let step = 0; step < HISTORY_LIMIT + 20; step += 1) state = editorReducer(state, { type: 'undo' });
-    expect(layoutOf(state)?.x).toBe(20);
+    expect(layoutOf(state)?.x).toBe((20 % 6) * 80);
   });
 });
 

@@ -7,7 +7,7 @@ import { SchemaFormView } from '../forms/schema-form-view';
 import { providerOptionsFor } from '../providers/provider-options';
 import { ProviderSelect } from '../providers/provider-select';
 import { reasonOf, statusName, type SlotSource, type SlotView } from './data-states';
-import { MAX_LAYER, MIN_LAYER, defaultProviderOf, type DraftInstance } from './document';
+import { GRID_CELL, GRID_COLUMNS, GRID_ROWS, defaultProviderOf, spansOf, type DraftInstance } from './document';
 import { useDashboardEditor } from './editor-context';
 
 /** One binding as the editor document has it: the input type of the write body of `@magicdashboard/types`. */
@@ -20,7 +20,7 @@ type DraftBinding = Exclude<NonNullable<DraftInstance['bindings'][string]>, read
  * document clamps or rounds (or rejects) shows as the value that the layout really has, and a
  * value that changed in a different way (a drag, an undo) shows at once.
  */
-function NumberField({ label, value, min, max, onCommit }: { label: string; value: number; min: number; max: number; onCommit: (value: number) => void }) {
+function NumberField({ label, unit, value, min, max, onCommit }: { label: string; unit?: string; value: number; min: number; max: number; onCommit: (value: number) => void }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
@@ -31,7 +31,10 @@ function NumberField({ label, value, min, max, onCommit }: { label: string; valu
   };
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>
+        {label}
+        {unit === undefined ? null : <span className="field-unit"> ({unit})</span>}
+      </label>
       <input
         id={id}
         type="number"
@@ -59,22 +62,18 @@ function InstanceFields({ instance }: { instance: DraftInstance }) {
       <h2>{widget?.name.en ?? instance.widgetType}</h2>
       {/* While the server saves, the document cannot change (see `editable`). */}
       <fieldset className="fields" disabled={!state.editable}>
-      <NumberField label="X" value={layout.x} min={0} max={800} onCommit={(x) => dispatch({ type: 'move', key, x, y: layout.y })} />
-      <NumberField label="Y" value={layout.y} min={0} max={480} onCommit={(y) => dispatch({ type: 'move', key, x: layout.x, y })} />
+      <NumberField label="Column" value={layout.x / GRID_CELL + 1} min={1} max={GRID_COLUMNS} onCommit={(column) => dispatch({ type: 'move', key, x: (column - 1) * GRID_CELL, y: layout.y })} />
+      <NumberField label="Row" value={layout.y / GRID_CELL + 1} min={1} max={GRID_ROWS} onCommit={(row) => dispatch({ type: 'move', key, x: layout.x, y: (row - 1) * GRID_CELL })} />
       {widget === undefined ? null : (
         <>
-          <NumberField label="Width" value={layout.w} min={widget.size.min.w} max={widget.size.max.w} onCommit={(w) => dispatch({ type: 'resize', key, widget, w, h: layout.h })} />
-          <NumberField label="Height" value={layout.h} min={widget.size.min.h} max={widget.size.max.h} onCommit={(h) => dispatch({ type: 'resize', key, widget, w: layout.w, h })} />
+          <NumberField label="Width" unit="cells" value={layout.w / GRID_CELL} min={spansOf(widget).cols.min} max={spansOf(widget).cols.max} onCommit={(cols) => dispatch({ type: 'resize', key, widget, w: cols * GRID_CELL, h: layout.h })} />
+          <NumberField label="Height" unit="cells" value={layout.h / GRID_CELL} min={spansOf(widget).rows.min} max={spansOf(widget).rows.max} onCommit={(rows) => dispatch({ type: 'resize', key, widget, w: layout.w, h: rows * GRID_CELL })} />
         </>
       )}
-      <NumberField label="Layer" value={layout.zIndex} min={MIN_LAYER} max={MAX_LAYER} onCommit={(zIndex) => dispatch({ type: 'layer', key, zIndex })} />
+      <p className="muted field-hint">
+        {layout.w} × {layout.h} px. A widget takes whole cells of {GRID_CELL} px and never covers a different widget.
+      </p>
       <div className="field-buttons">
-        <button type="button" onClick={() => dispatch({ type: 'layer', key, zIndex: layout.zIndex + 1 })} disabled={layout.zIndex >= MAX_LAYER}>
-          Bring forward
-        </button>
-        <button type="button" onClick={() => dispatch({ type: 'layer', key, zIndex: layout.zIndex - 1 })} disabled={layout.zIndex <= MIN_LAYER}>
-          Send backward
-        </button>
         <button type="button" onClick={() => dispatch({ type: 'remove', key })}>
           Remove
         </button>

@@ -74,21 +74,96 @@ export const defaultBinding = (slot: AnySlot, providers: readonly ProviderEntry[
   return slot.many ? [binding] : binding;
 };
 
-/** The layout of a box after a move: it stays inside the canvas. */
+/**
+ * The grid of the canvas [PROPOSED, ADR-0023]: 10 columns × 6 rows of 80 × 80 px cells. Each box
+ * starts on a cell and has a whole number of cells, inside the canvas, and two boxes never
+ * overlap. All the functions that change a layout go through these rules, so a drag, a typed
+ * value and a new widget obey them the same way.
+ */
+export const GRID_CELL = 80;
+export const GRID_COLUMNS = CANVAS_WIDTH / GRID_CELL;
+export const GRID_ROWS = CANVAS_HEIGHT / GRID_CELL;
+
+/** The number of cells (columns or rows) that a widget can have on one axis: from its `size.min` to its `size.max`. */
+export type SpanRange = { readonly min: number; readonly max: number };
+
+/**
+ * The spans of a widget: the fewest cells that hold `size.min`, and the most cells that stay inside
+ * `size.max` and the canvas (never fewer than the minimum).
+ */
+export const spansOf = (widget: Pick<AnyWidget, 'size'>): { cols: SpanRange; rows: SpanRange } => {
+  const range = (min: number, max: number, cells: number): SpanRange => {
+    const low = Math.min(cells, Math.max(1, Math.ceil(min / GRID_CELL)));
+    return { min: low, max: Math.max(low, Math.min(cells, Math.floor(max / GRID_CELL))) };
+  };
+  return { cols: range(widget.size.min.w, widget.size.max.w, GRID_COLUMNS), rows: range(widget.size.min.h, widget.size.max.h, GRID_ROWS) };
+};
+
+/** `true` when the two boxes share at least one pixel. */
+export const overlaps = (a: Pick<Layout, 'x' | 'y' | 'w' | 'h'>, b: Pick<Layout, 'x' | 'y' | 'w' | 'h'>): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** `true` when the box is free: inside the canvas and over no other instance than `except`. */
+export const isFree = (document: EditorDocument, box: Pick<Layout, 'x' | 'y' | 'w' | 'h'>, except: string | null): boolean =>
+  box.x >= 0 &&
+  box.y >= 0 &&
+  box.x + box.w <= CANVAS_WIDTH &&
+  box.y + box.h <= CANVAS_HEIGHT &&
+  document.widgets.every((instance) => instance.key === except || !overlaps(instance.layout, box));
+
+const snap = (value: number): number => Math.round(value / GRID_CELL) * GRID_CELL;
+
+/** The layout of a box after a move: on the nearest cell, inside the canvas. The size does not change. */
 export const movedLayout = (layout: Layout, to: { x: number; y: number }): Layout => ({
   ...layout,
-  x: clamp(to.x, 0, CANVAS_WIDTH - layout.w),
-  y: clamp(to.y, 0, CANVAS_HEIGHT - layout.h),
+  x: clamp(snap(to.x), 0, Math.max(0, CANVAS_WIDTH - layout.w)),
+  y: clamp(snap(to.y), 0, Math.max(0, CANVAS_HEIGHT - layout.h)),
 });
 
-/** The layout of a box after a resize: inside `size.min`..`size.max` of the widget and inside the canvas. */
+/**
+ * The layout of a box after a resize: a whole number of cells, inside the spans of the widget and
+ * inside the canvas from the cell where the box starts. The start of a box that is not on a cell
+ * (a layout that was saved before the grid) moves to its nearest cell.
+ */
 export const resizedLayout = (layout: Layout, widget: Pick<AnyWidget, 'size'>, to: { w: number; h: number }): Layout => {
-  const { min, max } = widget.size;
+  const { cols, rows } = spansOf(widget);
+  const x = clamp(snap(layout.x), 0, CANVAS_WIDTH - cols.min * GRID_CELL);
+  const y = clamp(snap(layout.y), 0, CANVAS_HEIGHT - rows.min * GRID_CELL);
+  const maxCols = Math.max(cols.min, Math.min(cols.max, (CANVAS_WIDTH - x) / GRID_CELL));
+  const maxRows = Math.max(rows.min, Math.min(rows.max, (CANVAS_HEIGHT - y) / GRID_CELL));
   return {
     ...layout,
-    w: clamp(to.w, min.w, Math.max(min.w, Math.min(max.w, CANVAS_WIDTH - layout.x))),
-    h: clamp(to.h, min.h, Math.max(min.h, Math.min(max.h, CANVAS_HEIGHT - layout.y))),
+    x,
+    y,
+    w: clamp(Math.round(to.w / GRID_CELL), cols.min, maxCols) * GRID_CELL,
+    h: clamp(Math.round(to.h / GRID_CELL), rows.min, maxRows) * GRID_CELL,
   };
+};
+
+/**
+ * The first free place for a box of `cols` × `rows` cells, row by row from the top left; `null`
+ * when the grid has no free place of that size.
+ */
+const firstFreeAt = (document: EditorDocument, cols: number, rows: number): Layout | null => {
+  const w = cols * GRID_CELL;
+  const h = rows * GRID_CELL;
+  for (let y = 0; y + h <= CANVAS_HEIGHT; y += GRID_CELL) {
+    for (let x = 0; x + w <= CANVAS_WIDTH; x += GRID_CELL) {
+      if (isFree(document, { x, y, w, h }, null)) return { x, y, w, h, zIndex: 0 };
+    }
+  }
+  return null;
+};
+
+/**
+ * The place of a new instance of `widget`: the first free place with its default size (in cells),
+ * else the first free place with its minimum size; `null` when the grid has no free place for it.
+ */
+export const placeFor = (document: EditorDocument, widget: Pick<AnyWidget, 'size'>): Layout | null => {
+  const { cols, rows } = spansOf(widget);
+  const defaultCols = clamp(Math.round(widget.size.default.w / GRID_CELL), cols.min, cols.max);
+  const defaultRows = clamp(Math.round(widget.size.default.h / GRID_CELL), rows.min, rows.max);
+  return firstFreeAt(document, defaultCols, defaultRows) ?? firstFreeAt(document, cols.min, rows.min);
 };
 
 const replace = (document: EditorDocument, key: string, change: (instance: DraftInstance) => DraftInstance): EditorDocument => {
@@ -107,31 +182,43 @@ const sameLayout = (a: Layout, b: Layout): boolean => a.x === b.x && a.y === b.y
 const withLayout = (instance: DraftInstance, layout: Layout): DraftInstance => (sameLayout(instance.layout, layout) ? instance : { ...instance, layout });
 
 /**
- * Adds a new instance of `widget` at the top left, with its default size (inside the canvas), on
- * a layer above all the other widgets, with the default configuration and each slot bound to
- * its default provider (`defaultBinding`).
+ * Adds a new instance of `widget` at the first free place of the grid (`placeFor`), with its
+ * default size, on a layer above all the other widgets, with the default configuration and each
+ * slot bound to its default provider (`defaultBinding`). The same document (no history entry)
+ * when the grid has no free place for it.
  */
 export const addInstance = (document: EditorDocument, widget: AnyWidget, key: string, providers: readonly ProviderEntry[] | null = null): EditorDocument => {
+  const place = placeFor(document, widget);
+  if (place === null) return document;
   const top = document.widgets.reduce((highest, instance) => Math.max(highest, instance.layout.zIndex + 1), MIN_LAYER);
-  const size = resizedLayout({ x: 0, y: 0, w: widget.size.default.w, h: widget.size.default.h, zIndex: 0 }, widget, widget.size.default);
   const instance: DraftInstance = {
     key,
     widgetType: widget.id,
     widgetVersion: widget.version,
-    layout: { ...size, zIndex: Math.min(top, MAX_LAYER) },
+    layout: { ...place, zIndex: Math.min(top, MAX_LAYER) },
     config: widget.config.parse({}) as Record<string, unknown>,
     bindings: Object.fromEntries(Object.entries(widget.data).map(([name, slot]) => [name, defaultBinding(slot, providers)])),
   };
   return { ...document, widgets: [...document.widgets, instance] };
 };
 
-/** Moves the box of an instance. The same document if nothing changes (no history entry). */
-export const moveInstance = (document: EditorDocument, key: string, to: { x: number; y: number }): EditorDocument =>
-  replace(document, key, (instance) => withLayout(instance, movedLayout(instance.layout, to)));
+/** The new layout when it is free (`isFree`), else the old one: a box never moves onto a different box. */
+const ifFree = (document: EditorDocument, instance: DraftInstance, layout: Layout): Layout =>
+  isFree(document, layout, instance.key) ? layout : instance.layout;
 
-/** Resizes the box of an instance, inside the limits of its widget. */
+/**
+ * Moves the box of an instance to the nearest cell. The same document (no history entry) if
+ * nothing changes, or if the box would cover a different box.
+ */
+export const moveInstance = (document: EditorDocument, key: string, to: { x: number; y: number }): EditorDocument =>
+  replace(document, key, (instance) => withLayout(instance, ifFree(document, instance, movedLayout(instance.layout, to))));
+
+/**
+ * Resizes the box of an instance to whole cells, inside the spans of its widget. The same document
+ * (no history entry) if nothing changes, or if the box would cover a different box.
+ */
 export const resizeInstance = (document: EditorDocument, key: string, widget: Pick<AnyWidget, 'size'>, to: { w: number; h: number }): EditorDocument =>
-  replace(document, key, (instance) => withLayout(instance, resizedLayout(instance.layout, widget, to)));
+  replace(document, key, (instance) => withLayout(instance, ifFree(document, instance, resizedLayout(instance.layout, widget, to))));
 
 /** Puts an instance on a layer (`zIndex`, 0..999). A higher layer is drawn on top. */
 export const setLayer = (document: EditorDocument, key: string, zIndex: number): EditorDocument =>

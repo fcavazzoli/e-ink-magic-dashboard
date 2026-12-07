@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 
 import { ApiErrorMessage } from '../api/resource-status';
+import { placeFor } from './document';
 import { useDashboardEditor } from './editor-context';
 
 /** Add a widget, undo, redo and save. Ctrl+Z / ⌘Z undoes, Ctrl+Shift+Z / ⌘⇧Z and Ctrl+Y redo (not in a text field). */
@@ -10,6 +11,7 @@ export function Toolbar() {
   const [widgetType, setWidgetType] = useState(widgets[0]?.id ?? '');
   const selectId = useId();
   const blockedId = useId();
+  const noPlaceId = useId();
   const { dispatch } = actions;
 
   useEffect(() => {
@@ -31,9 +33,12 @@ export function Toolbar() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [dispatch]);
 
+  // The grid has no free place for the selected widget, not even at its minimum size.
+  const selectedWidget = meta.registry.get(widgetType);
+  const noPlace = selectedWidget !== undefined && placeFor(state.document, selectedWidget) === null;
+
   const add = () => {
-    const widget = meta.registry.get(widgetType);
-    if (widget !== undefined) dispatch({ type: 'add', widget, providers: meta.providers });
+    if (selectedWidget !== undefined && !noPlace) dispatch({ type: 'add', widget: selectedWidget, providers: meta.providers });
   };
 
   return (
@@ -46,9 +51,12 @@ export function Toolbar() {
           </option>
         ))}
       </select>
-      <button type="button" onClick={add} disabled={!state.editable}>
+      <button type="button" onClick={add} disabled={!state.editable || noPlace} aria-describedby={noPlace ? noPlaceId : undefined}>
         Add widget
       </button>
+      <span id={noPlaceId} className="form-blocked" aria-live="polite">
+        {noPlace ? 'No free place on the grid for this widget. Make a widget smaller or remove one.' : null}
+      </span>
       <span className="toolbar-gap" />
       <button type="button" onClick={() => dispatch({ type: 'undo' })} disabled={!state.canUndo}>
         Undo

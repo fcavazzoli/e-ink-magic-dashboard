@@ -42,25 +42,23 @@ async function drag(page: Page, handle: Locator, dx: number, dy: number): Promis
   await page.clock.runFor(100);
 }
 
-/** The layout fields of the selected widget. */
+/** The layout fields of the selected widget, in cells of the grid (ADR-0023). */
 const fields = (page: Page) => {
   const inspector = page.getByRole('complementary', { name: 'Selected widget' });
   return {
-    x: inspector.getByLabel('X', { exact: true }),
-    y: inspector.getByLabel('Y', { exact: true }),
-    w: inspector.getByLabel('Width', { exact: true }),
-    h: inspector.getByLabel('Height', { exact: true }),
-    layer: inspector.getByLabel('Layer', { exact: true }),
+    column: inspector.getByLabel('Column', { exact: true }),
+    row: inspector.getByLabel('Row', { exact: true }),
+    cols: inspector.getByLabel('Width (cells)', { exact: true }),
+    rows: inspector.getByLabel('Height (cells)', { exact: true }),
   };
 };
 
-const expectLayout = async (page: Page, layout: { x: number; y: number; w: number; h: number; layer: number }) => {
+const expectLayout = async (page: Page, layout: { column: number; row: number; cols: number; rows: number }) => {
   const field = fields(page);
-  await expect(field.x).toHaveValue(String(layout.x));
-  await expect(field.y).toHaveValue(String(layout.y));
-  await expect(field.w).toHaveValue(String(layout.w));
-  await expect(field.h).toHaveValue(String(layout.h));
-  await expect(field.layer).toHaveValue(String(layout.layer));
+  await expect(field.column).toHaveValue(String(layout.column));
+  await expect(field.row).toHaveValue(String(layout.row));
+  await expect(field.cols).toHaveValue(String(layout.cols));
+  await expect(field.rows).toHaveValue(String(layout.rows));
 };
 
 /**
@@ -76,7 +74,7 @@ async function onlyOfflineProviders(page: Page): Promise<void> {
   });
 }
 
-test('make a dashboard, add price, move, resize, change its layer, undo and redo, save and reload', async ({ page }) => {
+test('make a dashboard, add price, move and resize it on the grid, undo and redo, save and reload', async ({ page }) => {
   const violations = await recordCspViolations(page);
   // A fake clock that flows as the real one: `runFor` runs the timers of dnd-kit without a real sleep.
   await page.clock.install();
@@ -97,7 +95,7 @@ test('make a dashboard, add price, move, resize, change its layer, undo and redo
   await expect(frame).toContainText('BTC');
   await expect(frame).toContainText('97,250.50');
   await expect(frame).toContainText('24h');
-  await expectLayout(page, { x: 0, y: 0, w: 320, h: 160, layer: 0 });
+  await expectLayout(page, { column: 1, row: 1, cols: 4, rows: 2 });
 
   // The text uses the fonts of packages/fonts, loaded under the strict CSP.
   const fontsLoaded = await page.evaluate(async () => {
@@ -106,23 +104,23 @@ test('make a dashboard, add price, move, resize, change its layer, undo and redo
   });
   expect(fontsLoaded).toEqual(['Inter 400', 'Inter 700', 'inter-400 400', 'inter-700 700']);
 
-  // Move it with the mouse.
+  // Move it with the mouse: the box goes to the nearest cell (100, 60 px → 80, 80 px).
   const box = frame.locator('.widget-move');
   await drag(page, box, 100, 60);
-  await expectLayout(page, { x: 100, y: 60, w: 320, h: 160, layer: 0 });
-  await expect(frame).toHaveCSS('left', '100px');
+  await expectLayout(page, { column: 2, row: 2, cols: 4, rows: 2 });
+  await expect(frame).toHaveCSS('left', '80px');
 
   // Undo reverses the move; redo repeats it. Then the keyboard shortcuts do the same.
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expectLayout(page, { x: 0, y: 0, w: 320, h: 160, layer: 0 });
+  await expectLayout(page, { column: 1, row: 1, cols: 4, rows: 2 });
   await page.getByRole('button', { name: 'Redo' }).click();
-  await expectLayout(page, { x: 100, y: 60, w: 320, h: 160, layer: 0 });
+  await expectLayout(page, { column: 2, row: 2, cols: 4, rows: 2 });
   await page.keyboard.press('ControlOrMeta+z');
-  await expectLayout(page, { x: 0, y: 0, w: 320, h: 160, layer: 0 });
+  await expectLayout(page, { column: 1, row: 1, cols: 4, rows: 2 });
   await page.keyboard.press('ControlOrMeta+Shift+z');
-  await expectLayout(page, { x: 100, y: 60, w: 320, h: 160, layer: 0 });
+  await expectLayout(page, { column: 2, row: 2, cols: 4, rows: 2 });
 
-  // The keyboard moves it too (dnd-kit: Space picks up, an arrow moves 25 px, Space drops).
+  // The keyboard moves it too (dnd-kit: Space picks up, an arrow moves one cell, Space drops).
   // dnd-kit adds its arrow-key listener in a timer after the pick-up: a person does not press
   // the next key so fast. The test runs that timer with the fake clock of the page.
   await box.focus();
@@ -130,28 +128,23 @@ test('make a dashboard, add price, move, resize, change its layer, undo and redo
   await expect(page.getByText(/^Picked up draggable item/)).toBeAttached();
   await page.clock.runFor(100);
   await page.keyboard.press('ArrowRight');
-  await expect(frame).toHaveCSS('left', '125px');
+  await expect(frame).toHaveCSS('left', '160px');
   await page.keyboard.press('Space');
   await expect(page.getByText(/was dropped\.$/)).toBeAttached();
-  await expectLayout(page, { x: 125, y: 60, w: 320, h: 160, layer: 0 });
+  await expectLayout(page, { column: 3, row: 2, cols: 4, rows: 2 });
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expectLayout(page, { x: 100, y: 60, w: 320, h: 160, layer: 0 });
+  await expectLayout(page, { column: 2, row: 2, cols: 4, rows: 2 });
 
-  // Resize it with the handle of the selected widget.
+  // Resize it with the handle of the selected widget: whole cells (400 × 200 px → 5 × 3 cells).
   await drag(page, page.getByRole('button', { name: 'Resize Asset price' }), 80, 40);
-  await expectLayout(page, { x: 100, y: 60, w: 400, h: 200, layer: 0 });
+  await expectLayout(page, { column: 2, row: 2, cols: 5, rows: 3 });
   await expect(frame).toHaveCSS('width', '400px');
+  await expect(frame).toHaveCSS('height', '240px');
 
-  // Change its layer.
-  await fields(page).layer.fill('3');
-  await fields(page).layer.press('Enter');
-  await expectLayout(page, { x: 100, y: 60, w: 400, h: 200, layer: 3 });
-  await expect(frame).toHaveCSS('z-index', '3');
-
-  // A typed value that the layout rounds back to the value that it has: the field shows the real value again.
-  await fields(page).x.fill('100.4');
-  await fields(page).x.press('Enter');
-  await expectLayout(page, { x: 100, y: 60, w: 400, h: 200, layer: 3 });
+  // A typed value that the grid rounds back to the cell that the box has: the field shows the real value again.
+  await fields(page).column.fill('2.4');
+  await fields(page).column.press('Enter');
+  await expectLayout(page, { column: 2, row: 2, cols: 5, rows: 3 });
 
   // Save.
   const status = page.getByRole('status', { name: 'Save status' });
@@ -169,11 +162,11 @@ test('make a dashboard, add price, move, resize, change its layer, undo and redo
   await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Add widget' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
-  await expect(fields(page).x).toBeDisabled();
+  await expect(fields(page).column).toBeDisabled();
   releaseSave();
   await expect(status).toHaveText('Saved');
   await expect(page.getByRole('button', { name: 'Add widget' })).toBeEnabled();
-  await expect(fields(page).x).toBeEnabled();
+  await expect(fields(page).column).toBeEnabled();
   await page.unrouteAll();
 
   // Reload: the dashboard is unchanged.
@@ -182,15 +175,23 @@ test('make a dashboard, add price, move, resize, change its layer, undo and redo
   await expect(frame).toHaveCount(1);
   await expect(frame).toContainText('BTC');
   await frame.locator('.widget-move').click();
-  await expectLayout(page, { x: 100, y: 60, w: 400, h: 200, layer: 3 });
+  await expectLayout(page, { column: 2, row: 2, cols: 5, rows: 3 });
   await expect(status).toHaveText('Saved');
 
   // The server saved the layout and gave the instance a UUID v4.
   const saved = await page.evaluate(async (path) => (await fetch(path)).json(), page.url().replace(/.*\/dashboards\//, '/api/dashboards/'));
   expect(saved.widgets).toHaveLength(1);
   expect(saved.widgets[0].instanceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  expect(saved.widgets[0].layout).toEqual({ x: 100, y: 60, w: 400, h: 200, zIndex: 3 });
+  expect(saved.widgets[0].layout).toEqual({ x: 80, y: 80, w: 400, h: 240, zIndex: 0 });
   expect(saved.widgets[0].bindings).toEqual({ quote: { providerId: 'mock:market.quote', query: { symbol: 'BTC', currency: 'USD' } } });
+
+  // A second widget goes to the first free place, and a drag over the first widget does nothing.
+  await page.getByRole('button', { name: 'Add widget' }).click();
+  await expect(frame).toHaveCount(2);
+  await expectLayout(page, { column: 7, row: 1, cols: 4, rows: 2 });
+  await drag(page, frame.nth(1).locator('.widget-move'), -240, 160);
+  await expectLayout(page, { column: 7, row: 1, cols: 4, rows: 2 });
+  await expect(frame.nth(1)).toHaveCSS('left', '480px');
 
   // Nothing in the flow broke the strict CSP (inline styles of the widgets, fonts, Zod, dnd-kit).
   expect(await violations()).toEqual([]);
@@ -218,7 +219,7 @@ test('the editor never starts from an old copy of a dashboard that changed on th
   const status = await page.evaluate(async (path) => {
     const current = await (await fetch(path)).json();
     // A smaller box at a different place (the Welcome widget fills the canvas).
-    const widgets = current.widgets.map((instance: { layout: Record<string, number> }) => ({ ...instance, layout: { ...instance.layout, x: 40, y: 20, w: 400, h: 240 } }));
+    const widgets = current.widgets.map((instance: { layout: Record<string, number> }) => ({ ...instance, layout: { ...instance.layout, x: 80, y: 160, w: 400, h: 240 } }));
     const body = { schemaVersion: 1, name: 'Welcome again', canvas: current.canvas, widgets };
     return (await fetch(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status;
   }, path);
@@ -229,9 +230,7 @@ test('the editor never starts from an old copy of a dashboard that changed on th
   await list.getByRole('link', { name: 'Welcome again' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome again' })).toBeVisible();
   await page.getByTestId('widget-frame').locator('.widget-move').click();
-  await expect(fields(page).x).toHaveValue('40');
-  await expect(fields(page).y).toHaveValue('20');
-  await expect(fields(page).w).toHaveValue('400');
+  await expectLayout(page, { column: 2, row: 3, cols: 5, rows: 3 });
 });
 
 test('the editor asks before it leaves a dashboard with unsaved changes', async ({ page }) => {
@@ -239,8 +238,8 @@ test('the editor asks before it leaves a dashboard with unsaved changes', async 
   await page.getByRole('region', { name: 'Dashboards' }).getByRole('link', { name: 'Welcome' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
   await page.getByTestId('widget-frame').locator('.widget-move').click();
-  await fields(page).layer.fill('2');
-  await fields(page).layer.press('Enter');
+  await fields(page).cols.fill('8');
+  await fields(page).cols.press('Enter');
   await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Unsaved changes');
 
   // Stay: the editor keeps the change.
@@ -250,7 +249,7 @@ test('the editor asks before it leaves a dashboard with unsaved changes', async 
   await prompt.getByRole('button', { name: 'Stay' }).click();
   await expect(prompt).toBeHidden();
   await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
-  await expect(fields(page).layer).toHaveValue('2');
+  await expect(fields(page).cols).toHaveValue('8');
 
   // Leave: the change is lost, as the user chose.
   await page.getByRole('link', { name: 'Overview' }).click();

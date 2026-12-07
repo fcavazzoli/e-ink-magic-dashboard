@@ -3,7 +3,7 @@ import { registry } from '@magicdashboard/widgets';
 import { describe, expect, it } from 'vitest';
 
 import type { ProviderEntry } from '../providers/provider-options';
-import { addInstance, fromDashboard, moveInstance, resizeInstance, setConfig, setLayer, setQuery, toWriteBody } from './document';
+import { addInstance, fromDashboard, moveInstance, placeFor, resizeInstance, setConfig, setLayer, setQuery, spansOf, toWriteBody } from './document';
 
 const price = registry.get('price')!;
 
@@ -19,11 +19,11 @@ const empty: Dashboard = {
 const withPrice = () => addInstance(fromDashboard(empty), price, 'new-1');
 
 describe('a new widget instance', () => {
-  it('has the default size of the widget, a layer above the others and the default configuration', () => {
+  it('has the default size of the widget, the first free place of the grid, a layer above the others and the default configuration', () => {
     const twice = addInstance(withPrice(), price, 'new-2');
     expect(twice.widgets.map((instance) => instance.layout)).toEqual([
       { x: 0, y: 0, w: 320, h: 160, zIndex: 0 },
-      { x: 0, y: 0, w: 320, h: 160, zIndex: 1 },
+      { x: 320, y: 0, w: 320, h: 160, zIndex: 1 },
     ]);
     expect(twice.widgets[0]?.config).toEqual({ changeWindow: '24h' });
   });
@@ -72,9 +72,49 @@ describe('layout changes stay valid for the server', () => {
 
   it('a resize keeps the size inside the limits of the widget and inside the canvas', () => {
     const small = resizeInstance(withPrice(), 'new-1', price, { w: 10, h: 10 });
-    expect(small.widgets[0]?.layout).toMatchObject({ w: 160, h: 90 });
+    // The minimum of price is 160 × 90 px: 2 × 2 cells of 80 px.
+    expect(small.widgets[0]?.layout).toMatchObject({ w: 160, h: 160 });
     const moved = moveInstance(small, 'new-1', { x: 600, y: 100 });
-    expect(resizeInstance(moved, 'new-1', price, { w: 500, h: 500 }).widgets[0]?.layout).toMatchObject({ x: 600, w: 200, h: 380 });
+    expect(moved.widgets[0]?.layout).toMatchObject({ x: 640, y: 80 });
+    expect(resizeInstance(moved, 'new-1', price, { w: 500, h: 500 }).widgets[0]?.layout).toMatchObject({ x: 640, y: 80, w: 160, h: 400 });
+  });
+
+  it('a move or a resize goes to whole cells of the grid', () => {
+    const moved = moveInstance(withPrice(), 'new-1', { x: 130, y: 35 });
+    expect(moved.widgets[0]?.layout).toMatchObject({ x: 160, y: 0 });
+    expect(resizeInstance(moved, 'new-1', price, { w: 290, h: 250 }).widgets[0]?.layout).toMatchObject({ w: 320, h: 240 });
+  });
+
+  it('a box never covers a different box: the move or the resize does nothing', () => {
+    const two = addInstance(withPrice(), price, 'new-2');
+    expect(moveInstance(two, 'new-2', { x: 160, y: 80 })).toBe(two);
+    expect(resizeInstance(two, 'new-1', price, { w: 480, h: 160 })).toBe(two);
+    expect(moveInstance(two, 'new-2', { x: 320, y: 160 }).widgets[1]?.layout).toMatchObject({ x: 320, y: 160 });
+  });
+
+  it('a new widget takes its minimum size when its default size has no free place, and nothing when the grid is full', () => {
+    let document = fromDashboard(empty);
+    // Seven boxes of 4 × 2 cells: the grid of 10 × 6 cells has 2 × 6 free cells left on the right.
+    for (let index = 0; index < 6; index += 1) document = addInstance(document, price, `new-${index}`);
+    expect(document.widgets.map((instance) => [instance.layout.x, instance.layout.y])).toEqual([
+      [0, 0],
+      [320, 0],
+      [0, 160],
+      [320, 160],
+      [0, 320],
+      [320, 320],
+    ]);
+    const small = addInstance(document, price, 'small');
+    expect(small.widgets.at(-1)?.layout).toMatchObject({ x: 640, y: 0, w: 160, h: 160 });
+    let full = small;
+    for (let index = 0; index < 2; index += 1) full = addInstance(full, price, `more-${index}`);
+    expect(full.widgets).toHaveLength(9);
+    expect(placeFor(full, price)).toBeNull();
+    expect(addInstance(full, price, 'none')).toBe(full);
+  });
+
+  it('the spans of a widget come from its size limits', () => {
+    expect(spansOf(price)).toEqual({ cols: { min: 2, max: 10 }, rows: { min: 2, max: 6 } });
   });
 
   it('a layer stays in 0..999', () => {
