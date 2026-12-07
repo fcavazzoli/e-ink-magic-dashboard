@@ -209,6 +209,9 @@ sudo systemctl restart magicdashboard
 sleep 15 && journalctl -u magicdashboard --no-pager --since "$(systemctl show -p ActiveEnterTimestamp --value magicdashboard)" | grep -e 'network monitor started'   # "online":true, one line
 # 2. The default route now (write it down). Expected: one line "default via <router> dev wlan0 ...".
 ip -4 route show default
+# The link state that the monitor reads (it accepts "up" or "unknown"). If step 1 shows "online":false
+# while the Pi has internet, this value is the likely cause: write it in item 6.
+cat /sys/class/net/wlan0/operstate                             # the interface of the default route
 # 3. Remove the default route for 20 minutes (longer than the 15 min maxAge of the price widget),
 #    then add the same route again. One transient unit: it runs also if this SSH session closes,
 #    and a stop of the unit (or the end of the 20 minutes) adds the route again (the trap).
