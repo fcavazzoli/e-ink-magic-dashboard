@@ -21,7 +21,7 @@ New numbers since 2026-12-04; the review uses the old numbers. Equivalences (bef
 | 1.7 | 1.9 | 1.15 | 1.23 | 1.23 | 1.4 | 2.6–2.9 | 2.5–2.8 |
 | 1.8 | 1.13 | 1.16 | 1.25 (health → 2.14) | 1.24 | 1.17 | 2.10 | 2.9 |
 | 2.15 | 2.15 + 2.16 | 2.16 | 2.17 | 3.1 | 1.7 | 3.2, 3.3 | 3.1, 3.2 |
-| 3.4 | 1.22a | 3.5 | 3.3 | | | | |
+| 3.4 | 1.22a | 3.5 | 3.3 | | | | **Pi result (2026-12-06, tano):** with `profile: hat-e` the server showed the welcome dashboard, then the dashboard that tano activated, on the panel; a refresh took 34.9 s (checklist item 5, partly done) |
 
 Same number (the content can change): 0.1–0.6, 2.1–2.4, 2.11–2.14. The image cache of the old 2.9 moves to 1.20.
 
