@@ -19,6 +19,7 @@ Widgets and providers are **plugins**: any dev can add one with a PR that makes 
 | [`docs/plan.md`](docs/plan.md) | Phases, cards and acceptance criteria. What is blocked and why. |
 | [`docs/adr/README.md`](docs/adr/README.md) | Index of decisions with their status (Accepted, Partly accepted, Proposed, Pending, Superseded by). |
 | [`docs/hardware/pinout.md`](docs/hardware/pinout.md) | Single list of pins (reject and warn) and wiring. |
+| [`docs/install.md`](docs/install.md) | Install a device from an empty SD card to the editor (card 2.15). |
 
 ## Rules that you cannot change
 

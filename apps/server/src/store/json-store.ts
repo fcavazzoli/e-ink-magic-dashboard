@@ -11,6 +11,7 @@ import {
   deviceSettingsFileSchema,
   lastRefreshFileSchema,
   metaFileSchema,
+  quotaCountersFileSchema,
   snapshotsFileSchema,
 } from './file-schemas.js';
 import { CURRENT_DASHBOARD_SCHEMA_VERSION, migrateDashboard, type DashboardMigrations } from './migrate-dashboard.js';
@@ -20,6 +21,8 @@ import type {
   DeviceSettingsRepository,
   LastRefresh,
   LastRefreshRepository,
+  QuotaCount,
+  QuotaCounterRepository,
   SnapshotRepository,
   Store,
 } from './repositories.js';
@@ -28,17 +31,22 @@ import { StoreError } from './store-error.js';
 /** The format version of the store files that this code writes (in `meta.json`). */
 export const CURRENT_STORE_FORMAT_VERSION = 1;
 
-/** The files of the store, all in `dataDir` [PROPOSED, ADR-0018]. */
+/**
+ * The files of the store, all in `dataDir` [PROPOSED, ADR-0018]. `quota-counters.json` (card 2.7)
+ * is a new optional file of format 1: a store without it has no counts, so it needs no
+ * migration [PROPOSED, ADR-0018].
+ */
 export const STORE_FILES = {
   meta: 'meta.json',
   dashboards: 'dashboards.json',
   deviceSettings: 'device-settings.json',
   snapshots: 'snapshots.json',
   lastRefresh: 'last-refresh.json',
+  quotaCounters: 'quota-counters.json',
 } as const;
 
 type DataFileName = Exclude<(typeof STORE_FILES)[keyof typeof STORE_FILES], typeof STORE_FILES.meta>;
-const dataFileNames: readonly DataFileName[] = [STORE_FILES.dashboards, STORE_FILES.deviceSettings, STORE_FILES.snapshots, STORE_FILES.lastRefresh];
+const dataFileNames: readonly DataFileName[] = [STORE_FILES.dashboards, STORE_FILES.deviceSettings, STORE_FILES.snapshots, STORE_FILES.lastRefresh, STORE_FILES.quotaCounters];
 const allFileNames: readonly string[] = [STORE_FILES.meta, ...dataFileNames];
 
 /** The folder of the copy that the runner makes before a migration, and its marker. */
@@ -253,6 +261,25 @@ const createSnapshotRepository = (fs: StoreFs, path: string, initial: readonly S
   };
 };
 
+const createQuotaCounterRepository = (fs: StoreFs, path: string, initial: readonly (QuotaCount & { group: string })[]): QuotaCounterRepository => {
+  let counts = new Map<string, QuotaCount>(initial.map(({ group, month, used }) => [group, { month, used }]));
+  const file = jsonFile(fs, path);
+  return {
+    get: (group) => copy(counts.get(group)),
+    change: (group, decide) =>
+      file.update(async (write) => {
+        const next = decide(copy(counts.get(group)));
+        if (next === undefined) return undefined;
+        const value = copy(next);
+        const nextCounts = new Map(counts).set(group, value);
+        await write({ counters: [...nextCounts].map(([key, count]) => ({ group: key, ...count })) }, () => {
+          counts = nextCounts;
+        });
+        return copy(value);
+      }),
+  };
+};
+
 /**
  * Opens the JSON store in `dataDir` (ADR-0004 as changed by the owner, 2026-12-05; card 1.14).
  * Start-up order:
@@ -339,6 +366,7 @@ export const openJsonStore = async (options: OpenJsonStoreOptions): Promise<Open
   const deviceSettings: DeviceSettings | null = optional(STORE_FILES.deviceSettings, deviceSettingsFileSchema);
   const lastRefresh: LastRefresh | null = optional(STORE_FILES.lastRefresh, lastRefreshFileSchema);
   const snapshots = (optional(STORE_FILES.snapshots, snapshotsFileSchema)?.snapshots ?? []) as StoredSnapshot[];
+  const quotaCounters = optional(STORE_FILES.quotaCounters, quotaCountersFileSchema)?.counters ?? [];
 
   const migrated = formatChanged || dashboardsChanged;
   if (migrated) {
@@ -365,6 +393,7 @@ export const openJsonStore = async (options: OpenJsonStoreOptions): Promise<Open
       deviceSettings: createRecordRepository<DeviceSettings>(fs, pathOf(STORE_FILES.deviceSettings), deviceSettings) satisfies DeviceSettingsRepository,
       lastRefresh: createRecordRepository<LastRefresh>(fs, pathOf(STORE_FILES.lastRefresh), lastRefresh) satisfies LastRefreshRepository,
       snapshots: createSnapshotRepository(fs, pathOf(STORE_FILES.snapshots), snapshots),
+      quotaCounters: createQuotaCounterRepository(fs, pathOf(STORE_FILES.quotaCounters), quotaCounters),
     },
   };
 };
