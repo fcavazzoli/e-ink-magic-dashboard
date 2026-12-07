@@ -289,9 +289,14 @@ describe('offline start-up and network failures (card 2.17, RFP scenario 3)', ()
 
     expect(network.requests.length).toBe(requestsBefore);
     const slot = await slotOf(second);
-    expect(slot?.value).toMatchObject({ price: 97_000 });
-    expect(['ok', 'stale']).toContain(slot?.status);
+    // With no synced time the age cannot be measured (`ctx.now` is null) and there is no
+    // `lastError`: the slot is `ok` with the cached value; the frame has the "time not synced"
+    // indicator in place of the stale badge, so it is not the stale frame of the first boot.
+    expect(slot).toMatchObject({ status: 'ok', value: { price: 97_000 } });
     expect(presents(second)).toBe(1);
+    expect(renderedHashes(second)).toHaveLength(1);
+    expect(renderedHashes(second)[0]).not.toBe(first.staleHash);
+    expect(renderedHashes(second)[0]).not.toBe(first.freshHash);
     expect(await iconPixels()).toBe(first.staleIconPixels);
     await second.server.stop();
   });

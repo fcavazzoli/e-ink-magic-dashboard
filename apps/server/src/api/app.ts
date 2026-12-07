@@ -314,7 +314,7 @@ export function createApi(options: ApiOptions): Api {
       // Only the pure part of the profile: never the adapter or the coordinator (architecture §6).
       const ctx = renderContextOf(clock, settings.get());
       const snapshots = new Map(options.snapshots.list().map((snapshot) => [snapshot.key, snapshot]));
-      const slots = resolveSlots(built.dashboard, snapshots, { registry, providers: options.providers.catalog, ctx: slotContextOf(clock, settings.get()) });
+      const slots = resolveSlots(built.dashboard, snapshots, { registry, providers: options.providers.catalog, ctx: slotContextOf(ctx, clock) });
       const frame = await renderDashboard(built.dashboard, slots, {
         registry,
         theme: preview.theme,
@@ -342,8 +342,9 @@ export function createApi(options: ApiOptions): Api {
    */
   const instancesData = (dashboard: Dashboard, instances: readonly WidgetInstance[]) => {
     const catalog: ProviderCatalog = options.providers.catalog;
+    const ctx = slotContextOf(renderContextOf(clock, settings.get()), clock);
     const snapshots = new Map(options.snapshots.list().map((snapshot) => [snapshot.key, snapshot]));
-    const resolved = resolveSlots({ ...dashboard, widgets: [...instances] }, snapshots, { registry, providers: catalog, ctx: slotContextOf(clock, settings.get()) });
+    const resolved = resolveSlots({ ...dashboard, widgets: [...instances] }, snapshots, { registry, providers: catalog, ctx });
     return instances.map((instance) => {
       const view = readInstance(instance, { registry, providers: catalog });
       if (view.status === 'not-available') return { instanceId: instance.instanceId, status: 'not-available' as const, reason: view.reason, slots: null };
