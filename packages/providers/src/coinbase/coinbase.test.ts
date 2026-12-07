@@ -39,24 +39,27 @@ const response = (status: number, headers: Record<string, string>, body: unknown
   bytes: async () => new Uint8Array(),
 });
 
-type Answer = { status?: number; date?: string | undefined; body: unknown };
+type Answer = { status?: number; date?: string | undefined; age?: string; body: unknown };
 
 /** A client that answers each granularity with its own response, and keeps the requested URLs. */
 const stubClient = (answers: { fine: Answer; coarse?: Answer }) => {
   const urls: string[] = [];
-  const answer = ({ status = 200, date, body }: Answer) => response(status, date === undefined ? {} : { date }, body);
+  const userAgents: (string | undefined)[] = [];
+  const answer = ({ status = 200, date, age, body }: Answer) =>
+    response(status, { ...(date === undefined ? {} : { date }), ...(age === undefined ? {} : { age }) }, body);
   const client: HttpClient = {
     request: async (url, init) => {
       const full = `${url}?${Object.entries(init.query ?? {})
         .map(([k, v]) => `${k}=${String(v)}`)
         .join('&')}`;
       urls.push(full);
+      userAgents.push(init.headers?.['user-agent']);
       if (full.endsWith('granularity=300')) return answer(answers.fine);
       if (full.endsWith('granularity=3600') && answers.coarse !== undefined) return answer(answers.coarse);
       throw new Error(`unexpected request ${full}`);
     },
   };
-  return { client, urls };
+  return { client, urls, userAgents };
 };
 
 const noTimers: Timers = { after: () => () => {} };
@@ -73,7 +76,7 @@ describe('coinbase price and changes', () => {
   const coarse = candles(T0, 3600, 300, (k) => 1000 + k);
 
   it('gives the close of the newest candle as the price, and measures each window from the Date header', async () => {
-    const { client, urls } = stubClient({ fine: { date: httpDate(t), body: fine }, coarse: { date: httpDate(t), body: coarse } });
+    const { client, urls, userAgents } = stubClient({ fine: { date: httpDate(t), body: fine }, coarse: { date: httpDate(t), body: coarse } });
     const result = await run(client);
     // 1h: the newest candle that ends at or before T − 1 h starts at T0 − 65 min (k = 13).
     // 24h: k = 289 (T0 − 24 h 5 min). 7d: the hourly candle that starts at T0 − 169 h (k = 169).
@@ -85,6 +88,23 @@ describe('coinbase price and changes', () => {
       'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=300',
       'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600',
     ]);
+    // Coinbase answers 400 with no User-Agent when its CDN does not have the response.
+    expect(userAgents).toEqual(['magicdashboard', 'magicdashboard']);
+  });
+
+  it('subtracts the Age of a cached response from its Date: the body is as old as the Age', async () => {
+    // Date is T + 300 s, but the CDN kept the body for 300 s: the windows are measured from T.
+    const { client } = stubClient({ fine: { date: httpDate(t + 300), age: '300', body: fine }, coarse: { date: httpDate(t + 300), age: '300', body: coarse } });
+    const result = await run(client);
+    expect(result.ok && result.data.change['1h']).toBe(pct(100, 113));
+  });
+
+  it('keeps the price, 1h and 24h when the hourly call fails, and leaves out only 7d', async () => {
+    const { client } = stubClient({ fine: { date: httpDate(t), body: fine }, coarse: { status: 503, date: httpDate(t), body: { message: 'down' } } });
+    expect(await run(client)).toEqual({
+      ok: true,
+      data: { symbol: 'BTC', price: 100, currency: 'USD', change: { '1h': pct(100, 113), '24h': pct(100, 389) } },
+    });
   });
 
   it('finds the reference candle by its time, not by its position, when Coinbase leaves out intervals with no trades', async () => {
@@ -111,6 +131,15 @@ describe('coinbase price and changes', () => {
 });
 
 describe('coinbase errors', () => {
+  it('measures the 15-min limit from Date minus Age', async () => {
+    const newest = T0 - 1200;
+    const t = newest + 300 + 900;
+    const { client } = stubClient({ fine: { date: httpDate(t + 1), age: '0', body: candles(newest, 300, 50, () => 100) } });
+    expect(await run(client)).toMatchObject({ ok: false, error: { code: 'no_recent_data' } });
+    const cached = stubClient({ fine: { date: httpDate(t + 1), age: '1', body: candles(newest, 300, 50, () => 100) }, coarse: { date: httpDate(t + 1), body: [] } });
+    expect(await run(cached.client)).toMatchObject({ ok: true });
+  });
+
   it('a newest candle that ends exactly 15 min before T is still recent', async () => {
     const newest = T0 - 1200;
     const t = newest + 300 + 900;
