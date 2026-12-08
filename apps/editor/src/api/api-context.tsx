@@ -31,6 +31,16 @@ export function useResource<T>(path: string): ResourceState<T> {
   return useSyncExternalStore(subscribe, getSnapshot) as ResourceState<T>;
 }
 
+/**
+ * Requests `path` again now (a route that knows that its data changed, for example after its own
+ * save). The SSE stream also says it, but a stream that connects late (a slow device, a
+ * reconnection) can miss the message: the route does not wait for it.
+ */
+export function useRequestAgain(): (path: string) => void {
+  const { resources } = useServices();
+  return useCallback((path: string) => resources.invalidate((candidate) => candidate === path), [resources]);
+}
+
 /** The HTTP client, for a mutation (a `GET` goes through `useResource`). */
 export function useApiClient(): EditorServices['client'] {
   return useServices().client;

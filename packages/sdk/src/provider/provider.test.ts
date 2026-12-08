@@ -218,10 +218,10 @@ describe('defineProvider', () => {
 });
 
 describe('mock providers', () => {
-  const runMock = (id: string, timers: Timers = fakeTimers().timers) => {
+  const runMock = (id: string, timers: Timers = fakeTimers().timers, query: Record<string, unknown> = { symbol: 'BTC' }) => {
     const provider = mockProviders([marketQuote], { timers }).find((p) => p.manifest.id === id);
     if (provider === undefined) throw new Error(`no mock ${id}`);
-    return runProvider(provider, marketQuote, { query: { symbol: 'BTC' }, config: {}, http: unusedHttp, timers });
+    return runProvider(provider, marketQuote, { query, config: {}, http: unusedHttp, timers });
   };
 
   it('have the ids and the manifests that the editor lists', () => {
@@ -235,6 +235,13 @@ describe('mock providers', () => {
 
   it('mock:<capability>:minimal gives the minimal example', async () => {
     expect(await runMock('mock:market.quote:minimal')).toEqual({ ok: true, data: marketQuote.data.parse(marketQuote.examples.minimal) });
+  });
+
+  it('a mock names the asset and the currency of its query, not the asset of the example', async () => {
+    const sol = await runMock('mock:market.quote', undefined, { symbol: 'SOL', currency: 'EUR' });
+    expect(sol).toMatchObject({ ok: true, data: { symbol: 'SOL', currency: 'EUR', price: marketQuote.examples.full.price } });
+    expect(sol.ok && 'icon' in sol.data).toBe(false);
+    expect(await runMock('mock:market.quote:minimal', undefined, { symbol: 'OP' })).toMatchObject({ ok: true, data: { symbol: 'OP', currency: 'USD' } });
   });
 
   it('mock:<capability>:error fails with a 5xx, which the widget sees as upstream', async () => {

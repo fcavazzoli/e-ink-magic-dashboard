@@ -1,9 +1,9 @@
 import { registry } from '@magicdashboard/widgets';
 import type { Dashboard } from '@magicdashboard/types';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { useRecheck, useResource } from '../api/api-context';
+import { useRecheck, useRequestAgain, useResource } from '../api/api-context';
 import { isTransient } from '../api/recheck';
 import { ResourceStatus } from '../api/resource-status';
 import { browserRenderContext } from '../clock';
@@ -48,6 +48,11 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
   // The old answer stays while a new one loads (`stale`); after an error the canvas uses the local states.
   const answer = data.status === 'ok' ? data.data : null;
   const server = useMemo(() => serverDataOf(answer), [answer]);
+  // After a save, the answer of the server is for the old bindings: request it again at once. The
+  // `dashboard.changed` message of the SSE stream does the same, but a stream that connects late
+  // (a slow Pi) misses it, and then the canvas showed "Loading…" until a reload.
+  const requestAgain = useRequestAgain();
+  const onSaved = useCallback(() => requestAgain(dataPath), [requestAgain, dataPath]);
   return (
     <DashboardEditorProvider
       dashboard={dashboard}
@@ -56,6 +61,7 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
       providers={providers.status === 'ok' ? providers.data.providers : null}
       providersError={providers.status === 'error'}
       server={server}
+      onSaved={onSaved}
     >
       <DataRecheck path={dataPath} answer={data} failed={data.status === 'error' && isTransient(data.error)} />
       <div className="workspace-bar">

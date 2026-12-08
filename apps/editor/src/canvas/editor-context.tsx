@@ -120,6 +120,7 @@ export function DashboardEditorProvider({
   providers,
   providersError,
   server,
+  onSaved,
   children,
 }: {
   dashboard: Dashboard;
@@ -129,6 +130,8 @@ export function DashboardEditorProvider({
   providersError: boolean;
   /** The data of the server for this dashboard (`GET /api/dashboards/:id/data`, card 1.33). */
   server: ServerData;
+  /** Called after each save: the data of the saved bindings is now a different answer of the server. */
+  onSaved?: () => void;
   children: ReactNode;
 }) {
   const client = useApiClient();
@@ -146,10 +149,11 @@ export function DashboardEditorProvider({
       const saved = await client.send<Dashboard>('PUT', `/api/dashboards/${encodeURIComponent(dashboard.id)}`, toWriteBody(document));
       dispatch({ type: 'saved', dashboard: saved });
       setSaveStatus({ status: 'idle' });
+      onSaved?.();
     } catch (error) {
       setSaveStatus({ status: 'error', error: error as ApiError });
     }
-  }, [client, dashboard.id, document]);
+  }, [client, dashboard.id, document, onSaved]);
 
   const setFormValidity = useCallback((formId: string, valid: boolean) => {
     setInvalidForms((current) => {

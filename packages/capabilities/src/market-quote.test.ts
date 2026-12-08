@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { marketQuote } from './index.js';
+import { exampleFor, marketQuote } from './index.js';
 
 const rejectedPaths = (input: unknown) => {
   const result = marketQuote.data.safeParse(input);
@@ -35,5 +35,23 @@ describe('market.quote data', () => {
   it('rejects a history with fewer than 2 prices or a price that is not positive', () => {
     expect(rejectedPaths({ ...marketQuote.examples.minimal, history: { '7d': [97_250.5] } })).toEqual(['history.7d']);
     expect(rejectedPaths({ ...marketQuote.examples.minimal, history: { '24h': [1, 0] } })).toEqual(['history.24h.1']);
+  });
+});
+
+describe('market.quote example for a query', () => {
+  it('names the asset and the currency of the query, with the numbers of the example', () => {
+    const sol = exampleFor(marketQuote, 'full', { symbol: 'SOL', currency: 'EUR' });
+    expect(sol).toMatchObject({ symbol: 'SOL', currency: 'EUR', price: marketQuote.examples.full.price, change: marketQuote.examples.full.change });
+    // The icon of the example is the icon of BTC.
+    expect('icon' in sol).toBe(false);
+    expect(marketQuote.data.safeParse(sol).success).toBe(true);
+  });
+
+  it('keeps the icon for the asset of the example', () => {
+    expect(exampleFor(marketQuote, 'full', { symbol: 'BTC' })).toEqual(marketQuote.examples.full);
+  });
+
+  it('gives the example as it is for a query that does not validate', () => {
+    expect(exampleFor(marketQuote, 'minimal', { symbol: 'not a ticker' })).toEqual(marketQuote.examples.minimal);
   });
 });

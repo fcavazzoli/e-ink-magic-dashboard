@@ -58,7 +58,9 @@ test('a watchlist gets more quotes with "Add" and fewer with "Remove", with undo
   await second.getByLabel('symbol').fill('ETH');
   await second.getByLabel('symbol').press('Enter');
   await expect(data).toContainText('2 of 8');
-  await expect(frame.getByText('BTC')).toHaveCount(2);
+  // The example data names the asset of each query: one BTC row and one ETH row.
+  await expect(frame.getByText('BTC', { exact: true })).toHaveCount(1);
+  await expect(frame.getByText('ETH', { exact: true })).toHaveCount(1);
 
   // "Remove" takes out the first quote; undo brings it back.
   await data.getByRole('button', { name: 'Remove quotes 1' }).click();

@@ -1,3 +1,4 @@
+import { exampleFor } from '@magicdashboard/capabilities';
 import type { AnySlot } from '@magicdashboard/sdk/widget';
 import type { Ctx, SlotState } from '@magicdashboard/types';
 
@@ -10,8 +11,8 @@ import type { Ctx, SlotState } from '@magicdashboard/types';
  * dashboard that is not active): `data-states.ts` decides [PROPOSED, ADR-0018, row "Editor data
  * states"].
  *
- * - `mock:<capability>` → `ok` with the `full` example;
- * - `mock:<capability>:minimal` → `ok` with the `minimal` example;
+ * - `mock:<capability>` → `ok` with the `full` example for the query (`exampleFor`);
+ * - `mock:<capability>:minimal` → `ok` with the `minimal` example for the query;
  * - `mock:<capability>:error` → `error` (`upstream`), as the mock of the server (HTTP 503);
  * - `system` for `time.clock` → `ok` with the time of the editor (`ctx.now`) rounded down to the
  *   step of the query, as the system provider of the server does. The system provider needs no
@@ -40,7 +41,7 @@ export const localSlotState = (binding: { readonly providerId: string; readonly 
   const prefix = `mock:${slot.capability.id}`;
   const observedAt = (ctx.now ?? new Date(0)).toISOString();
   const example = (variant: 'full' | 'minimal'): SlotState<unknown> => {
-    const parsed = slot.capability.data.safeParse(slot.capability.examples[variant]);
+    const parsed = slot.capability.data.safeParse(exampleFor(slot.capability, variant, binding.query));
     return parsed.success ? { status: 'ok', value: parsed.data, observedAt } : { status: 'error', error: { code: 'schema', message: 'The example does not validate.' } };
   };
   switch (binding.providerId) {

@@ -100,6 +100,19 @@ Each shape is inside the 64 × 64 view box. Before, the cloud of "partly cloudy"
 - **`device-status`.** The text size is the largest (28 px to 12 px) at which the title and each one-line value fit the width, and all the rows fit the height. The name and the address of the editor wrap. The IP addresses that do not fit become "+N".
 - **`weather` forecast.** When the weather now and the next days do not both fit at the text size of the frame, the widget tries smaller sizes, down to 12 px. In a low tile the weather now shows at least the icon and the temperature, and the days keep their place. A wide and low tile shows the weather now and the days side by side when the stacked days would get icons smaller than 24 px.
 
+### Example data for a query [Proposed, maintainer review]
+
+On the device, all the bindings of a dashboard were on the example (mock) providers. The panel showed "BTC US$ 97.250,50" in each price tile and in each watchlist row, also for ETH, SOL, OP and AERO. The example data did not tell that the bindings were wrong.
+
+- **`examples.forQuery`.** A capability can declare an optional function `examples.forQuery(example, query)`. It gives the example for one query. It changes only the fields of the data that name what the query asks. It does not change a number. `exampleFor(capability, variant, query)` of `packages/capabilities` applies it. A query that does not validate gets the example as it is. This is an addition to the capability contract: a capability without the function stays valid and shows the same example for each query.
+- **`market.quote`.** `forQuery` sets `symbol` and `currency` from the query. For an asset that is not the asset of the example (BTC), it removes the `icon` of the example. The price and the changes stay those of the example.
+- **Users.** The mock providers of the SDK (`mock:<capability>`, `:minimal`, `:slow`) and the local states of the editor canvas use `exampleFor`, so the canvas and the panel show the same example data.
+- **Not for weather.** A copy of each query field into the data would be wrong for `weather.current`: `units: imperial` would label the metric example numbers as °F. Thus each capability declares its function. `weather.current` declares none.
+
+### Editor: data after a save [Proposed]
+
+After a save, the editor requests `GET /api/dashboards/:id/data` again at once. Before, only the `dashboard.changed` message of the SSE stream made this request. On the Pi, the stream can connect after the save. The editor treats the first `state` message of a connection as the start of the page and requests only the failed paths again. The canvas then kept the answer of the old bindings and showed "Loading…" until a reload. The E2E test blocks the stream and checks that the data comes after a save without a reload.
+
 ## Consequences
 
 - The home dashboard can show 8 quotes in one tile and the market sentiment, with no new API key.

@@ -57,5 +57,13 @@ export const marketQuote = defineCapability({
     },
     minimal: { symbol: 'BTC', price: 97_250.5, currency: 'USD', change: {} },
     query: { symbol: 'BTC', currency: 'USD' },
+    // The asset and the currency of the query; the numbers stay those of the example. The icon
+    // is the icon of BTC: a different asset has none.
+    forQuery: (example, query) => {
+      if (query.symbol === example.symbol) return { ...example, currency: query.currency };
+      const other = { ...example, symbol: query.symbol, currency: query.currency };
+      delete other.icon;
+      return other;
+    },
   },
 });

@@ -173,3 +173,30 @@ test('an unsaved binding shows the local state with a hint to save; the welcome 
   await expect(state).toContainText('Not saved');
   await expect(device).toHaveAttribute('data-data-state', 'error');
 });
+
+test('after a save, the canvas gets the state of the server also when the SSE stream misses the message', async ({ page }) => {
+  // On a slow Pi the SSE stream can connect after a save: the editor then missed
+  // `dashboard.changed`, kept the answer of the old bindings and showed "Loading…" until a
+  // reload. Here the stream never connects, so only the editor itself can request the data again.
+  await page.route('**/api/events', (route) => route.abort());
+  const id = await savedDashboard(page);
+  await api(page, 'POST', `/api/dashboards/${id}/activate`);
+  await page.goto(`http://localhost:${port}/dashboards/${id}`);
+  await page.evaluate(() => ((window as unknown as { mark: string }).mark = 'no reload'));
+  const full = frames(page).nth(0);
+  await expect(full).toHaveAttribute('data-data-state', 'ok');
+
+  // A binding that the canvas cannot draw locally: "Loading…" until the server has its data.
+  await full.locator('.widget-move').click();
+  await page.getByRole('region', { name: 'Data' }).getByLabel('Provider').selectOption('mock:market.quote:slow');
+  await expect(full).toHaveAttribute('data-data-state', 'loading');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Saved');
+
+  // The slow mock answers after 5 s; the editor requests again while the server has `loading`.
+  const state = page.getByRole('group', { name: 'Data state of quote' });
+  await expect(state).toHaveAttribute('data-source', 'server');
+  await expect(full).toHaveAttribute('data-data-state', 'ok', { timeout: 20_000 });
+  await expect(full).toContainText('$97,250.50');
+  expect(await page.evaluate(() => (window as unknown as { mark?: string }).mark)).toBe('no reload');
+});

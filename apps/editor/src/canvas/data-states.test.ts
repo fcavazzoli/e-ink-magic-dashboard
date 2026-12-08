@@ -33,6 +33,11 @@ describe('an unsaved widget: the local states of card 1.29', () => {
     expect(view.summary).toBeNull();
   });
 
+  it('a slot bound to the mock names the asset of its query, as the mock of the server does', () => {
+    const view = instanceDataView(bound('mock:market.quote', 'SOL'), undefined, price, NO_SERVER, ctx);
+    expect(view.data['quote']).toMatchObject({ status: 'ok', value: { symbol: 'SOL', price: example.price } });
+  });
+
   it.each([
     ['mock:market.quote:minimal', 'ok'],
     ['mock:market.quote:error', 'error'],

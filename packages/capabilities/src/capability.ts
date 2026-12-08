@@ -8,10 +8,18 @@ import type { Binding, CapabilityId, SnapshotKey } from '@magicdashboard/types';
 // against `query` with no unknown key. The editor binds a new slot to `mock:<capability>` with it,
 // so the widget shows the example data before the user edits the query. A capability whose
 // query accepts `{}` does not need it. An addition: an older capability stays valid.
+//
+// `examples.forQuery` (optional) [PROPOSED, ADR-0025]: the example for one query, for the fields
+// of the data that only name what the query asks (for example the `symbol` of a quote). The mock
+// providers and the editor canvas use it (`exampleFor`), so a watchlist of SOL, OP and AERO on
+// example data shows SOL, OP and AERO, not three times BTC. A capability without it shows the
+// same example for each query. It must not change a value that depends on a unit of the query:
+// the example numbers stay as they are. An addition: an older capability stays valid.
 export type CapabilityExamples<Q extends z.ZodObject, D extends z.ZodType> = {
   full: z.input<D>;
   minimal: z.input<D>;
   query?: z.input<Q>;
+  forQuery?: (example: z.input<D>, query: z.output<Q>) => z.input<D>;
 };
 
 export type Capability<Q extends z.ZodObject, D extends z.ZodType> = {
@@ -27,6 +35,20 @@ export const defineCapability = <Q extends z.ZodObject, D extends z.ZodType>(c: 
   data: D;
   examples: CapabilityExamples<Q, D>;
 }): Capability<Q, D> => ({ ...c, id: c.id as CapabilityId });
+
+// The `full` or `minimal` example of `cap` for `query` (`examples.forQuery`). A query that does
+// not validate gets the example as it is: the mock and the canvas still show data.
+export const exampleFor = <Q extends z.ZodObject, D extends z.ZodType>(
+  cap: Capability<Q, D>,
+  variant: 'full' | 'minimal',
+  query: unknown,
+): z.input<D> => {
+  const example = cap.examples[variant];
+  const { forQuery } = cap.examples;
+  if (forQuery === undefined) return example;
+  const parsed = cap.query.safeParse(query ?? {});
+  return parsed.success ? forQuery(example, parsed.data) : example;
+};
 
 // A value that `JSON.stringify` leaves out of an object and writes as `null` in an array.
 const isSkipped = (value: unknown): boolean =>

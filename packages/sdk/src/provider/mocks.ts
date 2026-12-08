@@ -1,3 +1,5 @@
+import { exampleFor } from '@magicdashboard/capabilities';
+
 import { mockManifest, mockVariants, type AnyCapability, type MockVariant } from '../manifest/manifest.js';
 import { defineProvider, type AnyProvider, type FetchHandler } from './define.js';
 import { ProviderError } from './errors.js';
@@ -9,20 +11,20 @@ export const SLOW_MOCK_DELAY_MS = 5_000;
 const handler = (capability: AnyCapability, variant: MockVariant, timers: Timers): FetchHandler => {
   switch (variant) {
     case 'full':
-      return () => Promise.resolve(capability.examples.full);
+      return ({ query }) => Promise.resolve(exampleFor(capability, 'full', query));
     case 'minimal':
-      return () => Promise.resolve(capability.examples.minimal);
+      return ({ query }) => Promise.resolve(exampleFor(capability, 'minimal', query));
     case 'error':
       return () => Promise.reject(ProviderError.fromStatus(503));
     case 'slow':
-      return async ({ signal }) => {
+      return async ({ query, signal }) => {
         await wait(timers, SLOW_MOCK_DELAY_MS, signal);
-        return capability.examples.full;
+        return exampleFor(capability, 'full', query);
       };
   }
 };
 
-/** The runtime of one mock provider (ADR-0011): it returns the capability examples, without network. */
+/** The runtime of one mock provider (ADR-0011): it returns the capability examples for the query (`exampleFor`), without network. */
 export const mockProvider = (capability: AnyCapability, variant: MockVariant, options: { timers: Timers }): AnyProvider =>
   defineProvider(mockManifest(capability, variant), { fetch: { [capability.id]: handler(capability, variant, options.timers) } });
 
