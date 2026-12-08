@@ -119,7 +119,7 @@ function ConfigSection({ instance, widget }: { instance: DraftInstance; widget: 
  * user can edit the query before a provider is selected. An unbound slot stays unbound.
  */
 function DataSection({ instance, widget }: { instance: DraftInstance; widget: AnyWidget }) {
-  const { state } = useDashboardEditor();
+  const { state, actions, meta } = useDashboardEditor();
   const slots = Object.entries(widget.data);
   if (slots.length === 0) return null;
   const summary = state.dataViews.get(instance.key)?.summary ?? null;
@@ -141,9 +141,43 @@ function DataSection({ instance, widget }: { instance: DraftInstance; widget: An
               {name} <span className="muted">({slot.capability.id})</span>
             </h4>
             {bindings.length === 0 ? <p className="muted">No provider: the slot is unbound.</p> : null}
-            {bindings.map(({ item, index }) => (
-              <BindingFields key={index ?? 'one'} instance={instance} slot={name} index={index} binding={item} capabilityId={slot.capability.id} schema={slot.capability.query} />
-            ))}
+            {bindings.map(({ item, index }) =>
+              index === null ? (
+                <BindingFields key="one" instance={instance} slot={name} index={index} binding={item} capabilityId={slot.capability.id} schema={slot.capability.query} />
+              ) : (
+                <div key={index} className="slot-item" role="group" aria-label={`${name} ${index + 1}`}>
+                  <div className="slot-item-head">
+                    <h5>
+                      {name} {index + 1}
+                    </h5>
+                    <button
+                      type="button"
+                      disabled={!state.editable}
+                      aria-label={`Remove ${name} ${index + 1}`}
+                      onClick={() => actions.dispatch({ type: 'removeItem', key: instance.key, slot: name, index })}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  <BindingFields instance={instance} slot={name} index={index} binding={item} capabilityId={slot.capability.id} schema={slot.capability.query} />
+                </div>
+              ),
+            )}
+            {slot.many ? (
+              <div className="slot-add">
+                <button
+                  type="button"
+                  disabled={!state.editable || (slot.max !== undefined && bindings.length >= slot.max)}
+                  onClick={() => actions.dispatch({ type: 'addItem', key: instance.key, slot: name, widgetSlot: slot, providers: meta.providers })}
+                >
+                  Add {name}
+                </button>
+                <span className="muted">
+                  {bindings.length}
+                  {slot.max === undefined ? '' : ` of ${slot.max}`}
+                </span>
+              </div>
+            ) : null}
           </div>
         );
       })}

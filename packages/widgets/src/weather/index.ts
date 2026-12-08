@@ -156,9 +156,14 @@ const currentBlock = ({ weather, frame, theme, t }: LayoutProps, box: Size, smal
     }
   }
   // Beside the icon: the temperature, the condition (when it fits) and the high and the low.
-  const showCondition = fits(condition, right);
-  const range = rangeLine(right);
-  const big = bigOf(right, box.h, (showCondition ? 1 : 0) + (range === null ? 0 : 1));
+  // A low box keeps the temperature readable: it leaves out the condition (the icon shows it), then the high and the low.
+  const readable = (lines: number): boolean => (box.h - small * lineHeight * lines) / lineHeight >= small * 1.5;
+  let showCondition = fits(condition, right);
+  let range = rangeLine(right);
+  const linesOf = () => (showCondition ? 1 : 0) + (range === null ? 0 : 1);
+  if (!readable(linesOf())) showCondition = false;
+  if (!readable(linesOf())) range = null;
+  const big = bigOf(right, box.h, linesOf());
   return el(
     'div',
     { display: 'flex', flexDirection: 'row', alignItems: 'center', flexGrow: 1, minHeight: 0 },
@@ -182,37 +187,81 @@ const current = (props: LayoutProps): Child[] => {
 };
 
 const forecast = (props: LayoutProps): Child[] => {
-  const { weather, frame, theme, ctx, label, badge } = props;
+  const { weather, frame, label, badge } = props;
   const days = (weather.days ?? []).slice(0, 3);
-  const small = Math.max(12, Math.round(15 * frame.chrome));
   const top = frame.content.h - (label !== '' ? frame.label * lineHeight : 0) - (badge !== null ? badgeHeight : 0);
-  // The days need a weekday, an icon of 20 px and a line of temperatures.
-  const dayHeight = Math.min(Math.round(top * 0.5), Math.round(small * lineHeight * 2 + Math.max(20, small * 2)));
-  if (days.length === 0 || top - dayHeight < small * lineHeight * 2.5 || frame.content.w < 200) return current(props);
   const rule = 1;
   const gap = Math.max(6, Math.round(12 * frame.chrome));
-  const icon = Math.max(16, Math.floor(dayHeight - small * lineHeight * 2 - 4));
-  const column = (day: NonNullable<Weather['days']>[number]): BoxElement =>
-    el(
+  if (days.length === 0 || frame.content.w < 200) return current(props);
+  // The text size of the chrome first; in a small tile a smaller text (down to 12 px) keeps the days.
+  for (let small = Math.max(12, Math.round(15 * frame.chrome)); small >= 12; small -= 1) {
+    const layout = forecastAt(props, days, small, top, rule, gap);
+    if (layout !== null) return layout;
+  }
+  return current(props);
+};
+
+/** The forecast with the text size `small`, or null when the weather now and the days do not both fit. */
+const forecastAt = (props: LayoutProps, days: NonNullable<Weather['days']>, small: number, top: number, rule: number, gap: number): Child[] | null => {
+  const { frame, theme, ctx, badge } = props;
+  // A day needs a weekday, an icon of at least 16 px and a line of temperatures.
+  const minDay = Math.ceil(small * lineHeight * 2 + 16 + 4);
+  const fullDay = Math.round(small * lineHeight * 2 + Math.max(20, small * 2));
+  // The weather now needs at least its temperature in 1.5 × `small`; the condition and the range show when they fit.
+  const minNow = Math.ceil(small * 1.5 * lineHeight);
+  const column = (day: NonNullable<Weather['days']>[number], height: number): BoxElement => {
+    const icon = Math.max(16, Math.floor(height - small * lineHeight * 2 - 4));
+    return el(
       'div',
-      { display: 'flex', flexDirection: 'column', alignItems: 'center', flexGrow: 1, flexBasis: 0, minWidth: 0 },
-      el('div', { display: 'flex', fontSize: small, lineHeight, color: theme.colors.muted, whiteSpace: 'nowrap' }, fmt.weekdayOfDate(ctx, day.date)),
-      el('div', { display: 'flex', width: icon, height: icon }, conditionIcon(day.condition, true, icon, theme)),
+      { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGrow: 1, flexBasis: 0, minWidth: 0 },
+      el('div', { display: 'flex', flexShrink: 0, fontSize: small, lineHeight, color: theme.colors.muted, whiteSpace: 'nowrap' }, fmt.weekdayOfDate(ctx, day.date)),
+      el('div', { display: 'flex', flexShrink: 0, width: icon, height: icon }, conditionIcon(day.condition, true, icon, theme)),
       el(
         'div',
-        { display: 'flex', fontSize: small, lineHeight, whiteSpace: 'nowrap' },
+        { display: 'flex', flexShrink: 0, fontSize: small, lineHeight, whiteSpace: 'nowrap' },
         el('span', { color: theme.colors.fg, fontFamily: theme.fonts.display }, degrees(day.high)),
         el('span', { color: theme.colors.muted, marginLeft: Math.round(small / 3) }, degrees(day.low)),
       ),
     );
-  const upper = top - dayHeight - rule - gap;
-  return [
-    labelLine(props),
-    currentBlock(props, { w: frame.content.w, h: upper }, small, gap, 0.3),
-    el('div', { display: 'flex', flexShrink: 0, height: rule, marginTop: Math.round(gap / 2), marginBottom: Math.round(gap / 2), backgroundColor: theme.colors.muted }),
-    el('div', { display: 'flex', flexDirection: 'row', flexShrink: 0, height: dayHeight }, ...days.map(column)),
-    badge,
-  ].filter((c) => c !== null);
+  };
+  // The temperatures of a day: "28° 19°" in `small`, as wide as 8 characters.
+  const dayWidth = 8 * charWidthEm * small;
+
+  // Side by side, for a wide and low tile: the weather now on the left, a rule, the days on the right.
+  const left = Math.round(frame.content.w * 0.42);
+  const right = frame.content.w - left - gap * 2 - rule;
+  const sideFits = top >= minDay && right >= days.length * dayWidth;
+
+  // Stacked: the weather now on top, a rule, then the days. The days get their full height when there is room.
+  // When the days get only small icons and the tile is wide enough, side by side is better.
+  const room = top - rule - gap;
+  const dayHeight = Math.min(room - minNow, Math.max(minDay, Math.min(fullDay, Math.round(room * 0.5))));
+  const smallIcons = dayHeight - small * lineHeight * 2 - 4 < 24;
+  if (room - minDay >= minNow && frame.content.w >= days.length * dayWidth && !(smallIcons && sideFits)) {
+    return [
+      labelLine(props),
+      currentBlock(props, { w: frame.content.w, h: room - dayHeight }, small, gap, 0.3),
+      el('div', { display: 'flex', flexShrink: 0, height: rule, marginTop: Math.round(gap / 2), marginBottom: Math.round(gap / 2), backgroundColor: theme.colors.muted }),
+      el('div', { display: 'flex', flexDirection: 'row', flexShrink: 0, height: dayHeight }, ...days.map((day) => column(day, dayHeight))),
+      badge,
+    ].filter((c) => c !== null);
+  }
+
+  if (sideFits) {
+    const sideDay = Math.min(top, fullDay + small * lineHeight);
+    return [
+      labelLine(props),
+      el(
+        'div',
+        { display: 'flex', flexDirection: 'row', alignItems: 'center', flexGrow: 1, minHeight: 0 },
+        el('div', { display: 'flex', width: left, height: top, flexShrink: 0 }, currentBlock(props, { w: left, h: top }, small, gap, 0.35)),
+        el('div', { display: 'flex', flexShrink: 0, width: rule, height: Math.round(top * 0.8), marginLeft: gap, marginRight: gap, backgroundColor: theme.colors.muted }),
+        el('div', { display: 'flex', flexDirection: 'row', flexGrow: 1, height: sideDay }, ...days.map((day) => column(day, sideDay))),
+      ),
+      badge,
+    ].filter((c) => c !== null);
+  }
+  return null;
 };
 
 /** A bar of `w` px for one day: a thin line for the range of all the rows, and a thick line from the low to the high of the day. */
@@ -282,7 +331,7 @@ export default defineWidget({
       ctx,
       t: texts[languageOf(ctx)],
       label: config.label.trim(),
-      badge: StaleBadge({ state, theme, ctx }),
+      badge: StaleBadge({ state, theme, ctx, width: frame.content.w }),
     };
     const card = el('div', frame.style, frame.rule === null ? null : el('div', frame.rule), ...layoutRenderers[config.layout](props));
     return frame.outer === null ? card : el('div', frame.outer, card);

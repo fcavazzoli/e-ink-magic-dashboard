@@ -3,6 +3,7 @@ import {
   expand,
   findMissingGlyphs,
   findOffThemeColors,
+  findTextLayoutProblems,
   loadFonts,
   renderTile,
   walkTexts,
@@ -10,6 +11,7 @@ import {
   type MissingGlyph,
   type OffThemeColor,
   type RenderOptions,
+  type TextLayoutProblem,
 } from '@magicdashboard/renderer';
 import { resvgRasterize } from '@magicdashboard/renderer/resvg';
 import { renderWidget, type AnyCapability, type AnyWidget, type Assets, type Size } from '@magicdashboard/sdk/widget';
@@ -93,6 +95,8 @@ export type WidgetCaseResult = {
   readonly tile: Tile;
   readonly missingGlyphs: readonly MissingGlyph[];
   readonly offThemeColors: readonly OffThemeColor[];
+  /** Each text that the panel does not show in full: outside the tile, clipped, shortened with an ellipsis or covered [PROPOSED, ADR-0024]. */
+  readonly textLayout: readonly TextLayoutProblem[];
 };
 
 export type WidgetKit = {
@@ -139,6 +143,7 @@ export const createWidgetKit = async (): Promise<WidgetKit> => {
         tile,
         missingGlyphs: findMissingGlyphs(tree),
         offThemeColors: findOffThemeColors(tree, theme),
+        textLayout: await findTextLayoutProblems(tree, size, fonts, theme),
       };
     },
   };

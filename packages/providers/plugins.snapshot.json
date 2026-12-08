@@ -1,5 +1,6 @@
 {
   "providers": [
+    { "id": "alternative-me", "provides": ["market.sentiment"] },
     { "id": "coinbase", "provides": ["market.quote"] },
     { "id": "open-meteo", "provides": ["weather.current"] }
   ]

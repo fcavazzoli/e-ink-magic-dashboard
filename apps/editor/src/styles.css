@@ -1354,6 +1354,30 @@ label {
   border-radius: var(--radius);
 }
 
+/* The items of a list slot (ADR-0025): a heading with "Remove" over each binding, and "Add" under the list. */
+.slot-item + .slot-item {
+  margin-top: 0.625rem;
+}
+
+.slot-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.25rem;
+}
+
+.slot-item-head h5 {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.slot-add {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
+}
+
 .provider-field {
   margin-bottom: 0.625rem;
 }

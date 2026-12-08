@@ -260,6 +260,15 @@ describe('StaleBadge', () => {
     expect(textsOf(badge)).toEqual(['Stale · 1 Jan 2026 11:05']);
   });
 
+  it('with the width of the tile, leaves out the date, then the time, so the badge is one line', () => {
+    const ctx = { ...gb, now: new Date('2026-01-03T12:00:00Z') };
+    const at = (width: number) => textsOf(StaleBadge({ state: stale, theme, ctx, width }));
+    expect(at(400)).toEqual(['Stale · 1 Jan 2026 11:05']);
+    expect(at(120)).toEqual(['Stale · 11:05']);
+    expect(at(60)).toEqual(['Stale']);
+    expect((StaleBadge({ state: stale, theme, ctx, width: 60 })?.props.style as { whiteSpace: string; height: number })).toMatchObject({ whiteSpace: 'nowrap', height: 16 });
+  });
+
   it('uses the warning color with lastError and the muted color without it', () => {
     const color = (state: SlotState<Quote>) => (StaleBadge({ state, theme, ctx: synced })?.props.style as { color: string }).color;
     expect(color(stale)).toBe(theme.colors.warning);

@@ -68,6 +68,8 @@ export default defineWidget({
         width: size.w,
         height: size.h,
         padding: layout.padding,
+        // The renderer puts the tile in a root box of its own: without `border-box`, Satori makes it 2 × padding higher.
+        boxSizing: 'border-box',
         backgroundColor: theme.colors.bg,
         overflow: 'hidden',
       },
@@ -81,7 +83,7 @@ export default defineWidget({
       el('div', { display: 'flex', fontSize: layout.text, lineHeight, color: theme.colors.fg, ...oneLine }, first === undefined ? hostname : `${hostname} · ${first}`),
       network.online ? null : el('div', { display: 'flex', fontSize: layout.text, lineHeight, color: theme.colors.negative, marginTop: Math.round(layout.text / 2), ...oneLine }, t.offline),
       clock.synced ? null : el('div', { display: 'flex', fontSize: layout.text, lineHeight, color: theme.colors.warning, ...oneLine }, t.unsynced),
-      StaleBadge({ state, theme, ctx }),
+      StaleBadge({ state, theme, ctx, width: size.w - 2 * layout.padding }),
     );
   },
 });

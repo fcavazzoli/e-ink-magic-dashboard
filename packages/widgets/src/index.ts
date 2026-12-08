@@ -1,7 +1,9 @@
 import type { AnyWidget, WidgetRegistry } from '@magicdashboard/sdk/widget';
 import clock from './clock/index.js';
 import deviceStatus from './device-status/index.js';
+import fearGreed from './fear-greed/index.js';
 import price from './price/index.js';
+import watchlist from './watchlist/index.js';
 import weather from './weather/index.js';
 import welcome from './welcome/index.js';
 
@@ -14,7 +16,9 @@ import welcome from './welcome/index.js';
 export const widgets: readonly AnyWidget[] = [
   clock,
   deviceStatus,
+  fearGreed,
   price,
+  watchlist,
   weather,
   welcome,
 ];

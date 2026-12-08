@@ -312,6 +312,39 @@ export const setProvider = (document: EditorDocument, key: string, slot: string,
     return { ...instance, bindings: { ...instance.bindings, [slot]: withProvider(current, providerId) } };
   });
 
+/**
+ * Adds one binding at the end of a `many` slot [PROPOSED, ADR-0025]: the provider of the last item
+ * (so a list of quotes stays on one provider), or the default provider of a new slot, with the
+ * example query of the capability. The same document (no history entry) when the slot is not
+ * `many` or already has `max` items.
+ */
+export const addBindingItem = (document: EditorDocument, key: string, name: string, slot: AnySlot, providers: readonly ProviderEntry[] | null): EditorDocument =>
+  replace(document, key, (instance) => {
+    if (!slot.many) return instance;
+    const current = instance.bindings[name];
+    const items: readonly BoundItem[] = Array.isArray(current) ? current : [];
+    if (slot.max !== undefined && items.length >= slot.max) return instance;
+    const [fresh] = defaultBinding(slot, providers) as Binding[];
+    const last = items.at(-1);
+    const query = { ...(fresh as Binding).query };
+    const item: BoundItem =
+      last === undefined
+        ? (fresh as BoundItem)
+        : ({ providerId: last.providerId, query, ...(last.connectionId === undefined ? {} : { connectionId: last.connectionId }) } as BoundItem);
+    return { ...instance, bindings: { ...instance.bindings, [name]: [...items, item] } };
+  });
+
+/**
+ * Removes the item `index` of a `many` slot [PROPOSED, ADR-0025]. A list can become empty: the
+ * widget then shows its "unbound" tile. The same document when the slot has no such item.
+ */
+export const removeBindingItem = (document: EditorDocument, key: string, name: string, index: number): EditorDocument =>
+  replace(document, key, (instance) => {
+    const current = instance.bindings[name];
+    if (!Array.isArray(current) || index < 0 || index >= current.length) return instance;
+    return { ...instance, bindings: { ...instance.bindings, [name]: current.filter((_, at) => at !== index) } };
+  });
+
 /** `true` for an example provider (`mock:<capability>` or `mock:<capability>:<variant>`): it shows fixed example data, also on the panel. */
 export const isMockProvider = (providerId: string): boolean => providerId.startsWith('mock:');
 

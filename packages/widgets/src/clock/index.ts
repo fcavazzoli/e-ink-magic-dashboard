@@ -75,8 +75,15 @@ const centered = (...children: (Child | null)[]): BoxElement =>
   el('div', { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGrow: 1, minHeight: 0 }, ...children);
 
 /** The weekday and the date as one short line ("Wednesday, Dec 9, 2026" in the medium date form of the locale). */
-const dateLine = ({ time, ctx, theme }: LayoutProps, size: number): BoxElement =>
-  el('div', { display: 'flex', fontSize: size, lineHeight, color: theme.colors.muted, ...ellipsis }, `${fmt.weekday(ctx, time)}, ${fmt.date(ctx, time)}`);
+/** Average width of a small text in em, for the choice of the date form (`charWidthEm` is for big digits). */
+const textWidthEm = 0.6;
+
+/** The date: with the full weekday when it fits the width, else with the short weekday, else without it. */
+const dateLine = ({ time, ctx, theme, frame }: LayoutProps, size: number): BoxElement => {
+  const forms = [`${fmt.weekday(ctx, time)}, ${fmt.date(ctx, time)}`, `${fmt.weekday(ctx, time, 'short')}, ${fmt.date(ctx, time)}`, fmt.date(ctx, time)];
+  const text = forms.find((form) => [...form].length * textWidthEm * size <= frame.content.w) ?? forms[forms.length - 1]!;
+  return el('div', { display: 'flex', fontSize: size, lineHeight, color: theme.colors.muted, ...ellipsis }, text);
+};
 
 const minimal = (props: LayoutProps): Child[] => {
   const { synced, config, frame, theme, badge } = props;
@@ -293,7 +300,7 @@ export default defineWidget({
       frame,
       theme,
       ctx,
-      badge: StaleBadge({ state: data.main, theme, ctx }),
+      badge: StaleBadge({ state: data.main, theme, ctx, width: frame.content.w }),
     };
     const card = el('div', frame.style, frame.rule === null ? null : el('div', frame.rule), ...styleRenderers[config.style](props));
     return frame.outer === null ? card : el('div', frame.outer, card);

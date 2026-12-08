@@ -1,8 +1,8 @@
-import type { AnyWidget } from '@magicdashboard/sdk/widget';
+import type { AnySlot, AnyWidget } from '@magicdashboard/sdk/widget';
 import type { Dashboard } from '@magicdashboard/types';
 
 import type { ProviderEntry } from '../providers/provider-options';
-import { addInstance, fromDashboard, moveInstance, removeInstance, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, withRealProviders, type EditorDocument, type ResizeEdge } from './document';
+import { addBindingItem, addInstance, fromDashboard, moveInstance, removeBindingItem, removeInstance, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, withRealProviders, type EditorDocument, type ResizeEdge } from './document';
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from './history';
 
 /**
@@ -35,6 +35,10 @@ export type EditorAction =
   | { readonly type: 'query'; readonly key: string; readonly slot: string; readonly index: number | null; readonly query: Record<string, unknown> }
   /** A different provider for the binding of a slot; `index` as for `query` (card 1.31). */
   | { readonly type: 'provider'; readonly key: string; readonly slot: string; readonly index: number | null; readonly providerId: string }
+  /** One more binding at the end of a `many` slot; `providers` as for `add` (ADR-0025). */
+  | { readonly type: 'addItem'; readonly key: string; readonly slot: string; readonly widgetSlot: AnySlot; readonly providers?: readonly ProviderEntry[] | null }
+  /** Removes the item `index` of a `many` slot (ADR-0025). */
+  | { readonly type: 'removeItem'; readonly key: string; readonly slot: string; readonly index: number }
   /** Each binding to an example provider goes to a real provider of its capability, when the server has one. */
   | { readonly type: 'realData'; readonly providers: readonly ProviderEntry[] | null }
   | { readonly type: 'select'; readonly key: string | null }
@@ -88,6 +92,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return change(state, setQuery(document, action.key, action.slot, action.index, action.query));
     case 'provider':
       return change(state, setProvider(document, action.key, action.slot, action.index, action.providerId));
+    case 'addItem':
+      return change(state, addBindingItem(document, action.key, action.slot, action.widgetSlot, action.providers ?? null));
+    case 'removeItem':
+      return change(state, removeBindingItem(document, action.key, action.slot, action.index));
     case 'realData':
       return change(state, withRealProviders(document, action.providers));
     case 'remove': {

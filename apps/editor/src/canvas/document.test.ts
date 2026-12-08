@@ -3,7 +3,7 @@ import { registry } from '@magicdashboard/widgets';
 import { describe, expect, it } from 'vitest';
 
 import type { ProviderEntry } from '../providers/provider-options';
-import { addInstance, exampleDataCount, fromDashboard, moveInstance, placeFor, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, spansOf, toWriteBody, withRealProviders } from './document';
+import { addBindingItem, addInstance, exampleDataCount, fromDashboard, moveInstance, placeFor, removeBindingItem, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, spansOf, toWriteBody, withRealProviders } from './document';
 
 const price = registry.get('price')!;
 
@@ -183,6 +183,45 @@ describe('configuration and query changes (card 1.30)', () => {
     expect(setConfig(document, 'new-1', { frame: 'rule', changeWindow: '24h', layout: 'simple' })).toBe(document);
     expect(setQuery(document, 'new-1', 'quote', null, { currency: 'USD', symbol: 'BTC' })).toBe(document);
     expect(setQuery(document, 'new-1', 'missing', null, { symbol: 'ETH' })).toBe(document);
+  });
+});
+
+describe('a list slot (watchlist, ADR-0025)', () => {
+  const watchlist = registry.get('watchlist')!;
+  const quotes = watchlist.data['quotes']!;
+  const coinbase: ProviderEntry = { id: 'coinbase', name: { es: 'Coinbase', en: 'Coinbase' }, auth: { kind: 'none' }, capabilities: ['market.quote'] };
+  const withList = () => addInstance(fromDashboard(empty), watchlist, 'new-1', [coinbase]);
+  const itemsOf = (document: ReturnType<typeof withList>) => document.widgets[0]?.bindings['quotes'] as { providerId: string; query: { symbol: string } }[];
+
+  it('a new watchlist has a list of one quote on the real provider', () => {
+    expect(itemsOf(withList())).toEqual([{ providerId: 'coinbase', query: { symbol: 'BTC', currency: 'USD' } }]);
+  });
+
+  it('"Add" puts a new item at the end, on the provider of the last item, and the body is valid for the server', () => {
+    const custom = setProvider(withList(), 'new-1', 'quotes', 0, 'mock:market.quote');
+    const added = addBindingItem(custom, 'new-1', 'quotes', quotes, [coinbase]);
+    expect(itemsOf(added)).toEqual([
+      { providerId: 'mock:market.quote', query: { symbol: 'BTC', currency: 'USD' } },
+      { providerId: 'mock:market.quote', query: { symbol: 'BTC', currency: 'USD' } },
+    ]);
+    expect(dashboardWriteSchema.safeParse(toWriteBody(added)).success).toBe(true);
+  });
+
+  it('"Add" does nothing when the list has max items, or for a slot with one binding', () => {
+    let document = withList();
+    for (let n = 1; n < quotes.max!; n += 1) document = addBindingItem(document, 'new-1', 'quotes', quotes, [coinbase]);
+    expect(itemsOf(document)).toHaveLength(quotes.max!);
+    expect(addBindingItem(document, 'new-1', 'quotes', quotes, [coinbase])).toBe(document);
+    const single = withPrice();
+    expect(addBindingItem(single, 'new-1', 'quote', price.data['quote']!, [coinbase])).toBe(single);
+  });
+
+  it('"Remove" takes out only that item, and can leave an empty list', () => {
+    const two = setQuery(addBindingItem(withList(), 'new-1', 'quotes', quotes, [coinbase]), 'new-1', 'quotes', 1, { symbol: 'ETH', currency: 'USD' });
+    const removed = removeBindingItem(two, 'new-1', 'quotes', 0);
+    expect(itemsOf(removed).map((item) => item.query.symbol)).toEqual(['ETH']);
+    expect(itemsOf(removeBindingItem(removed, 'new-1', 'quotes', 0))).toEqual([]);
+    expect(removeBindingItem(two, 'new-1', 'quotes', 7)).toBe(two);
   });
 });
 

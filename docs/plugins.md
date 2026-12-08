@@ -333,6 +333,7 @@ ESLint and the kit enforce these rules. A widget runs in the editor of the admin
 | Each `<img>` has a `width` and a `height` | Satori needs the size of each image | Review |
 | Colors only from `theme.colors` | The e-paper display has a fixed palette | Kit (`off-theme-color`) |
 | Characters only from the fonts of `packages/fonts` | A missing character shows as an empty square | Kit (`missing-glyph`) |
+| Each text in full at each size of the widget, in English and in Spanish | The panel cannot scroll, and a cut text is lost | Kit (`text-layout`) |
 | No relative times such as "5 min ago" | The image must not change at each refresh. Show an absolute time | Review |
 
 The fonts (Inter) have Basic Latin, Latin-1 Supplement, Latin Extended-A and the symbols `₿ ° ▲ ▼ · …`. Other characters, for example the en dash `–`, the arrows `↑ ↓` and emoji, are not in the fonts ([ADR-0016](adr/0016-fonts-and-themes.md)). To add a symbol, ask in your PR: the maintainer makes the font subset again with `pnpm fonts:subset`.
@@ -464,6 +465,7 @@ Find the message or the `kind` of the problem in the first column:
 | `ERR_PNPM_UNSUPPORTED_ENGINE` or a Node version error | Node is not 22.18 or a later Node 22 | Run `nvm use` |
 | `missing-glyph` | A character is not in the fonts | Use a character of the list in [Rules for widgets](#rules-for-widgets), for example `-` for `–` |
 | `off-theme-color` | A color in a `style` (or an SVG `fill` or `stroke`) is not a theme color, or a theme color has an alpha below 1 | Use only `theme.colors.*`, with no change |
+| `text-layout` | Satori does not show a text in full: `outside-tile`, `clipped`, `squeezed` (the box is lower than one line), `ellipsis` (the text ends in "…") or `overlap` ([ADR-0025](adr/0025-watchlist-fear-greed-and-text-layout-check.md)) | Read the `detail`: it names the text, the case and the boxes. Make the text smaller, leave out a less important part, or let the text wrap. Give `StaleBadge` the width of the content (`width: frame.content.w`) |
 | `render-failed` | `render` threw an error, the config does not parse, or the tree has an element or attribute that the renderer does not accept | Read the `detail`. Give each config field a default |
 | `golden-missing` | The widget has no golden images | Run `pnpm golden:update` (step 7) |
 | `golden-different` | The drawing changed | Open `.golden-diff/<id>/`. If the change is correct, run `pnpm golden:update` |

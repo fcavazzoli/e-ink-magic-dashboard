@@ -6,6 +6,8 @@ export type KitProblemKind =
   | 'render-failed'
   | 'missing-glyph'
   | 'off-theme-color'
+  // A text that the panel does not show in full [PROPOSED, ADR-0024].
+  | 'text-layout'
   | 'missing-migration'
   | 'migration-out-of-range'
   | 'missing-fixture'

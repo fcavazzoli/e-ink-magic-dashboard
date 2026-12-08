@@ -235,7 +235,7 @@ export default defineWidget({
       ctx,
       priceText: fmt.price(ctx, quote.price, quote.currency),
       icon,
-      badge: StaleBadge({ state, theme, ctx }),
+      badge: StaleBadge({ state, theme, ctx, width: frame.content.w }),
     };
     const card = el('div', frame.style, frame.rule === null ? null : el('div', frame.rule), ...layoutRenderers[config.layout](props));
     return frame.outer === null ? card : el('div', frame.outer, card);

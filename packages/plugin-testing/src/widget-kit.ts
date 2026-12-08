@@ -55,6 +55,9 @@ export const testWidget = async (widget: AnyWidget, options: TestWidgetOptions =
       for (const color of result.offThemeColors) {
         problems.push({ kind: 'off-theme-color', case: testCase.name, detail: `${color.element} ${color.property}: ${color.value} is not a theme color` });
       }
+      for (const text of result.textLayout) {
+        problems.push({ kind: 'text-layout', case: testCase.name, detail: `${text.kind}: "${text.text}" ${text.detail}` });
+      }
     } catch (error) {
       problems.push({ kind: 'render-failed', case: testCase.name, detail: messageOf(error) });
     }
