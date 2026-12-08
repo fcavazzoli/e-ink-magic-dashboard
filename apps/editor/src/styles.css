@@ -838,20 +838,28 @@ label {
   min-height: 0;
 }
 
-/* The side panels. */
-.layers,
+/* The side panels: on the left the widget palette over the layers, on the right the inspector. */
+.side-panel,
 .inspector {
   min-height: 0;
   overflow-y: auto;
   background: var(--panel);
 }
 
-.layers {
+.side-panel {
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--line);
 }
 
+.layers {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.palette h2,
 .layers h2,
 .inspector h2 {
   margin: 0;
@@ -866,7 +874,11 @@ label {
 }
 
 .layer {
+  flex-wrap: wrap;
+  row-gap: 0;
   width: 100%;
+  min-width: 0;
+  white-space: normal;
   justify-content: flex-start;
   gap: 8px;
   min-height: 30px;
@@ -881,13 +893,17 @@ label {
 }
 
 .layer-name {
-  flex: 1;
-  overflow: hidden;
+  /* At least its longest word (the row wraps first); a word longer than the row breaks. */
+  flex: 1 1 3rem;
+  max-width: 100%;
+  padding: 4px 0;
   text-align: left;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .layer-size {
+  flex: none;
+  white-space: nowrap;
   color: var(--ink-3);
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
@@ -917,6 +933,95 @@ label {
   border-style: dashed;
 }
 
+/* The widget palette (ADR-0026): one card for each widget, with the shape of its default size. */
+.palette {
+  padding-bottom: 0.75rem;
+}
+
+.palette-hint {
+  margin: 0 1rem 0.5rem;
+  font-size: 0.6875rem;
+}
+
+.palette ul {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  margin: 0;
+  padding: 0 0.5rem;
+  list-style: none;
+}
+
+.palette-card {
+  flex-wrap: wrap;
+  row-gap: 0;
+  width: 100%;
+  min-width: 0;
+  /* The name wraps in a narrow side panel; it is never cut. */
+  white-space: normal;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.palette-card:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--hover);
+}
+
+.palette-card-dragged {
+  border-color: var(--select);
+  background: var(--select-soft);
+  cursor: grabbing;
+}
+
+.palette-glyph {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 18px;
+}
+
+.palette-glyph span {
+  display: block;
+  border: 1.5px solid var(--ink-2);
+  border-radius: 2px;
+}
+
+.palette-name {
+  /* At least its longest word (the row wraps first); a word longer than the row breaks. */
+  flex: 1 1 3rem;
+  max-width: 100%;
+  padding: 4px 0;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
+.palette-size {
+  flex: none;
+  white-space: nowrap;
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.layer-off {
+  flex: none;
+  padding: 0 5px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 3px;
+  color: var(--ink-3);
+  font-size: 0.625rem;
+  white-space: nowrap;
+}
+
 .layers-empty {
   margin: 0;
   padding: 0.25rem 1rem;
@@ -931,83 +1036,94 @@ label {
 }
 
 /*
- * The stage: the plain gray workspace of a design tool, and the artboard of the panel in the
- * middle (the dot grid is on the artboard). It scrolls on its own.
+ * The stage [PROPOSED, ADR-0026]: the example-data note on top, then the pasteboard, as the canvas
+ * of a design tool. Only the pasteboard view scrolls, in both directions.
  */
 .workspace-stage {
   display: flex;
   flex-direction: column;
-  /* Centered while the artboard fits; at the left edge (never cut) when it does not. */
-  align-items: safe center;
-  gap: 1.5rem;
+  gap: 0.75rem;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
-  padding: 2.5rem 2rem 3rem;
+  overflow: hidden;
   background-color: var(--workspace);
 }
 
-.workspace-stage > * {
+.workspace-stage > .example-data-banner {
   flex: none;
+  align-self: center;
+  margin: 0.75rem 1rem 0;
 }
 
-/* The frame label above the artboard, as in Figma. */
-.artboard-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 0 0 6px;
-  color: var(--ink-3);
-  font-size: 0.6875rem;
-}
-
-.artboard-name {
-  color: var(--ink-2);
-}
-
-.canvas {
+.pasteboard-view {
   position: relative;
-  flex: none;
-  box-shadow: var(--shadow-artboard);
-  user-select: none;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 /*
- * The grid (20 px cells): a small dot on each corner of a cell, as the dot grid of a design tool.
- * The dots are under the widgets at rest, so the free space shows the places where a widget can
- * go. During a drag they show over the widgets too, in the selection color, so the user sees
- * where the box snaps.
+ * The pasteboard: the gray workspace with a faint dot on each corner of a cell, so a widget beside
+ * the frame snaps to the same grid. The frame of the panel is the white artboard in the middle.
  */
-.canvas::before,
-.canvas::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+.pasteboard {
+  position: relative;
+  user-select: none;
+  background-image: radial-gradient(circle at 1px 1px, #d6d8dc 1px, transparent 1.25px);
   background-position: -1px -1px;
   background-size: 20px 20px;
 }
 
-.canvas::before {
-  z-index: 0;
+/* The frame label above the artboard, as in Figma. */
+.artboard-label {
+  position: absolute;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+.artboard-name {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+/*
+ * The frame of the panel: what the e-paper shows. The grid of the panel (20 px cells) is a darker
+ * dot under the widgets at rest; during a drag it shows in the selection color, so the user sees
+ * where the box snaps.
+ */
+.panel-frame {
+  position: absolute;
+  z-index: 1;
+  box-shadow: var(--shadow-artboard);
   background-image: radial-gradient(circle at 1px 1px, #b8bcc2 1px, transparent 1.25px);
+  background-position: -1px -1px;
+  background-size: 20px 20px;
 }
 
-.canvas::after {
+.panel-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
   z-index: 1001;
-  opacity: 0;
-  background-image: radial-gradient(circle at 1px 1px, rgba(13, 153, 255, 0.85) 1.1px, transparent 1.4px);
-  transition: opacity 120ms ease-out;
+  pointer-events: none;
+  outline: 1px solid rgba(13, 153, 255, 0);
+  transition: outline-color var(--ease);
 }
 
-.canvas-dragging::after {
-  opacity: 1;
+.pasteboard-dragging .panel-frame::after {
+  outline-color: rgba(13, 153, 255, 0.55);
 }
 
-/* A widget has the background of the canvas, as on the panel. */
+/* A widget has the background of the panel (inline style), on the panel and beside it. */
 .widget-frame {
   position: absolute;
-  background-color: inherit;
 }
 
 .widget-move {
@@ -1024,8 +1140,66 @@ label {
   outline-offset: -1px;
 }
 
-.canvas-dragging .widget-move {
+.pasteboard-dragging .widget-move {
   cursor: grabbing;
+}
+
+/*
+ * A widget off the panel (ADR-0026): beside the frame or across its edge. The panel does not show
+ * it, so it is lighter, with a dashed outline and a label above it.
+ */
+.widget-frame-off-panel .widget-move {
+  opacity: 0.6;
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
+}
+
+.widget-frame-off-panel .widget-move:hover,
+.widget-frame-off-panel.widget-frame-selected .widget-move {
+  opacity: 0.85;
+}
+
+.off-panel-badge {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 3px);
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The box of a new widget from the palette, where the drop puts it. */
+.drop-preview {
+  position: absolute;
+  z-index: 1004;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  border: 1.5px dashed var(--select);
+  background: var(--select-soft);
+  pointer-events: none;
+}
+
+.drop-preview span {
+  margin: 6px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--select);
+  color: #ffffff;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.drop-preview-blocked {
+  border-color: var(--error);
+  background: rgba(209, 47, 47, 0.06);
+}
+
+.drop-preview-blocked span {
+  background: var(--error);
 }
 
 .widget-move:focus-visible,
@@ -1214,10 +1388,14 @@ label {
   font-size: 0.875rem;
 }
 
-.inspector-empty p {
-  margin: 0;
+.inspector-empty > p {
+  margin: 0 0 0.5rem;
   padding: 0 1rem;
   font-size: 0.75rem;
+}
+
+.inspector-preview .preview {
+  margin: 1rem 1rem 1.5rem;
 }
 
 .inspector-section-title,
@@ -1472,7 +1650,7 @@ label {
 
 .example-data-banner {
   width: 800px;
-  max-width: 100%;
+  max-width: calc(100% - 2rem);
   box-shadow: var(--shadow-float);
 }
 
@@ -1482,15 +1660,12 @@ label {
   margin: 0;
 }
 
-/* --- Server preview (card 1.32): a card under the artboard --- */
+/* --- Server preview (card 1.32): at the end of the inspector (ADR-0026) --- */
 
 .preview {
-  width: 800px;
-  max-width: 100%;
-  padding: 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--panel);
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
 }
 
 .preview-bar {
@@ -1502,7 +1677,14 @@ label {
 }
 
 .preview-bar h2 {
-  margin: 0 auto 0 0;
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.preview-bar select {
+  flex: 1 1 8rem;
+  min-width: 0;
 }
 
 .preview p {
@@ -1524,12 +1706,9 @@ label {
 /* --- Narrow windows --- */
 
 @media (max-width: 1180px) {
+  /* The palette stays: it is the way to add a widget. */
   .workspace-body {
-    grid-template-columns: minmax(0, 1fr) 18rem;
-  }
-
-  .layers {
-    display: none;
+    grid-template-columns: 12.5rem minmax(0, 1fr) 16rem;
   }
 }
 
@@ -1556,8 +1735,7 @@ label {
   }
 
   .workspace-stage {
-    align-items: flex-start;
-    padding: 1.5rem 1rem;
+    min-height: 70vh;
   }
 }
 
@@ -1573,6 +1751,19 @@ label {
   grid-column: 1 / -1;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
+}
+
+/* The label above the input: in a narrow inspector, neither one is cut. */
+.layout-fields > .field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.layout-fields > .field input {
+  width: 100%;
+  min-width: 0;
 }
 
 /*

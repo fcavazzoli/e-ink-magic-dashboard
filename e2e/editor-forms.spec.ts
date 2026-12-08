@@ -61,8 +61,7 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   await page.getByRole('button', { name: 'New dashboard' }).click();
   await expect(page.getByRole('heading', { name: 'Forms' })).toBeVisible();
   const dashboardPath = page.url().replace(/.*\/dashboards\//, '/api/dashboards/');
-  await page.getByLabel('Widget', { exact: true }).selectOption({ label: 'Asset price' });
-  await page.getByRole('button', { name: 'Add widget' }).click();
+  await page.getByRole('button', { name: 'Add Asset price' }).click();
   const status = page.getByRole('status', { name: 'Save status' });
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(status).toHaveText('Saved');

@@ -13,7 +13,18 @@ export { themeTokens } from './theme.js';
 export type { Theme, ThemeToken } from './theme.js';
 export { imageRefSchema } from './render.js';
 export type { Ctx, ImageRef, SlotError, SlotErrorCode, SlotState, Snapshot } from './render.js';
-export { bindingSchema, dashboardSchema, dashboardWriteSchema, widgetInstanceInputSchema, widgetInstanceSchema } from './dashboard.js';
+export {
+  PANEL_HEIGHT,
+  PANEL_WIDTH,
+  PASTEBOARD,
+  bindingSchema,
+  dashboardSchema,
+  dashboardWriteSchema,
+  isOnPanel,
+  isOnPasteboard,
+  widgetInstanceInputSchema,
+  widgetInstanceSchema,
+} from './dashboard.js';
 export type { Binding, Dashboard, DashboardWrite, WidgetInstance, WidgetInstanceInput } from './dashboard.js';
 export type { Clock } from './clock.js';
 export type { DisplayCapabilities, PresentRequest, RefreshPolicy } from './display.js';

@@ -2,7 +2,7 @@ import type { AnySlot, AnyWidget } from '@magicdashboard/sdk/widget';
 import type { Dashboard } from '@magicdashboard/types';
 
 import type { ProviderEntry } from '../providers/provider-options';
-import { addBindingItem, addInstance, fromDashboard, moveInstance, removeBindingItem, removeInstance, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, withRealProviders, type EditorDocument, type ResizeEdge } from './document';
+import { addBindingItem, addInstance, fromDashboard, moveInstance, removeBindingItem, removeInstance, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, withRealProviders, type EditorDocument, type Layout, type ResizeEdge } from './document';
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from './history';
 
 /**
@@ -22,7 +22,8 @@ export type EditorState = {
 
 export type EditorAction =
   /** `providers`: the list of `GET /api/providers` (or `null`), for the default binding of each slot. */
-  | { readonly type: 'add'; readonly widget: AnyWidget; readonly providers?: readonly ProviderEntry[] | null }
+  /** `at`: the place of a drop on the pasteboard (`dropPlaceFor`); without it, the first free place (`placeFor`). */
+  | { readonly type: 'add'; readonly widget: AnyWidget; readonly providers?: readonly ProviderEntry[] | null; readonly at?: Layout | null }
   | { readonly type: 'move'; readonly key: string; readonly x: number; readonly y: number }
   | { readonly type: 'resize'; readonly key: string; readonly widget: Pick<AnyWidget, 'size'>; readonly w: number; readonly h: number }
   /** A drag of an edge or a corner of a box (`resizedFrom`). */
@@ -76,7 +77,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       let next = state.nextKey;
       while (keyExists(document, `new-${next}`) || keyExists(state.saved, `new-${next}`)) next += 1;
       const key = `new-${next}`;
-      return { ...change(state, addInstance(document, action.widget, key, action.providers ?? null)), selected: key, nextKey: next + 1 };
+      const added = addInstance(document, action.widget, key, action.providers ?? null, action.at ?? null);
+      // A drop on a taken place adds nothing.
+      if (added === document) return state;
+      return { ...change(state, added), selected: key, nextKey: next + 1 };
     }
     case 'move':
       return change(state, moveInstance(document, action.key, action));

@@ -7,15 +7,15 @@ import { useRecheck, useRequestAgain, useResource } from '../api/api-context';
 import { isTransient } from '../api/recheck';
 import { ResourceStatus } from '../api/resource-status';
 import { browserRenderContext } from '../clock';
-import { Canvas } from '../canvas/canvas';
+import { Canvas, EditorDragProvider } from '../canvas/canvas';
 import { serverDataOf, waitsForServer, type DashboardDataResponse } from '../canvas/data-states';
 import { DashboardEditorProvider, useDashboardEditor } from '../canvas/editor-context';
 import { ExampleDataBanner } from '../canvas/example-data-banner';
 import { Inspector } from '../canvas/inspector';
 import { LayersPanel } from '../canvas/layers-panel';
 import { Toolbar } from '../canvas/toolbar';
+import { WidgetPalette } from '../canvas/widget-palette';
 import { UnsavedChangesGuard } from '../canvas/unsaved-changes';
-import { PreviewPanel } from '../preview/preview-panel';
 import type { ProvidersResponse } from '../providers/provider-options';
 
 /**
@@ -73,15 +73,19 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
         <Toolbar />
       </div>
       <UnsavedChangesGuard />
-      <div className="workspace-body">
-        <LayersPanel />
-        <div className="workspace-stage">
-          <ExampleDataBanner />
-          <Canvas />
-          <PreviewPanel />
+      <EditorDragProvider>
+        <div className="workspace-body">
+          <div className="side-panel">
+            <WidgetPalette />
+            <LayersPanel />
+          </div>
+          <div className="workspace-stage">
+            <ExampleDataBanner />
+            <Canvas />
+          </div>
+          <Inspector />
         </div>
-        <Inspector />
-      </div>
+      </EditorDragProvider>
     </DashboardEditorProvider>
   );
 }

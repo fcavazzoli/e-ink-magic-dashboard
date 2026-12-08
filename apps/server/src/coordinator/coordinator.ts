@@ -16,7 +16,7 @@ import type { DisplayDevice } from '@magicdashboard/display';
 import { renderDashboard, type Rasterize, type RendererFont } from '@magicdashboard/renderer';
 import type { Timers } from '@magicdashboard/sdk/provider';
 import type { Assets, WidgetRegistry } from '@magicdashboard/sdk/widget';
-import type { Clock, Ctx, Dashboard, DashboardId, DisplayFailure, Frame, IndexedFrame, Snapshot, SnapshotKey, WidgetInstance } from '@magicdashboard/types';
+import { isOnPanel, type Clock, type Ctx, type Dashboard, type DashboardId, type DisplayFailure, type Frame, type IndexedFrame, type Snapshot, type SnapshotKey, type WidgetInstance } from '@magicdashboard/types';
 
 import type { EventBus, Unsubscribe } from '../bus/event-bus.js';
 import type { Logger } from '../logger/logger.js';
@@ -228,6 +228,9 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
   const keysOf = (dashboard: Dashboard): SnapshotKey[] => {
     const keys = new Set<SnapshotKey>();
     for (const instance of dashboard.widgets) {
+      // A widget on the pasteboard is not on the panel (ADR-0026): a change of its data must not
+      // cost an e-paper refresh. The scheduler still requests its data, for the editor.
+      if (!isOnPanel(instance.layout)) continue;
       let view: ReturnType<typeof readInstance>;
       try {
         view = readInstance(instance, { registry: options.registry, providers: options.providers });

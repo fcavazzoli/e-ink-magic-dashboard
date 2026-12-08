@@ -1,11 +1,12 @@
+import { isOnPanel } from '@magicdashboard/types';
+
 import { GRID_CELL } from './document';
 import { useDashboardEditor } from './editor-context';
 
 /**
  * The widgets of the dashboard as a list, in the order of the canvas (top left first), as the
  * layers panel of a design tool. A click selects the widget, as a click on the canvas does. Each
- * item says the name, the place and the size in px, so the list is also a text view of the
- * layout.
+ * item says the name and the size in px, and "Off panel" for a widget beside the frame (ADR-0026).
  */
 export function LayersPanel() {
   const { state, actions, meta } = useDashboardEditor();
@@ -14,7 +15,7 @@ export function LayersPanel() {
     <aside className="layers" aria-label="Layers">
       <h2>Layers</h2>
       {widgets.length === 0 ? (
-        <p className="muted layers-empty">No widgets yet. Add one with “Add widget” in the bar above.</p>
+        <p className="muted layers-empty">No widgets yet. Drag one from Widgets onto the canvas.</p>
       ) : (
         <ul>
           {widgets.map((instance) => {
@@ -31,6 +32,7 @@ export function LayersPanel() {
                 >
                   <span className={`layer-dot layer-dot-${summary?.status ?? 'ok'}`} aria-hidden="true" />
                   <span className="layer-name">{meta.widgetOf(instance.widgetType)?.name.en ?? instance.widgetType}</span>
+                  {isOnPanel(layout) ? null : <span className="layer-off">Off panel</span>}
                   <span className="layer-size">
                     {layout.w}×{layout.h}
                   </span>
@@ -41,7 +43,7 @@ export function LayersPanel() {
         </ul>
       )}
       <p className="layers-foot muted">
-        800 × 480 px · {GRID_CELL} px grid
+        Panel 800 × 480 px · {GRID_CELL} px grid
       </p>
     </aside>
   );

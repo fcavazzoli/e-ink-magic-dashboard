@@ -443,6 +443,19 @@ describe('refresh coordinator executor', () => {
     expect(h.coordinator.state()).toEqual({ name: 'STOPPED' });
   });
 
+  it('a snapshot of a key of a widget on the pasteboard, not on the panel, does not refresh the panel (ADR-0026)', async () => {
+    const parked = board('a', 'bg', true);
+    const widget = parked.widgets[0]!;
+    const dashboards = [{ ...parked, widgets: [{ ...widget, layout: { ...widget.layout, x: 820 } }] }, board('b', 'accent', false)];
+    const h = await harness({ dashboards });
+    await h.coordinator.start();
+    await h.run(10 * S);
+    h.setPrice(150);
+    await h.publish({ type: 'snapshot.updated', key: BTC });
+    await h.run(30 * S);
+    expect(h.presents()).toEqual([10 * S]);
+  });
+
   it('a snapshot of a key of a different dashboard does not refresh the panel', async () => {
     const h = await harness({ active: 'b' });
     await h.coordinator.start();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dashboardSchema, dashboardWriteSchema, widgetInstanceSchema } from './index.js';
+import { dashboardSchema, dashboardWriteSchema, isOnPanel, widgetInstanceSchema } from './index.js';
 
 const validDashboard = () => ({
   schemaVersion: 1,
@@ -57,6 +57,23 @@ describe('dashboardSchema', () => {
     const dashboard = validDashboard();
     dashboard.widgets[0]!.layout.zIndex = zIndex;
     expect(rejectedPaths(dashboard)).toEqual(['widgets.0.layout.zIndex']);
+  });
+
+  it('accepts a layout on the pasteboard and rejects one past it (ADR-0026)', () => {
+    const dashboard = validDashboard();
+    dashboard.widgets[0]!.layout.x = -800;
+    dashboard.widgets[0]!.layout.y = -480;
+    expect(dashboardSchema.safeParse(dashboard).success).toBe(true);
+    dashboard.widgets[0]!.layout.x = -801;
+    expect(rejectedPaths(dashboard)).toEqual(['widgets.0.layout.x']);
+  });
+
+  it('is on the panel only when the whole box is inside the frame', () => {
+    expect(isOnPanel({ x: 0, y: 0, w: 800, h: 480 })).toBe(true);
+    expect(isOnPanel({ x: 700, y: 380, w: 100, h: 100 })).toBe(true);
+    expect(isOnPanel({ x: 701, y: 0, w: 100, h: 100 })).toBe(false);
+    expect(isOnPanel({ x: -20, y: 0, w: 100, h: 100 })).toBe(false);
+    expect(isOnPanel({ x: 900, y: 0, w: 100, h: 100 })).toBe(false);
   });
 
   it.each([0, 999])('accepts zIndex %j at the limits', (zIndex) => {

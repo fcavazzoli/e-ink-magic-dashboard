@@ -21,6 +21,8 @@ Later on the same day, tano asked for a different style: the editor looks like a
 - The 800 × 480 canvas has 10 columns × 6 rows of 80 × 80 px cells [PROPOSED]. 80 px divides 800 and 480, and the size limits of all the widgets fit it: the minimum of 160 × 90 px is 2 × 2 cells, and the default of 320 × 160 px is 4 × 2 cells.
 - A box starts on a cell and has a whole number of cells. The spans of a widget go from the fewest cells that hold `size.min` to the most cells that stay inside `size.max` and the canvas.
 - Two boxes never overlap. A move or a resize that would cover a different box does nothing: there is no history entry, and the drag shows the box as blocked (a dashed red outline).
+
+  **Update (2026-12-08):** [ADR-0026](0026-editor-pasteboard-and-drag-from-palette.md) (Proposed) adds a pasteboard around the panel. This rule then applies only between boxes on the panel. Boxes off the panel can overlap.
 - A new widget goes to the first free place, row by row from the top left, with its default size. If there is no free place for the default size, it gets its minimum size. If there is no free place for the minimum size either, the editor does not add it and tells the user.
 - The rules are in the pure functions of `apps/editor/src/canvas/document.ts`. A pointer drag, a keyboard drag (an arrow key moves one cell) and a typed value in the inspector all go through them. The inspector shows the place and the size in cells (column, row, width, height).
 - The layer controls are removed, because boxes cannot overlap. The editor still writes `zIndex`, so the dashboard schema does not change, and no migration is necessary (INV-019).

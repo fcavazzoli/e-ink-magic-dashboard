@@ -7,27 +7,54 @@ import {
   useSensors,
   type DragEndEvent,
   type DragMoveEvent,
+  type DragStartEvent,
   type KeyboardCoordinateGetter,
 } from '@dnd-kit/core';
 import { fileTheme } from '@magicdashboard/display';
 import type { AnyWidget } from '@magicdashboard/sdk/widget';
-import { useState } from 'react';
+import { PASTEBOARD, isOnPanel } from '@magicdashboard/types';
+import { createContext, use, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { summaryLabel } from './data-states';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, GRID_CELL, isFree, movedLayout, resizeEdges, resizedFrom, type DraftInstance, type EditorDocument, type Layout, type ResizeEdge } from './document';
+import {
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  GRID_CELL,
+  dropPlaceFor,
+  isFree,
+  movedLayout,
+  resizeEdges,
+  resizedFrom,
+  type DraftInstance,
+  type EditorDocument,
+  type Layout,
+  type ResizeEdge,
+} from './document';
 import { useDashboardEditor } from './editor-context';
 import { WidgetTile } from './widget-tile';
 
 /**
- * The 800×480 canvas at 1:1 (card 1.29), on a grid of 20 px cells with a dot on each corner of a
- * cell, as the canvas of a design tool [PROPOSED, ADR-0024]. Drag and resize with dnd-kit
- * [PROPOSED, ADR-0018, row "Drag and resize"]: the box of a widget is a draggable (move), and the
- * selected box has a draggable on each corner and each edge (resize from that side; the opposite
- * side does not move). All work with a pointer and with the keyboard (Space or Enter to pick up,
- * the arrow keys move one cell, Space or Enter to drop, Escape to cancel). While a drag is active,
- * only the box on the screen changes: it snaps to the cells, and it shows as blocked over a
- * different box. The drop makes one history entry, or none when the place is taken.
+ * The canvas of the editor, as the canvas of a design tool [PROPOSED, ADR-0026]: a pasteboard of
+ * 2400 × 1440 px at 1:1, with the 800 × 480 frame of the panel in the middle (card 1.29, ADR-0024
+ * grid of 20 px). The view opens on the frame. A widget can go anywhere on the pasteboard; only a
+ * widget that is fully inside the frame is on the panel, and two widgets on the panel never
+ * overlap (ADR-0023). A widget off the panel shows dimmed, with "Not on the panel".
+ *
+ * Drag with dnd-kit [PROPOSED, ADR-0018, row "Drag and resize"]: the box of a widget is a
+ * draggable (move), the selected box has a draggable on each corner and each edge (resize from
+ * that side), and each card of the widget palette is a draggable (a new widget: the drop puts its
+ * center under the pointer). Moves and resizes work with a pointer and with the keyboard (Space
+ * or Enter to pick up, the arrow keys move one cell, Space or Enter to drop, Escape to cancel); a
+ * palette card adds its widget with a click or Enter. While a drag is active, only the box on the
+ * screen changes: it snaps to the cells, and it shows as blocked over a different box on the
+ * panel. The drop makes one history entry, or none when the place is taken.
  */
+
+/** The size of the pasteboard, and the place of the frame on it. */
+const BOARD_WIDTH = PASTEBOARD.maxX - PASTEBOARD.minX;
+const BOARD_HEIGHT = PASTEBOARD.maxY - PASTEBOARD.minY;
+const FRAME_LEFT = -PASTEBOARD.minX;
+const FRAME_TOP = -PASTEBOARD.minY;
 
 /** The arrow keys move a drag by one cell (the default step of dnd-kit is 25 px). */
 const oneCell: KeyboardCoordinateGetter = (event, { currentCoordinates }) => {
@@ -45,26 +72,171 @@ const oneCell: KeyboardCoordinateGetter = (event, { currentCoordinates }) => {
   }
 };
 
-/** A drag moves the box (`move`) or one edge or corner of it (a `ResizeEdge`). */
+/** A drag moves the box (`move`) or one edge or corner of it (a `ResizeEdge`), or brings a new widget from the palette. */
 type DragKind = 'move' | ResizeEdge;
-type Drag = { readonly key: string; readonly kind: DragKind; readonly dx: number; readonly dy: number };
+type Drag =
+  | { readonly kind: DragKind; readonly key: string; readonly dx: number; readonly dy: number }
+  /** `at`: the place of the new widget under the pointer, `null` while the pointer is not over the canvas. */
+  | { readonly kind: 'new'; readonly widgetType: string; readonly at: Layout | null; readonly free: boolean };
 
 const dragIdOf = (kind: DragKind, key: string) => `${kind}:${key}`;
+/** The id of the draggable of a palette card. */
+export const paletteDragId = (widgetType: string) => `new:${widgetType}`;
 
 const isDragKind = (text: string): text is DragKind => text === 'move' || (resizeEdges as readonly string[]).includes(text);
 
-const parseDragId = (id: string | number): { kind: DragKind; key: string } | null => {
+type ParsedId = { kind: DragKind; key: string } | { kind: 'new'; widgetType: string };
+
+const parseDragId = (id: string | number): ParsedId | null => {
   const text = String(id);
   const separator = text.indexOf(':');
   const kind = text.slice(0, separator);
+  const rest = text.slice(separator + 1);
+  if (kind === 'new') return { kind, widgetType: rest };
   if (!isDragKind(kind)) return null;
-  return { kind, key: text.slice(separator + 1) };
+  return { kind, key: rest };
+};
+
+type DragContextValue = {
+  readonly drag: Drag | null;
+  /** The pasteboard element and its scroll container: a drop from the palette needs their place on the screen. */
+  readonly board: RefObject<HTMLDivElement | null>;
+  readonly viewport: RefObject<HTMLDivElement | null>;
+};
+
+const DragContext = createContext<DragContextValue | null>(null);
+
+const useDrag = (): DragContextValue => {
+  const value = use(DragContext);
+  if (value === null) throw new Error('EditorDragProvider is missing');
+  return value;
+};
+
+/** `true` while the drag is the drag of the box of `key`. */
+const isDragOf = (drag: Drag | null, key: string): drag is Drag & { kind: DragKind; key: string } => drag !== null && drag.kind !== 'new' && drag.key === key;
+
+type Point = { x: number; y: number };
+
+/** The pointer at the start of a drag; `null` for a keyboard drag. */
+const startOf = (event: DragMoveEvent | DragEndEvent): Point | null => {
+  const start = event.activatorEvent;
+  return start instanceof PointerEvent || start instanceof MouseEvent ? { x: start.clientX, y: start.clientY } : null;
+};
+
+/**
+ * The drag and drop of the editor: around the widget palette and the canvas, so a palette card
+ * can drop on the canvas. The canvas reads the active drag to draw the box where it will go.
+ */
+export function EditorDragProvider({ children }: { children: ReactNode }) {
+  const { state, actions, meta } = useDashboardEditor();
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const board = useRef<HTMLDivElement | null>(null);
+  const viewport = useRef<HTMLDivElement | null>(null);
+  // A pointer must move 4 px before a drag starts: a click selects the widget (or adds it, on a palette card).
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: oneCell }));
+  // The last pointer position, from the browser events. The `delta` of dnd-kit comes from its last
+  // render: after a fast move and a release before the next render, it is behind the pointer, and
+  // the box dropped short of the pointer. A drop reads the real pointer, as a design tool does.
+  const pointer = useRef<Point | null>(null);
+  // The scroll of the canvas at the start of a drag: a box moves with the canvas when it scrolls.
+  const scrollAtStart = useRef<Point>({ x: 0, y: 0 });
+  useEffect(() => {
+    const track = (event: PointerEvent) => {
+      pointer.current = { x: event.clientX, y: event.clientY };
+    };
+    window.addEventListener('pointermove', track, true);
+    window.addEventListener('pointerup', track, true);
+    return () => {
+      window.removeEventListener('pointermove', track, true);
+      window.removeEventListener('pointerup', track, true);
+    };
+  }, []);
+  /** The pointer now, for a pointer drag; `null` for a keyboard drag. */
+  const pointerOf = (event: DragMoveEvent | DragEndEvent): Point | null => (startOf(event) === null ? null : pointer.current);
+  /** The move of the pointer since the start, with the scroll of the canvas; `delta` of dnd-kit for a keyboard drag. */
+  const deltaOf = (event: DragEndEvent): Point => {
+    const start = startOf(event);
+    const now = pointer.current;
+    const view = viewport.current;
+    if (start === null || now === null) return event.delta;
+    const scroll = view === null ? { x: 0, y: 0 } : { x: view.scrollLeft - scrollAtStart.current.x, y: view.scrollTop - scrollAtStart.current.y };
+    return { x: now.x - start.x + scroll.x, y: now.y - start.y + scroll.y };
+  };
+
+  /** The place of a new widget whose center is under `pointer`, in the coordinates of the panel; `null` off the visible canvas. */
+  const dropAt = (widgetType: string, pointer: { x: number; y: number } | null): { at: Layout | null; free: boolean } => {
+    const widget = meta.widgetOf(widgetType);
+    const boardRect = board.current?.getBoundingClientRect();
+    const viewRect = viewport.current?.getBoundingClientRect();
+    if (widget === undefined || pointer === null || boardRect === undefined || viewRect === undefined) return { at: null, free: false };
+    const inView = pointer.x >= viewRect.left && pointer.x <= viewRect.right && pointer.y >= viewRect.top && pointer.y <= viewRect.bottom;
+    if (!inView) return { at: null, free: false };
+    const center = { x: pointer.x - boardRect.left + PASTEBOARD.minX, y: pointer.y - boardRect.top + PASTEBOARD.minY };
+    const at = dropPlaceFor(state.document, widget, center);
+    if (at !== null) return { at, free: true };
+    // A taken place on the panel: show the box there, blocked.
+    const fallback = dropPlaceFor({ ...state.document, widgets: [] }, widget, center);
+    return { at: fallback, free: false };
+  };
+
+  const onDragStart = (event: DragStartEvent) => {
+    const view = viewport.current;
+    scrollAtStart.current = view === null ? { x: 0, y: 0 } : { x: view.scrollLeft, y: view.scrollTop };
+    const parsed = parseDragId(event.active.id);
+    if (parsed === null) return;
+    if (parsed.kind === 'new') setDrag({ kind: 'new', widgetType: parsed.widgetType, at: null, free: false });
+    else actions.dispatch({ type: 'select', key: parsed.key });
+  };
+  const onDragMove = (event: DragMoveEvent) => {
+    const parsed = parseDragId(event.active.id);
+    if (parsed === null) return;
+    if (parsed.kind === 'new') setDrag({ kind: 'new', widgetType: parsed.widgetType, ...dropAt(parsed.widgetType, pointerOf(event)) });
+    else setDrag({ ...parsed, dx: event.delta.x, dy: event.delta.y });
+  };
+  const onDragEnd = (event: DragEndEvent) => {
+    setDrag(null);
+    const parsed = parseDragId(event.active.id);
+    if (parsed === null) return;
+    if (parsed.kind === 'new') {
+      const widget = meta.widgetOf(parsed.widgetType);
+      const { at, free } = dropAt(parsed.widgetType, pointerOf(event));
+      if (widget !== undefined && at !== null && free) actions.dispatch({ type: 'add', widget, providers: meta.providers, at });
+      return;
+    }
+    const instance = state.document.widgets.find((candidate) => candidate.key === parsed.key);
+    if (instance === undefined) return;
+    const { layout } = instance;
+    const delta = deltaOf(event);
+    if (parsed.kind === 'move') {
+      actions.dispatch({ type: 'move', key: instance.key, x: layout.x + delta.x, y: layout.y + delta.y });
+      return;
+    }
+    const widget = meta.widgetOf(instance.widgetType);
+    if (widget !== undefined) actions.dispatch({ type: 'resizeFrom', key: instance.key, widget, edge: parsed.kind, dx: delta.x, dy: delta.y });
+  };
+
+  const value = useMemo(() => ({ drag, board, viewport }), [drag]);
+  return (
+    // Auto-scroll only near the edge of the pasteboard (5 %, the default is 20 %): with the frame
+    // near the edge of a small window, a resize of a widget at the frame edge scrolled by itself.
+    <DndContext sensors={sensors} autoScroll={AUTO_SCROLL} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => setDrag(null)}>
+      <DragContext value={value}>{children}</DragContext>
+    </DndContext>
+  );
+}
+
+const AUTO_SCROLL = { threshold: { x: 0.05, y: 0.05 } };
+
+/** `true` while a palette card is dragged: the palette marks it. */
+export const usePaletteDrag = (): string | null => {
+  const { drag } = useDrag();
+  return drag?.kind === 'new' ? drag.widgetType : null;
 };
 
 /** The layout on the screen: the saved layout plus the active drag, with the same limits as the drop. */
 const shownLayout = (instance: DraftInstance, widget: AnyWidget | undefined, drag: Drag | null): Layout => {
   const { layout } = instance;
-  if (drag === null || drag.key !== instance.key) return layout;
+  if (!isDragOf(drag, instance.key)) return layout;
   if (drag.kind === 'move') return movedLayout(layout, { x: layout.x + drag.dx, y: layout.y + drag.dy });
   if (widget === undefined) return layout;
   return resizedFrom(layout, widget, drag.kind, drag);
@@ -84,6 +256,9 @@ const edgeNames: Record<ResizeEdge, string> = {
   nw: 'top-left corner',
 };
 
+/** The place of a box on the pasteboard element. */
+const boardStyle = (layout: Pick<Layout, 'x' | 'y' | 'w' | 'h'>) => ({ left: layout.x - PASTEBOARD.minX, top: layout.y - PASTEBOARD.minY, width: layout.w, height: layout.h });
+
 function ResizeHandle({ instance, edge, label, disabled }: { instance: DraftInstance; edge: ResizeEdge; label: string; disabled: boolean }) {
   const { attributes, listeners, setNodeRef } = useDraggable({ id: dragIdOf(edge, instance.key), disabled });
   return (
@@ -98,30 +273,42 @@ function ResizeHandle({ instance, edge, label, disabled }: { instance: DraftInst
   );
 }
 
-function WidgetBox({ instance, drag, document }: { instance: DraftInstance; drag: Drag | null; document: EditorDocument }) {
+function WidgetBox({ instance, drag, document, background }: { instance: DraftInstance; drag: Drag | null; document: EditorDocument; background: string }) {
   const { state, actions, meta } = useDashboardEditor();
   const widget = meta.widgetOf(instance.widgetType);
   const { attributes, listeners, setNodeRef } = useDraggable({ id: dragIdOf('move', instance.key), disabled: !state.editable });
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const layout = shownLayout(instance, widget, drag);
-  const blocked = drag !== null && drag.key === instance.key && !isFree(document, layout, instance.key);
+  const blocked = isDragOf(drag, instance.key) && !isFree(document, layout, instance.key);
+  const onPanel = isOnPanel(layout);
   const selected = state.selected === instance.key;
   const label = widgetName(instance, widget);
   const view = state.dataViews.get(instance.key);
   const summary = view?.summary ?? null;
+
+  // A widget that becomes selected (a click in the layers list, a new widget beside the frame)
+  // comes into the view.
+  useEffect(() => {
+    if (selected && drag === null) frameRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // Only a change of the selection, not each drag step: `drag` is read, not a dependency.
+  }, [selected]);
+
   return (
     <div
-      className={['widget-frame', selected ? 'widget-frame-selected' : '', blocked ? 'widget-frame-blocked' : ''].filter(Boolean).join(' ')}
+      ref={frameRef}
+      className={['widget-frame', selected ? 'widget-frame-selected' : '', blocked ? 'widget-frame-blocked' : '', onPanel ? '' : 'widget-frame-off-panel'].filter(Boolean).join(' ')}
       data-testid="widget-frame"
       data-widget-type={instance.widgetType}
       data-data-state={summary?.status ?? 'ok'}
-      style={{ left: layout.x, top: layout.y, width: layout.w, height: layout.h, zIndex: layout.zIndex }}
+      data-on-panel={onPanel}
+      style={{ ...boardStyle(layout), zIndex: layout.zIndex + 2, backgroundColor: background }}
     >
       <div
         ref={setNodeRef}
         className="widget-move"
         {...attributes}
         {...listeners}
-        aria-label={`${label}, x ${layout.x}, y ${layout.y}, ${layout.w} by ${layout.h} px`}
+        aria-label={`${label}, x ${layout.x}, y ${layout.y}, ${layout.w} by ${layout.h} px${onPanel ? '' : ', not on the panel'}`}
         aria-pressed={selected}
         onClick={() => actions.dispatch({ type: 'select', key: instance.key })}
       >
@@ -131,7 +318,12 @@ function WidgetBox({ instance, drag, document }: { instance: DraftInstance; drag
           <WidgetTile instance={instance} widget={widget} data={view.data} w={layout.w} h={layout.h} ctx={meta.ctx} />
         )}
       </div>
-      {/* Editor marks outside the widget drawing (card 1.33): the state of the data of the widget. */}
+      {/* Editor marks outside the widget drawing: off the panel, and the state of its data (card 1.33). */}
+      {onPanel ? null : (
+        <span className="off-panel-badge" data-testid="off-panel">
+          Not on the panel
+        </span>
+      )}
       {summary === null ? null : (
         <span className={`data-state-badge data-state-${summary.status}`} data-testid="data-state">
           {summaryLabel(summary)}
@@ -149,64 +341,66 @@ function WidgetBox({ instance, drag, document }: { instance: DraftInstance; drag
   );
 }
 
-export function Canvas() {
-  const { state, actions, meta } = useDashboardEditor();
-  const [drag, setDrag] = useState<Drag | null>(null);
-  // A pointer must move 4 px before a drag starts: a click selects the widget.
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: oneCell }));
-
-  const onDragMove = (event: DragMoveEvent) => {
-    const parsed = parseDragId(event.active.id);
-    if (parsed !== null) setDrag({ ...parsed, dx: event.delta.x, dy: event.delta.y });
-  };
-  const onDragEnd = (event: DragEndEvent) => {
-    setDrag(null);
-    const parsed = parseDragId(event.active.id);
-    const instance = state.document.widgets.find((candidate) => candidate.key === parsed?.key);
-    if (parsed === null || instance === undefined) return;
-    const { layout } = instance;
-    if (parsed.kind === 'move') {
-      actions.dispatch({ type: 'move', key: instance.key, x: layout.x + event.delta.x, y: layout.y + event.delta.y });
-      return;
-    }
-    const widget = meta.widgetOf(instance.widgetType);
-    if (widget !== undefined) actions.dispatch({ type: 'resizeFrom', key: instance.key, widget, edge: parsed.kind, dx: event.delta.x, dy: event.delta.y });
-  };
-
+/** The box of a new widget from the palette, where the drop puts it. */
+function DropPreview({ drag }: { drag: Drag | null }) {
+  const { meta } = useDashboardEditor();
+  if (drag?.kind !== 'new' || drag.at === null) return null;
+  const name = meta.widgetOf(drag.widgetType)?.name.en ?? drag.widgetType;
   return (
-    <DndContext
-      sensors={sensors}
-      onDragStart={(event) => {
-        const parsed = parseDragId(event.active.id);
-        if (parsed !== null) actions.dispatch({ type: 'select', key: parsed.key });
-      }}
-      onDragMove={onDragMove}
-      onDragEnd={onDragEnd}
-      onDragCancel={() => setDrag(null)}
-    >
-      <div className="artboard">
-      <p className="artboard-label">
-        <span className="artboard-name">{state.document.name}</span>
-        <span>
-          {CANVAS_WIDTH} × {CANVAS_HEIGHT}
-        </span>
-      </p>
+    <div className={drag.free ? 'drop-preview' : 'drop-preview drop-preview-blocked'} style={boardStyle(drag.at)} aria-hidden="true">
+      <span>{drag.free ? `${name} · ${String(drag.at.w)} × ${String(drag.at.h)}` : 'Place taken'}</span>
+    </div>
+  );
+}
+
+export function Canvas() {
+  const { state, actions } = useDashboardEditor();
+  const { drag, board, viewport } = useDrag();
+  const background = fileTheme.colors[state.document.canvas.background];
+
+  // The view opens on the frame of the panel, in the middle of the pasteboard.
+  useLayoutEffect(() => {
+    const view = viewport.current;
+    if (view === null) return;
+    view.scrollLeft = FRAME_LEFT + CANVAS_WIDTH / 2 - view.clientWidth / 2;
+    // Centered, with at least 48 px above the frame for its label.
+    view.scrollTop = FRAME_TOP - Math.max(48, (view.clientHeight - CANVAS_HEIGHT) / 2);
+  }, [viewport]);
+
+  const dragging = drag !== null;
+  return (
+    <div className="pasteboard-view" ref={viewport} data-testid="pasteboard">
       <div
-        className={drag === null ? 'canvas' : 'canvas canvas-dragging'}
+        ref={board}
+        className={dragging ? 'pasteboard pasteboard-dragging' : 'pasteboard'}
         role="region"
         aria-label="Canvas"
-        style={{ width: CANVAS_WIDTH, height: CANVAS_HEIGHT, backgroundColor: fileTheme.colors[state.document.canvas.background] }}
-        // A press that starts on a free cell clears the selection. Not a click: a drag that ends
-        // over a free cell (a resize that snaps to a smaller box) must not clear it.
+        style={{ width: BOARD_WIDTH, height: BOARD_HEIGHT }}
+        // A press on the free pasteboard clears the selection. Not a click: a drag that ends over a
+        // free place (a resize that snaps to a smaller box) must not clear it.
         onPointerDown={(event) => {
-          if (event.target === event.currentTarget) actions.dispatch({ type: 'select', key: null });
+          const target = event.target as HTMLElement;
+          if (target === event.currentTarget || target.dataset['frame'] === 'true') actions.dispatch({ type: 'select', key: null });
         }}
       >
+        <p className="artboard-label" style={{ left: FRAME_LEFT, top: FRAME_TOP - 22, width: CANVAS_WIDTH }}>
+          <span className="artboard-name">{state.document.name}</span>
+          <span>
+            Panel · {CANVAS_WIDTH} × {CANVAS_HEIGHT}
+          </span>
+        </p>
+        {/* The frame of the panel: what the e-paper shows. */}
+        <div
+          className="panel-frame"
+          data-frame="true"
+          data-testid="panel-frame"
+          style={{ left: FRAME_LEFT, top: FRAME_TOP, width: CANVAS_WIDTH, height: CANVAS_HEIGHT, backgroundColor: background }}
+        />
         {state.document.widgets.map((instance) => (
-          <WidgetBox key={instance.key} instance={instance} drag={drag} document={state.document} />
+          <WidgetBox key={instance.key} instance={instance} drag={drag} document={state.document} background={background} />
         ))}
+        <DropPreview drag={drag} />
       </div>
-      </div>
-    </DndContext>
+    </div>
   );
 }

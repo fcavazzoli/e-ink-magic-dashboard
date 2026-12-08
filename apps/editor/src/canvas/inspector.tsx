@@ -1,4 +1,5 @@
 import type { AnyWidget } from '@magicdashboard/sdk/widget';
+import { PASTEBOARD } from '@magicdashboard/types';
 import { useId, useState } from 'react';
 import type { z } from 'zod';
 
@@ -6,8 +7,9 @@ import { formOf } from '../forms/form-schema';
 import { SchemaFormView } from '../forms/schema-form-view';
 import { providerOptionsFor } from '../providers/provider-options';
 import { ProviderSelect } from '../providers/provider-select';
+import { PreviewPanel } from '../preview/preview-panel';
 import { reasonOf, statusName, type SlotSource, type SlotView } from './data-states';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, GRID_CELL, defaultProviderOf, spansOf, type DraftInstance } from './document';
+import { GRID_CELL, defaultProviderOf, spansOf, type DraftInstance } from './document';
 import { useDashboardEditor } from './editor-context';
 
 /** One binding as the editor document has it: the input type of the write body of `@magicdashboard/types`. */
@@ -65,8 +67,8 @@ function InstanceFields({ instance }: { instance: DraftInstance }) {
       <fieldset className="fields" disabled={!state.editable}>
       {/* As the position and size fields of a design tool: X and Y, then W and H, in px on the grid. */}
       <div className="layout-fields">
-        <NumberField label="X" unit="px" value={layout.x} min={0} max={CANVAS_WIDTH - layout.w} step={GRID_CELL} onCommit={(x) => dispatch({ type: 'move', key, x, y: layout.y })} />
-        <NumberField label="Y" unit="px" value={layout.y} min={0} max={CANVAS_HEIGHT - layout.h} step={GRID_CELL} onCommit={(y) => dispatch({ type: 'move', key, x: layout.x, y })} />
+        <NumberField label="X" unit="px" value={layout.x} min={PASTEBOARD.minX} max={PASTEBOARD.maxX - layout.w} step={GRID_CELL} onCommit={(x) => dispatch({ type: 'move', key, x, y: layout.y })} />
+        <NumberField label="Y" unit="px" value={layout.y} min={PASTEBOARD.minY} max={PASTEBOARD.maxY - layout.h} step={GRID_CELL} onCommit={(y) => dispatch({ type: 'move', key, x: layout.x, y })} />
         {widget === undefined ? null : (
           <>
             <NumberField label="W" unit="px" value={layout.w} min={spansOf(widget).cols.min * GRID_CELL} max={spansOf(widget).cols.max * GRID_CELL} step={GRID_CELL} onCommit={(w) => dispatch({ type: 'resize', key, widget, w, h: layout.h })} />
@@ -75,7 +77,7 @@ function InstanceFields({ instance }: { instance: DraftInstance }) {
         )}
       </div>
       <p className="muted field-hint">
-        Snaps to the {GRID_CELL} px grid. A widget never covers a different widget. Drag an edge or a corner on the canvas to resize.
+        Snaps to the {GRID_CELL} px grid. On the panel, a widget never covers a different widget. Drag an edge or a corner on the canvas to resize.
       </p>
       <div className="field-buttons">
         <button type="button" onClick={() => dispatch({ type: 'remove', key })}>
@@ -308,8 +310,13 @@ export function Inspector() {
         <div className="inspector-empty">
           <h2>Properties</h2>
           <p className="muted">Select a widget on the canvas or in the layers list to change its place, its settings and its data.</p>
+          <p className="muted">The panel shows only the widgets inside its frame. Put a widget beside the frame to keep it for later.</p>
         </div>
       ) : <InstanceFields key={instance.key} instance={instance} />}
+      {/* The server preview stays at the end in both cases, so an edit and its preview are on one panel. */}
+      <div className="inspector-preview">
+        <PreviewPanel />
+      </div>
     </aside>
   );
 }

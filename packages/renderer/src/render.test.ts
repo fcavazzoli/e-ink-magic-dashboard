@@ -101,7 +101,7 @@ describe('renderDashboard', () => {
     expect(errors.map(([id, error]) => [id, (error as Error).message])).toEqual([['b', 'token=secret']]);
   });
 
-  it('never draws a tile larger than the canvas, and does not draw a box with no pixel on the canvas', async () => {
+  it('never draws a tile larger than the canvas, and does not draw a box that is not on the panel', async () => {
     const calls: [number, number][] = [];
     const rasterize: RenderOptions['rasterize'] = (svg, w, h) => {
       calls.push([w, h]);
@@ -111,10 +111,9 @@ describe('renderDashboard', () => {
     const huge = instance('block', { x: 0, y: 0, w: 100_000, h: 100_000 }, { instanceId: 'a' as WidgetInstanceId });
     const outside = instance('block', { x: 5000, y: 0, w: 100, h: 100 }, { instanceId: 'b' as WidgetInstanceId });
     const frame = await renderDashboard(dashboard([huge, outside]), noSlots, options(registry, { rasterize }));
-    // Only the error tile of the huge box, cut to the canvas.
-    expect(calls).toEqual([[800, 480]]);
-    expect(count(frame, { x: 0, y: 0, w: 800, h: 480 }, rgb(theme.colors.negative))).toBeGreaterThan(0);
-    expect(count(frame, { x: 0, y: 0, w: 800, h: 480 }, rgb(theme.colors.accent))).toBe(0);
+    // Neither box is fully inside the frame (ADR-0026): no tile, no memory for its pixels.
+    expect(calls).toEqual([]);
+    expect(count(frame, { x: 0, y: 0, w: 800, h: 480 }, rgb(theme.colors.bg))).toBe(800 * 480);
   });
 
   it('draws the "not available" tile for a widgetType that is not in the registry', async () => {
@@ -184,10 +183,13 @@ describe('renderDashboard', () => {
     expect(count(badFrame, { x: 0, y: 0, w: 200, h: 80 }, rgb(theme.colors.negative))).toBeGreaterThan(0);
   });
 
-  it('draws a tile partly outside the canvas without an error, cut at the edge', async () => {
-    const frame = await renderDashboard(dashboard([instance('block', { x: 750, y: 450, w: 100, h: 100 })]), noSlots, options(registryOf(block('block', 'accent'))));
+  it('draws a box that touches the edges of the frame, and not a box that is partly outside it (ADR-0026)', async () => {
+    const inside = instance('block', { x: 700, y: 380, w: 100, h: 100 }, { instanceId: 'a' as WidgetInstanceId });
+    const across = instance('block', { x: -50, y: 0, w: 100, h: 100 }, { instanceId: 'b' as WidgetInstanceId });
+    const frame = await renderDashboard(dashboard([inside, across]), noSlots, options(registryOf(block('block', 'accent'))));
     expect(pixel(frame, 799, 479)).toEqual(rgb(theme.colors.accent));
-    expect(pixel(frame, 749, 449)).toEqual(rgb(theme.colors.bg));
+    // The panel never shows a cut widget: the box across the left edge is not drawn.
+    expect(count(frame, { x: 0, y: 0, w: 50, h: 100 }, rgb(theme.colors.bg))).toBe(50 * 100);
   });
 });
 

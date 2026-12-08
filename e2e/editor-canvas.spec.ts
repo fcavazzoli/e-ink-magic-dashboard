@@ -88,8 +88,7 @@ test('make a dashboard, add price, move and resize it on the grid, undo and redo
   expect(page.url()).toMatch(/\/dashboards\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 
   // Add price: it shows the example data of the mock with no configuration.
-  await page.getByLabel('Widget', { exact: true }).selectOption({ label: 'Asset price' });
-  await page.getByRole('button', { name: 'Add widget' }).click();
+  await page.getByRole('button', { name: 'Add Asset price' }).click();
   const frame = page.getByTestId('widget-frame');
   await expect(frame).toHaveCount(1);
   await expect(frame).toContainText('BTC');
@@ -108,7 +107,8 @@ test('make a dashboard, add price, move and resize it on the grid, undo and redo
   const box = frame.locator('.widget-move');
   await drag(page, box, 93, 57);
   await expectLayout(page, { x: 100, y: 60, w: 320, h: 160 });
-  await expect(frame).toHaveCSS('left', '100px');
+  // The pasteboard starts one panel width left and one panel height above the frame (ADR-0026).
+  await expect(frame).toHaveCSS('left', '900px');
 
   // Undo reverses the move; redo repeats it. Then the keyboard shortcuts do the same.
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -128,7 +128,7 @@ test('make a dashboard, add price, move and resize it on the grid, undo and redo
   await expect(page.getByText(/^Picked up draggable item/)).toBeAttached();
   await page.clock.runFor(100);
   await page.keyboard.press('ArrowRight');
-  await expect(frame).toHaveCSS('left', '120px');
+  await expect(frame).toHaveCSS('left', '920px');
   await page.keyboard.press('Space');
   await expect(page.getByText(/was dropped\.$/)).toBeAttached();
   await expectLayout(page, { x: 120, y: 60, w: 320, h: 160 });
@@ -164,12 +164,12 @@ test('make a dashboard, add price, move and resize it on the grid, undo and redo
   });
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Add widget' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Add Asset price' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
   await expect(fields(page).x).toBeDisabled();
   releaseSave();
   await expect(status).toHaveText('Saved');
-  await expect(page.getByRole('button', { name: 'Add widget' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Add Asset price' })).toBeEnabled();
   await expect(fields(page).x).toBeEnabled();
   await page.unrouteAll();
 
@@ -190,16 +190,79 @@ test('make a dashboard, add price, move and resize it on the grid, undo and redo
   expect(saved.widgets[0].bindings).toEqual({ quote: { providerId: 'mock:market.quote', query: { symbol: 'BTC', currency: 'USD' } } });
 
   // A second widget goes to the first free place, and a drag over the first widget does nothing.
-  await page.getByRole('button', { name: 'Add widget' }).click();
+  await page.getByRole('button', { name: 'Add Asset price' }).click();
   await expect(frame).toHaveCount(2);
   // The first free place of 320 × 160 px is under the first widget (it covers x 60..500 of each row above).
   await expectLayout(page, { x: 0, y: 260, w: 320, h: 160 });
   await drag(page, frame.nth(1).locator('.widget-move'), 100, -200);
   await expectLayout(page, { x: 0, y: 260, w: 320, h: 160 });
-  await expect(frame.nth(1)).toHaveCSS('top', '260px');
+  await expect(frame.nth(1)).toHaveCSS('top', '740px');
 
   // Nothing in the flow broke the strict CSP (inline styles of the widgets, fonts, Zod, dnd-kit).
   expect(await violations()).toEqual([]);
+});
+
+/** Drags the palette card of `name` so the pointer ends at (x, y) of the panel frame, in px. */
+async function dropFromPalette(page: Page, name: string, x: number, y: number): Promise<void> {
+  const frame = await page.getByTestId('panel-frame').boundingBox();
+  const card = await page.getByRole('button', { name: `Add ${name}` }).boundingBox();
+  if (frame === null || card === null) throw new Error('the frame or the card is not visible');
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + x, frame.y + y, { steps: 20 });
+  await page.mouse.up();
+  await page.clock.runFor(100);
+}
+
+test('drag widgets from the palette onto the panel and beside it: only the panel draws them, and a save keeps them', async ({ page }) => {
+  // A window where the pasteboard shows space on each side of the frame (ADR-0026).
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.clock.install();
+  await onlyOfflineProviders(page);
+  await page.goto(`http://localhost:${port}/`);
+  await page.getByLabel('Name').fill('Pasteboard');
+  await page.getByRole('button', { name: 'New dashboard' }).click();
+  await expect(page.getByRole('heading', { name: 'Pasteboard' })).toBeVisible();
+
+  // The center of the new widget goes under the pointer, on the grid: 320 × 160 px around (180, 120).
+  await dropFromPalette(page, 'Asset price', 180, 120);
+  const frame = page.getByTestId('widget-frame');
+  await expect(frame).toHaveCount(1);
+  await expectLayout(page, { x: 20, y: 40, w: 320, h: 160 });
+  await expect(frame).toHaveAttribute('data-on-panel', 'true');
+  // The banner above the canvas gets its last line when the provider list arrives: wait for it,
+  // so the frame does not move during the next drag.
+  await expect(page.getByRole('note', { name: 'Example data' })).toContainText('No installed provider gives real data for it.');
+
+  // Across the right edge of the frame, and fully below it: both are off the panel.
+  await dropFromPalette(page, 'Clock', 800, 240);
+  await expectLayout(page, { x: 640, y: 160, w: 320, h: 160 });
+  await dropFromPalette(page, 'Weather', 400, 600);
+  await expectLayout(page, { x: 240, y: 520, w: 320, h: 160 });
+  await expect(frame).toHaveCount(3);
+  await expect(page.getByTestId('off-panel')).toHaveCount(2);
+  const layers = page.getByRole('complementary', { name: 'Layers' });
+  await expect(layers.getByText('Off panel')).toHaveCount(2);
+
+  // Save and reload: the layouts are the same.
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Saved');
+  const path = page.url().replace(/.*\/dashboards\//, '/api/dashboards/');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Pasteboard' })).toBeVisible();
+  await expect(page.getByTestId('off-panel')).toHaveCount(2);
+  const saved = await page.evaluate(async (path) => (await fetch(path)).json(), path);
+  expect(saved.widgets.map((widget: { widgetType: string; layout: object }) => [widget.widgetType, widget.layout])).toEqual([
+    ['price', { x: 20, y: 40, w: 320, h: 160, zIndex: 0 }],
+    ['clock', { x: 640, y: 160, w: 320, h: 160, zIndex: 1 }],
+    ['weather', { x: 240, y: 520, w: 320, h: 160, zIndex: 2 }],
+  ]);
+
+  // Move the clock fully onto the panel, right of the price widget: it is on the panel again.
+  await drag(page, frame.nth(1).locator('.widget-move'), -240, 0);
+  await expectLayout(page, { x: 400, y: 160, w: 320, h: 160 });
+  await expect(frame.nth(1)).toHaveAttribute('data-on-panel', 'true');
+  await expect(page.getByTestId('off-panel')).toHaveCount(1);
 });
 
 test('the dashboard list shows each dashboard with a link to the editor', async ({ page }) => {

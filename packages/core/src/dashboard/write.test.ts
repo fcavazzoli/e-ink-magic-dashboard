@@ -78,15 +78,17 @@ describe('validateDashboardWrite', () => {
       expect(issuesOf([quoteInstance({ layout: { x: 0, y: 0, w: 100, h: 240, zIndex: 0 } })])).toEqual([]);
     });
 
-    it('rejects a box that goes outside the 800×480 canvas', () => {
-      expect(issuesOf([quoteInstance({ layout: { x: 601, y: 380, w: 200, h: 101, zIndex: 0 } })])).toEqual([
+    it('accepts a box on the pasteboard, outside or across the frame of the panel (ADR-0026)', () => {
+      expect(issuesOf([quoteInstance({ layout: { x: 601, y: 380, w: 200, h: 101, zIndex: 0 } })])).toEqual([]);
+      expect(issuesOf([quoteInstance({ layout: { x: -800, y: -480, w: 200, h: 100, zIndex: 0 } })])).toEqual([]);
+      expect(issuesOf([quoteInstance({ layout: { x: 1400, y: 860, w: 200, h: 100, zIndex: 0 } })])).toEqual([]);
+    });
+
+    it('rejects a box that goes outside the pasteboard', () => {
+      expect(issuesOf([quoteInstance({ layout: { x: 1401, y: 861, w: 200, h: 100, zIndex: 0 } })])).toEqual([
         issue('canvas', ['layout', 'x']),
         issue('canvas', ['layout', 'y']),
       ]);
-    });
-
-    it('accepts a box that touches the edge of the canvas', () => {
-      expect(issuesOf([quoteInstance({ layout: { x: 600, y: 380, w: 200, h: 100, zIndex: 0 } })])).toEqual([]);
     });
   });
 

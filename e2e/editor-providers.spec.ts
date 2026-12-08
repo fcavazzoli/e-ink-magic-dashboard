@@ -43,8 +43,7 @@ async function newDashboardWithPrice(page: Page, name: string): Promise<string> 
   await page.getByRole('button', { name: 'New dashboard' }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
   const dashboardPath = page.url().replace(/.*\/dashboards\//, '/api/dashboards/');
-  await page.getByLabel('Widget', { exact: true }).selectOption({ label: 'Asset price' });
-  await page.getByRole('button', { name: 'Add widget' }).click();
+  await page.getByRole('button', { name: 'Add Asset price' }).click();
   return dashboardPath;
 }
 

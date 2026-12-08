@@ -9,7 +9,7 @@ import {
   type Size,
   type WidgetRegistry,
 } from '@magicdashboard/sdk/widget';
-import type { Ctx, Dashboard, Frame, SlotState, Theme, Tile, WidgetInstance, WidgetInstanceId } from '@magicdashboard/types';
+import { isOnPanel, type Ctx, type Dashboard, type Frame, type SlotState, type Theme, type Tile, type WidgetInstance, type WidgetInstanceId } from '@magicdashboard/types';
 import { findDisallowed, type Disallowed } from './checks.js';
 import { rgbOf } from './color.js';
 import { composeFrame } from './compose.js';
@@ -116,8 +116,6 @@ const sizeOf = (instance: WidgetInstance): Size => {
   return { w, h };
 };
 
-/** `true` when no pixel of the box is on the canvas. */
-const isOffCanvas = (instance: WidgetInstance): boolean => instance.layout.x >= CANVAS_WIDTH || instance.layout.y >= CANVAS_HEIGHT;
 
 const tileOf = (instance: WidgetInstance, rgba: Uint8Array): Tile => ({
   x: instance.layout.x,
@@ -172,7 +170,9 @@ const errorTile = async (instance: WidgetInstance, options: RenderOptions): Prom
  * Draws a dashboard to an 800×480 RGB `Frame` (ADR-0003): one tile for each widget, composed
  * on the background token of the canvas by `zIndex` (tie broken by `instanceId`). A widget
  * that fails gives its error tile and the other tiles do not change; if the error tile also
- * fails, the box shows the background. A box with no pixel on the canvas is not drawn. The same input gives the
+ * fails, the box shows the background. Only a box that is fully inside the frame is drawn
+ * (`isOnPanel`, ADR-0026): a box on the pasteboard, also one that is partly inside the frame, is
+ * not, so the panel never shows a cut widget. The same input gives the
  * same bytes. `slots` is already resolved: the renderer does not import `capabilities`.
  */
 export const renderDashboard = async (dashboard: Dashboard, slots: DashboardSlots, options: RenderOptions): Promise<Frame> => {
@@ -180,8 +180,8 @@ export const renderDashboard = async (dashboard: Dashboard, slots: DashboardSlot
   const tiles: Tile[] = [];
   // One tile after the other: the Pi 2 has 1 GB of RAM (ADR-0010).
   for (const instance of dashboard.widgets) {
-    // A box with no pixel on the canvas is not drawn: its pixels would only use memory.
-    if (isOffCanvas(instance)) continue;
+    // A box on the pasteboard is not on the panel (ADR-0026): not drawn, and no memory for its pixels.
+    if (!isOnPanel(instance.layout)) continue;
     try {
       tiles.push(await renderTile(instance, slots.get(instance.instanceId) ?? {}, options));
     } catch (error) {

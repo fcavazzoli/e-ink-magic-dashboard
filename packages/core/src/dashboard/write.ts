@@ -1,13 +1,13 @@
 import { canonicalJson } from '@magicdashboard/capabilities';
 import type { AnySlot, AnyWidget, WidgetRegistry } from '@magicdashboard/sdk/widget';
-import type { Binding, Dashboard, WidgetInstance, WidgetInstanceId } from '@magicdashboard/types';
+import { PASTEBOARD, type Binding, type Dashboard, type WidgetInstance, type WidgetInstanceId } from '@magicdashboard/types';
 
 /** The code of one rejected field. */
 export type DashboardIssueCode =
   | 'unknown-widget' // a new or changed instance of a widget that the code does not have
   | 'version-mismatch' // a new or changed instance whose `widgetVersion` is not the version of the code
   | 'size' // `layout.w`/`layout.h` outside `size.min`/`size.max`
-  | 'canvas' // the box goes outside the canvas
+  | 'canvas' // the box goes outside the pasteboard around the frame (ADR-0026)
   | 'binding-slot' // a binding of a slot that the widget does not have, or a slot with no entry
   | 'binding-shape' // a list in a simple slot, a single binding in a `many` slot, more than `max` items
   | 'config' // the `config` does not validate against the schema of the widget
@@ -29,13 +29,15 @@ export type WriteValidation = { readonly ok: true } | { readonly ok: false; read
 
 type Report = (code: DashboardIssueCode, path: readonly (string | number)[], message: string) => void;
 
-const checkLayout = (instance: WidgetInstance, widget: AnyWidget, canvas: Dashboard['canvas'], report: Report): void => {
+// A box can be outside the frame of the panel, on the pasteboard around it [PROPOSED, ADR-0026]:
+// the panel shows only the boxes that are fully inside the frame (`isOnPanel`).
+const checkLayout = (instance: WidgetInstance, widget: AnyWidget, report: Report): void => {
   const { x, y, w, h } = instance.layout;
   const { min, max } = widget.size;
   if (w < min.w || w > max.w) report('size', ['layout', 'w'], `layout.w ${w} is outside size ${min.w}..${max.w}`);
   if (h < min.h || h > max.h) report('size', ['layout', 'h'], `layout.h ${h} is outside size ${min.h}..${max.h}`);
-  if (x + w > canvas.width) report('canvas', ['layout', 'x'], `the box (x ${x} + w ${w}) goes outside the canvas width ${canvas.width}`);
-  if (y + h > canvas.height) report('canvas', ['layout', 'y'], `the box (y ${y} + h ${h}) goes outside the canvas height ${canvas.height}`);
+  if (x + w > PASTEBOARD.maxX) report('canvas', ['layout', 'x'], `the box (x ${x} + w ${w}) goes outside the pasteboard (x up to ${PASTEBOARD.maxX})`);
+  if (y + h > PASTEBOARD.maxY) report('canvas', ['layout', 'y'], `the box (y ${y} + h ${h}) goes outside the pasteboard (y up to ${PASTEBOARD.maxY})`);
 };
 
 type SchemaIssue = { readonly path: readonly PropertyKey[]; readonly message: string; readonly code: string; readonly keys?: readonly string[] };
@@ -144,7 +146,7 @@ export const validateDashboardWrite = (
       }
       return;
     }
-    checkLayout(instance, widget, next.canvas, report);
+    checkLayout(instance, widget, report);
     checkBindings(instance, widget, report);
     checkConfig(instance, widget, report);
   });

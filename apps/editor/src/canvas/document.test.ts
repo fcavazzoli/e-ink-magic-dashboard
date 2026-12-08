@@ -1,9 +1,9 @@
-import { dashboardWriteSchema, type Dashboard } from '@magicdashboard/types';
+import { dashboardWriteSchema, isOnPanel, type Dashboard } from '@magicdashboard/types';
 import { registry } from '@magicdashboard/widgets';
 import { describe, expect, it } from 'vitest';
 
 import type { ProviderEntry } from '../providers/provider-options';
-import { addBindingItem, addInstance, exampleDataCount, fromDashboard, moveInstance, placeFor, removeBindingItem, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, spansOf, toWriteBody, withRealProviders } from './document';
+import { addBindingItem, addInstance, dropPlaceFor, exampleDataCount, fromDashboard, moveInstance, placeFor, removeBindingItem, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, spansOf, toWriteBody, withRealProviders } from './document';
 
 const price = registry.get('price')!;
 
@@ -65,18 +65,34 @@ describe('a new widget instance', () => {
 });
 
 describe('layout changes stay valid for the server', () => {
-  it('a move keeps the box inside the canvas', () => {
-    const moved = moveInstance(withPrice(), 'new-1', { x: 700.4, y: -30 });
-    expect(moved.widgets[0]?.layout).toMatchObject({ x: 480, y: 0 });
+  it('a move can put the box beside the frame, on the pasteboard, and never past the pasteboard (ADR-0026)', () => {
+    const beside = moveInstance(withPrice(), 'new-1', { x: 700.4, y: -30 });
+    expect(beside.widgets[0]?.layout).toMatchObject({ x: 700, y: -20 });
+    expect(isOnPanel(beside.widgets[0]!.layout)).toBe(false);
+    const far = moveInstance(withPrice(), 'new-1', { x: 5000, y: -5000 });
+    // The pasteboard goes from -800 to 1600 and from -480 to 960; the box is 320 × 160.
+    expect(far.widgets[0]?.layout).toMatchObject({ x: 1280, y: -480 });
   });
 
-  it('a resize keeps the size inside the limits of the widget and inside the canvas', () => {
+  it('boxes off the panel can overlap; boxes on the panel never do', () => {
+    const two = addInstance(withPrice(), price, 'new-2');
+    const parked = moveInstance(two, 'new-2', { x: 900, y: 0 });
+    const third = moveInstance(addInstance(parked, price, 'new-3'), 'new-3', { x: 960, y: 40 });
+    expect(third.widgets[2]?.layout).toMatchObject({ x: 960, y: 40 });
+    // Back onto the box at 0, 0 on the panel: refused.
+    expect(moveInstance(third, 'new-2', { x: 100, y: 0 })).toBe(third);
+    // Across the left edge of the frame: off the panel, so it can cover the box at 0, 0.
+    expect(moveInstance(third, 'new-2', { x: -100, y: 0 }).widgets[1]?.layout).toMatchObject({ x: -100, y: 0 });
+  });
+
+  it('a resize keeps the size inside the limits of the widget', () => {
     const small = resizeInstance(withPrice(), 'new-1', price, { w: 10, h: 10 });
     // The minimum of price is 160 × 90 px: 8 × 5 cells of 20 px.
     expect(small.widgets[0]?.layout).toMatchObject({ w: 160, h: 100 });
     const moved = moveInstance(small, 'new-1', { x: 605, y: 108 });
     expect(moved.widgets[0]?.layout).toMatchObject({ x: 600, y: 100 });
-    expect(resizeInstance(moved, 'new-1', price, { w: 500, h: 500 }).widgets[0]?.layout).toMatchObject({ x: 600, y: 100, w: 200, h: 380 });
+    // A box larger than the frame cannot be on the panel: the maximum is the panel, 800 × 480.
+    expect(resizeInstance(moved, 'new-1', price, { w: 5000, h: 5000 }).widgets[0]?.layout).toMatchObject({ x: 600, y: 100, w: 800, h: 480 });
   });
 
   it('a move or a resize goes to whole cells of the grid', () => {
@@ -92,7 +108,7 @@ describe('layout changes stay valid for the server', () => {
     expect(moveInstance(two, 'new-2', { x: 320, y: 160 }).widgets[1]?.layout).toMatchObject({ x: 320, y: 160 });
   });
 
-  it('a new widget takes its minimum size when its default size has no free place, and nothing when the grid is full', () => {
+  it('a new widget takes its minimum size when its default size has no free place, and goes beside the frame when the panel is full', () => {
     let document = fromDashboard(empty);
     // Six boxes of 16 × 8 cells: the grid of 40 × 24 cells has 8 × 24 free cells left on the right.
     for (let index = 0; index < 6; index += 1) document = addInstance(document, price, `new-${index}`);
@@ -111,8 +127,11 @@ describe('layout changes stay valid for the server', () => {
     for (let index = 0; index < 3; index += 1) full = addInstance(full, price, `more-${index}`);
     expect(full.widgets.at(-1)?.layout).toMatchObject({ x: 640, y: 300 });
     expect(full.widgets).toHaveLength(10);
-    expect(placeFor(full, price)).toBeNull();
-    expect(addInstance(full, price, 'none')).toBe(full);
+    // The panel is full: the next one goes beside the frame with its default size (ADR-0026).
+    expect(placeFor(full, price)).toMatchObject({ x: 840, y: 0, w: 320, h: 160 });
+    const beside = addInstance(full, price, 'beside');
+    expect(isOnPanel(beside.widgets.at(-1)!.layout)).toBe(false);
+    expect(placeFor(beside, price)).toMatchObject({ x: 840, y: 160 });
   });
 
   it('the spans of a widget come from its size limits', () => {
@@ -128,13 +147,24 @@ describe('layout changes stay valid for the server', () => {
     expect(fromTopLeft.widgets[0]?.layout).toMatchObject({ x: 260, y: 0, w: 260, h: 260 });
   });
 
-  it('a resize from an edge stops at the minimum size of the widget and at the edge of the canvas', () => {
+  it('a resize from an edge stops at the minimum and the maximum size of the widget', () => {
     const document = moveInstance(withPrice(), 'new-1', { x: 200, y: 100 });
-    // The left edge cannot pass the right edge minus 160 px, and the top edge cannot go above 0.
+    // The left edge cannot pass the right edge minus 160 px; the box is at most the panel, 800 × 480.
     expect(resizeInstanceFrom(document, 'new-1', price, 'w', { dx: 400, dy: 0 }).widgets[0]?.layout).toMatchObject({ x: 360, w: 160 });
-    expect(resizeInstanceFrom(document, 'new-1', price, 'n', { dx: 0, dy: -500 }).widgets[0]?.layout).toMatchObject({ y: 0, h: 260 });
-    expect(resizeInstanceFrom(document, 'new-1', price, 'e', { dx: 900, dy: 0 }).widgets[0]?.layout).toMatchObject({ x: 200, w: 600 });
+    expect(resizeInstanceFrom(document, 'new-1', price, 'n', { dx: 0, dy: -500 }).widgets[0]?.layout).toMatchObject({ y: -220, h: 480 });
+    expect(resizeInstanceFrom(document, 'new-1', price, 'e', { dx: 900, dy: 0 }).widgets[0]?.layout).toMatchObject({ x: 200, w: 800 });
     expect(resizeInstanceFrom(document, 'new-1', price, 's', { dx: 0, dy: -500 }).widgets[0]?.layout).toMatchObject({ y: 100, h: 100 });
+  });
+
+  it('a drop of a new widget puts its center under the pointer, and nothing on a taken place of the panel', () => {
+    const empty0 = fromDashboard(empty);
+    const at = dropPlaceFor(empty0, price, { x: 1000, y: 100 });
+    expect(at).toMatchObject({ x: 840, y: 20, w: 320, h: 160 });
+    const one = addInstance(empty0, price, 'new-1', null, at);
+    expect(one.widgets[0]?.layout).toMatchObject({ x: 840, y: 20 });
+    const onPanel = addInstance(one, price, 'new-2', null, dropPlaceFor(one, price, { x: 160, y: 80 }));
+    expect(onPanel.widgets[1]?.layout).toMatchObject({ x: 0, y: 0 });
+    expect(dropPlaceFor(onPanel, price, { x: 200, y: 100 })).toBeNull();
   });
 
   it('a resize from an edge does nothing when the box would cover a different box', () => {

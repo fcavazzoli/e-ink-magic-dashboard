@@ -1,6 +1,6 @@
 import { canonicalJson } from '@magicdashboard/capabilities';
 import type { AnySlot, AnyWidget } from '@magicdashboard/sdk/widget';
-import type { Binding, Dashboard, DashboardWrite, WidgetInstanceInput } from '@magicdashboard/types';
+import { PANEL_HEIGHT, PANEL_WIDTH, PASTEBOARD, isOnPanel, isOnPasteboard, type Binding, type Dashboard, type DashboardWrite, type WidgetInstanceInput } from '@magicdashboard/types';
 
 import { authReason, type ProviderEntry } from '../providers/provider-options';
 
@@ -10,9 +10,9 @@ import { authReason, type ProviderEntry } from '../providers/provider-options';
  * so the tests use them without a browser.
  */
 
-/** The size of the canvas of each dashboard (`dashboardSchema`). */
-export const CANVAS_WIDTH = 800;
-export const CANVAS_HEIGHT = 480;
+/** The size of the frame of the panel (`dashboardSchema`). */
+export const CANVAS_WIDTH = PANEL_WIDTH;
+export const CANVAS_HEIGHT = PANEL_HEIGHT;
 /** The limits of `layout.zIndex` (`widgetInstanceSchema`). */
 export const MIN_LAYER = 0;
 export const MAX_LAYER = 999;
@@ -75,11 +75,16 @@ export const defaultBinding = (slot: AnySlot, providers: readonly ProviderEntry[
 };
 
 /**
- * The grid of the canvas [PROPOSED, ADR-0024, replaces the 80 px cells of ADR-0023]: 40 columns ×
- * 24 rows of 20 × 20 px cells, so a widget can have almost any place and size. 20 divides 80, so a
- * layout on the old grid stays on this grid. Each box starts on a cell and has a whole number of
- * cells, inside the canvas, and two boxes never overlap. All the functions that change a layout go
- * through these rules, so a drag, a typed value and a new widget obey them the same way.
+ * The grid of the canvas [PROPOSED, ADR-0024, replaces the 80 px cells of ADR-0023]: 20 × 20 px
+ * cells, so a widget can have almost any place and size. 20 divides 80, so a layout on the old grid
+ * stays on this grid. Each box starts on a cell and has a whole number of cells.
+ *
+ * The pasteboard [PROPOSED, ADR-0026]: the frame of the panel (40 × 24 cells at 0, 0) is in the
+ * middle of a larger pasteboard, as the canvas of a design tool. A box can go anywhere on the
+ * pasteboard. Only a box that is fully inside the frame is on the panel, and two boxes on the panel
+ * never overlap (ADR-0023); a box on the pasteboard can overlap any box. All the functions that
+ * change a layout go through these rules, so a drag, a typed value and a new widget obey them the
+ * same way.
  */
 export const GRID_CELL = 20;
 export const GRID_COLUMNS = CANVAS_WIDTH / GRID_CELL;
@@ -104,21 +109,22 @@ export const spansOf = (widget: Pick<AnyWidget, 'size'>): { cols: SpanRange; row
 export const overlaps = (a: Pick<Layout, 'x' | 'y' | 'w' | 'h'>, b: Pick<Layout, 'x' | 'y' | 'w' | 'h'>): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** `true` when the box is free: inside the canvas and over no other instance than `except`. */
+/**
+ * `true` when the box can go there: on the pasteboard, and, when it is on the panel, over no other
+ * box on the panel than `except`. Off the panel, boxes can overlap.
+ */
 export const isFree = (document: EditorDocument, box: Pick<Layout, 'x' | 'y' | 'w' | 'h'>, except: string | null): boolean =>
-  box.x >= 0 &&
-  box.y >= 0 &&
-  box.x + box.w <= CANVAS_WIDTH &&
-  box.y + box.h <= CANVAS_HEIGHT &&
-  document.widgets.every((instance) => instance.key === except || !overlaps(instance.layout, box));
+  isOnPasteboard(box) &&
+  (!isOnPanel(box) || document.widgets.every((instance) => instance.key === except || !isOnPanel(instance.layout) || !overlaps(instance.layout, box)));
+
 
 const snap = (value: number): number => Math.round(value / GRID_CELL) * GRID_CELL;
 
-/** The layout of a box after a move: on the nearest cell, inside the canvas. The size does not change. */
+/** The layout of a box after a move: on the nearest cell, on the pasteboard. The size does not change. */
 export const movedLayout = (layout: Layout, to: { x: number; y: number }): Layout => ({
   ...layout,
-  x: clamp(snap(to.x), 0, Math.max(0, CANVAS_WIDTH - layout.w)),
-  y: clamp(snap(to.y), 0, Math.max(0, CANVAS_HEIGHT - layout.h)),
+  x: clamp(snap(to.x), PASTEBOARD.minX, Math.max(PASTEBOARD.minX, PASTEBOARD.maxX - layout.w)),
+  y: clamp(snap(to.y), PASTEBOARD.minY, Math.max(PASTEBOARD.minY, PASTEBOARD.maxY - layout.h)),
 });
 
 /** The edge or the corner of a box that a resize moves, by compass direction (`se` is the bottom-right corner). */
@@ -128,26 +134,26 @@ export type ResizeEdge = (typeof resizeEdges)[number];
 /**
  * One axis of a resize: the new start and end of a box that goes from `start` to `end`, when the
  * edges in `moves` go by `delta`. Each edge goes to a cell; the length stays inside `min..max`
- * and the box stays inside `0..limit`; the edge that does not move stays where it is.
+ * and the box stays inside `low..high` (the pasteboard); the edge that does not move stays where it is.
  */
-const resizedAxis = (start: number, end: number, delta: number, moves: { start: boolean; end: boolean }, min: number, max: number, limit: number): [number, number] => {
-  let from = clamp(snap(start), 0, Math.max(0, limit - min));
+const resizedAxis = (start: number, end: number, delta: number, moves: { start: boolean; end: boolean }, min: number, max: number, low: number, high: number): [number, number] => {
+  let from = clamp(snap(start), low, Math.max(low, high - min));
   let to = Math.max(from + min, snap(end));
-  if (moves.start) from = clamp(snap(start + delta), Math.max(0, to - max), Math.max(0, to - min));
-  if (moves.end) to = clamp(snap(end + delta), from + min, Math.max(from + min, Math.min(limit, from + max)));
+  if (moves.start) from = clamp(snap(start + delta), Math.max(low, to - max), Math.max(low, to - min));
+  if (moves.end) to = clamp(snap(end + delta), from + min, Math.max(from + min, Math.min(high, from + max)));
   return [from, to];
 };
 
 /**
  * The layout of a box after a resize by one edge or one corner (`edge`) by `delta` px: each edge
  * that moves goes to a whole cell, the size stays inside the spans of the widget and the box stays
- * inside the canvas; the opposite edge does not move. The start of a box that is not on a cell
+ * on the pasteboard; the opposite edge does not move. The start of a box that is not on a cell
  * (a layout that was saved before the grid) moves to its nearest cell.
  */
 export const resizedFrom = (layout: Layout, widget: Pick<AnyWidget, 'size'>, edge: ResizeEdge, delta: { dx: number; dy: number }): Layout => {
   const { cols, rows } = spansOf(widget);
-  const [x, right] = resizedAxis(layout.x, layout.x + layout.w, delta.dx, { start: edge.includes('w'), end: edge.includes('e') }, cols.min * GRID_CELL, cols.max * GRID_CELL, CANVAS_WIDTH);
-  const [y, bottom] = resizedAxis(layout.y, layout.y + layout.h, delta.dy, { start: edge.includes('n'), end: edge.includes('s') }, rows.min * GRID_CELL, rows.max * GRID_CELL, CANVAS_HEIGHT);
+  const [x, right] = resizedAxis(layout.x, layout.x + layout.w, delta.dx, { start: edge.includes('w'), end: edge.includes('e') }, cols.min * GRID_CELL, cols.max * GRID_CELL, PASTEBOARD.minX, PASTEBOARD.maxX);
+  const [y, bottom] = resizedAxis(layout.y, layout.y + layout.h, delta.dy, { start: edge.includes('n'), end: edge.includes('s') }, rows.min * GRID_CELL, rows.max * GRID_CELL, PASTEBOARD.minY, PASTEBOARD.maxY);
   return { ...layout, x, y, w: right - x, h: bottom - y };
 };
 
@@ -173,15 +179,52 @@ const firstFreeAt = (document: EditorDocument, cols: number, rows: number): Layo
   return null;
 };
 
-/**
- * The place of a new instance of `widget`: the first free place with its default size (in cells),
- * else the first free place with its minimum size; `null` when the grid has no free place for it.
- */
-export const placeFor = (document: EditorDocument, widget: Pick<AnyWidget, 'size'>): Layout | null => {
+/** The default size of a new instance of `widget`, in whole cells. */
+export const defaultSizeOf = (widget: Pick<AnyWidget, 'size'>): { w: number; h: number } => {
   const { cols, rows } = spansOf(widget);
-  const defaultCols = clamp(Math.round(widget.size.default.w / GRID_CELL), cols.min, cols.max);
-  const defaultRows = clamp(Math.round(widget.size.default.h / GRID_CELL), rows.min, rows.max);
-  return firstFreeAt(document, defaultCols, defaultRows) ?? firstFreeAt(document, cols.min, rows.min);
+  return {
+    w: clamp(Math.round(widget.size.default.w / GRID_CELL), cols.min, cols.max) * GRID_CELL,
+    h: clamp(Math.round(widget.size.default.h / GRID_CELL), rows.min, rows.max) * GRID_CELL,
+  };
+};
+
+/**
+ * A place on the pasteboard beside the frame, with its default size, that no box covers: the
+ * columns right of the frame, from the top, then the rows under it. Off the panel, boxes can
+ * overlap, so the last place is the top right of the pasteboard when all are covered.
+ */
+const besideTheFrame = (document: EditorDocument, w: number, h: number): Layout => {
+  const gap = 2 * GRID_CELL;
+  const covered = (box: Pick<Layout, 'x' | 'y' | 'w' | 'h'>) => document.widgets.some((instance) => overlaps(instance.layout, box));
+  for (let x = CANVAS_WIDTH + gap; x + w <= PASTEBOARD.maxX; x += GRID_CELL) {
+    for (let y = 0; y + h <= PASTEBOARD.maxY; y += GRID_CELL) if (!covered({ x, y, w, h })) return { x, y, w, h, zIndex: 0 };
+  }
+  for (let y = CANVAS_HEIGHT + gap; y + h <= PASTEBOARD.maxY; y += GRID_CELL) {
+    for (let x = 0; x + w <= CANVAS_WIDTH; x += GRID_CELL) if (!covered({ x, y, w, h })) return { x, y, w, h, zIndex: 0 };
+  }
+  return { x: CANVAS_WIDTH + gap, y: 0, w, h, zIndex: 0 };
+};
+
+/**
+ * The place of a new instance of `widget`: the first free place on the panel with its default size
+ * (in cells), else the first free place on the panel with its minimum size, else a place on the
+ * pasteboard beside the frame with its default size (ADR-0026). There is always a place.
+ */
+export const placeFor = (document: EditorDocument, widget: Pick<AnyWidget, 'size'>): Layout => {
+  const { cols, rows } = spansOf(widget);
+  const size = defaultSizeOf(widget);
+  return firstFreeAt(document, size.w / GRID_CELL, size.h / GRID_CELL) ?? firstFreeAt(document, cols.min, rows.min) ?? besideTheFrame(document, size.w, size.h);
+};
+
+/**
+ * The place of a new instance of `widget` that the user drops on the pasteboard with its center at
+ * `center` (pasteboard coordinates of the panel): its default size, on the nearest cells, inside
+ * the pasteboard. `null` when the place is not free (over a box on the panel).
+ */
+export const dropPlaceFor = (document: EditorDocument, widget: Pick<AnyWidget, 'size'>, center: { x: number; y: number }): Layout | null => {
+  const { w, h } = defaultSizeOf(widget);
+  const layout = movedLayout({ x: 0, y: 0, w, h, zIndex: 0 }, { x: center.x - w / 2, y: center.y - h / 2 });
+  return isFree(document, layout, null) ? layout : null;
 };
 
 const replace = (document: EditorDocument, key: string, change: (instance: DraftInstance) => DraftInstance): EditorDocument => {
@@ -200,14 +243,14 @@ const sameLayout = (a: Layout, b: Layout): boolean => a.x === b.x && a.y === b.y
 const withLayout = (instance: DraftInstance, layout: Layout): DraftInstance => (sameLayout(instance.layout, layout) ? instance : { ...instance, layout });
 
 /**
- * Adds a new instance of `widget` at the first free place of the grid (`placeFor`), with its
- * default size, on a layer above all the other widgets, with the default configuration and each
- * slot bound to its default provider (`defaultBinding`). The same document (no history entry)
- * when the grid has no free place for it.
+ * Adds a new instance of `widget` at `at` (a drop on the pasteboard, `dropPlaceFor`) or else at
+ * the first free place (`placeFor`), on a layer above all the other widgets, with the default
+ * configuration and each slot bound to its default provider (`defaultBinding`). The same document
+ * (no history entry) when `at` is not free.
  */
-export const addInstance = (document: EditorDocument, widget: AnyWidget, key: string, providers: readonly ProviderEntry[] | null = null): EditorDocument => {
-  const place = placeFor(document, widget);
-  if (place === null) return document;
+export const addInstance = (document: EditorDocument, widget: AnyWidget, key: string, providers: readonly ProviderEntry[] | null = null, at: Layout | null = null): EditorDocument => {
+  if (at !== null && !isFree(document, at, null)) return document;
+  const place = at ?? placeFor(document, widget);
   const top = document.widgets.reduce((highest, instance) => Math.max(highest, instance.layout.zIndex + 1), MIN_LAYER);
   const instance: DraftInstance = {
     key,

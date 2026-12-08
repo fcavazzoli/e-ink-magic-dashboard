@@ -143,7 +143,7 @@ describe('pnpm render: the command line', () => {
 
   it('rejects a dashboard that does not validate and names the widget and the field', async () => {
     const outside = example();
-    outside.widgets[0]!.layout.x = 700;
+    outside.widgets[0]!.layout.x = 1590; // past the pasteboard (ADR-0026)
     const result = await cli([writeJson('outside.json', outside), '--now', '2026-12-04T12:00:00Z']);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('is not valid');

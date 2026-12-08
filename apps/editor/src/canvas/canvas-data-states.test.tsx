@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ApiProvider } from '../api/api-context';
 import { createEditorServices } from '../api/services';
-import { Canvas } from './canvas';
+import { Canvas, EditorDragProvider } from './canvas';
 import { serverDataOf, type DashboardDataResponse } from './data-states';
 import { DashboardEditorProvider } from './editor-context';
 
@@ -58,7 +58,9 @@ const render = (answer: DashboardDataResponse) =>
   renderToStaticMarkup(
     <ApiProvider services={services}>
       <DashboardEditorProvider dashboard={dashboard} registry={registry} ctx={ctx} providers={null} providersError={false} server={serverDataOf(answer)}>
-        <Canvas />
+        <EditorDragProvider>
+          <Canvas />
+        </EditorDragProvider>
       </DashboardEditorProvider>
     </ApiProvider>,
   );

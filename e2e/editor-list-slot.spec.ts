@@ -36,8 +36,7 @@ test('a watchlist gets more quotes with "Add" and fewer with "Remove", with undo
   await page.getByRole('button', { name: 'New dashboard' }).click();
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible();
   const dashboardPath = page.url().replace(/.*\/dashboards\//, '/api/dashboards/');
-  await page.getByLabel('Widget', { exact: true }).selectOption({ label: 'Watchlist' });
-  await page.getByRole('button', { name: 'Add widget' }).click();
+  await page.getByRole('button', { name: 'Add Watchlist' }).click();
 
   const frame = page.getByTestId('widget-frame');
   const data = page.getByRole('region', { name: 'Data' });
