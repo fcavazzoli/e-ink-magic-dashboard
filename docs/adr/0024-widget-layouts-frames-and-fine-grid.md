@@ -45,7 +45,9 @@ The recordings were made again with `pnpm record` on 2026-12-07.
 
 The SDK gives `frameConfig` and `tileFrame` (`packages/sdk/src/widget/frame.ts`). A widget adds `frame: frameConfig` to its config, and draws its content in the box that `tileFrame` gives. The styles:
 
-- `rule` (the default): the 2 px rule on top of ADR-0023 "Panel tiles". A tile with this frame draws the same pixels as before.
+- `rule` (the default): the 2 px rule on top of ADR-0023 "Panel tiles".
+
+  **Correction (2026-12-07):** each frame box uses `boxSizing: 'border-box'`. Before, Satori made the box of a `rule` or `none` tile 2 × padding higher than the tile (the renderer puts the tree of a widget in a root box of its own), so the bottom of the content was cut on the panel, for example the high and the low of the weather. The editor did not show this, because its CSS uses `border-box`. Thus the golden images of `weather` (full, minimal, stale, forecast) and `clock` (digital, analog) changed.
 - `outline`: a 2 px border, 5 px in from the edges of the tile. Thus two tiles side by side keep a gap.
 - `rounded`: as `outline`, with round corners.
 - `inverted`: a card in `fg` with the content in `bg`. `muted` and `accent` become the new `fg`, because the HAT (E) theme has no gray and blue on black is hard to read.
@@ -69,7 +71,7 @@ A layout that needs data that is missing (no history, no days) or that does not 
 
 The SDK `fmt` adds `clockParts`, `dayOfMonth`, `month` and `weekdayOfDate` (the weekday of a local date, which does not change with the time zone), and an `hourCycle` option for `time`.
 
-The widget versions stay at 1. Each change only adds a config field with a default, so each saved config parses with no migration. The renderer and the editor parse the config before they draw. The existing golden images did not change; new golden cases show the new layouts.
+The widget versions stay at 1. Each change only adds a config field with a default, so each saved config parses with no migration. The renderer and the editor parse the config before they draw. New golden cases show the new layouts. A text that does not fit is never cut: the clock writes the short month and weekday, the `changes` layout of `price` leaves out a window that does not fit one line, and the weather puts a long condition under the temperature (at most 2 lines) and writes the high and the low as `▲25° ▼14°` when the words do not fit.
 
 ### Editor [Proposed]
 

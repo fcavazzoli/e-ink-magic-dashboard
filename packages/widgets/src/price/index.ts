@@ -166,13 +166,25 @@ const chart = (props: LayoutProps): Child[] => {
 };
 
 const changes = (props: LayoutProps): Child[] => {
-  const { quote, frame, theme, priceText, badge } = props;
-  const windows = quoteWindows.filter((window) => quote.change[window] !== undefined);
+  const { quote, config, frame, theme, priceText, badge } = props;
+  const available = quoteWindows.filter((window) => quote.change[window] !== undefined);
   const small = Math.max(12, Math.round(16 * frame.chrome));
   const rowHeight = small * lineHeight + 2;
   const fixed = frame.label * lineHeight + (badge !== null ? badgeHeight : 0);
   // As rows when the price still has room for a line of the label size, else in one line.
-  const asRows = frame.content.h - fixed - windows.length * rowHeight >= frame.label * 2 * lineHeight;
+  const asRows = frame.content.h - fixed - available.length * rowHeight >= frame.label * 2 * lineHeight;
+  // In one line, only the windows that fit the width: the window of the config first, then the
+  // others in their order. A window that does not fit is left out, not cut.
+  const inlineWidth = (window: Window): number =>
+    ([...window].length + [...changeOf(props.ctx, theme, quote.change[window] as number).text].length) * charWidthEm * small + small / 3 + small;
+  const kept = new Set<Window>();
+  let used = 0;
+  for (const window of [...available].sort((a, b) => Number(b === config.changeWindow) - Number(a === config.changeWindow))) {
+    if (!asRows && used + inlineWidth(window) > frame.content.w) continue;
+    used += inlineWidth(window);
+    kept.add(window);
+  }
+  const windows = available.filter((window) => kept.has(window));
   const listHeight = windows.length === 0 ? 0 : asRows ? windows.length * rowHeight : rowHeight;
   const size = priceFontOf(frame.content, priceText, frame.content.h - fixed - listHeight, frame.scale);
   const row = (window: Window): BoxElement => {

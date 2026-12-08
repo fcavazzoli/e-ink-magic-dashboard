@@ -175,3 +175,29 @@ describe('a saved instance that the server does not draw', () => {
     expect(view.summary).toBeNull();
   });
 });
+
+describe('a clock bound to the system provider', () => {
+  const clock = registry.get('clock')!;
+  const clockAt = (stepMinutes: number): DraftInstance => ({
+    key: 'c-1',
+    widgetType: 'clock',
+    widgetVersion: 1,
+    layout: { x: 0, y: 0, w: 320, h: 160, zIndex: 0 },
+    config: {},
+    bindings: { main: { providerId: 'system', query: { stepMinutes } } },
+  });
+  const at = { ...ctx, now: new Date('2026-12-06T10:13:42.000Z') };
+
+  it('shows the time of the editor before the save, rounded down to the step, with no loading mark', () => {
+    const view = instanceDataView(clockAt(5), undefined, clock, NO_SERVER, at);
+    expect(view.data['main']).toMatchObject({ status: 'ok', value: { time: '2026-12-06T10:10:00.000Z' } });
+    expect(view.summary).toBeNull();
+    expect(instanceDataView(clockAt(15), undefined, clock, NO_SERVER, at).data['main']).toMatchObject({ value: { time: '2026-12-06T10:00:00.000Z' } });
+  });
+
+  it('shows the time of the editor on a saved dashboard that is not active', () => {
+    const instance = clockAt(5);
+    const inactive = serverDataOf({ dashboardId: 'd-1', updatedAt: '2026-12-06T10:00:00.000Z', active: false, instances: [{ instanceId: 'c-1', status: 'available', slots: { main: { status: 'loading' } } }] });
+    expect(instanceDataView(instance, instance, clock, inactive, at).slots['main']).toMatchObject({ source: 'inactive', state: { status: 'ok' } });
+  });
+});

@@ -230,6 +230,10 @@ const analog = (props: LayoutProps): Child[] => {
   const showSide = config.showDate && synced && side >= 72;
   const big = Math.min(Math.round(d * 0.42), fitText('00', side, d * 0.5));
   const face = el('div', { display: 'flex', flexShrink: 0 }, clockFace(d, theme, parts));
+  // The long name only when it fits the column beside the face, else the short name ("Dec", "Wed").
+  const fits = (text: string) => [...text].length * charWidthEm * frame.label <= side;
+  const monthText = fits(fmt.month(ctx, time)) ? fmt.month(ctx, time) : fmt.month(ctx, time, 'short');
+  const weekdayText = fits(fmt.weekday(ctx, time)) ? fmt.weekday(ctx, time) : fmt.weekday(ctx, time, 'short');
   return [
     showSide
       ? el(
@@ -239,9 +243,9 @@ const analog = (props: LayoutProps): Child[] => {
           el(
             'div',
             { display: 'flex', flexDirection: 'column', justifyContent: 'center', marginLeft: Math.round(frame.label), minWidth: 0, flexGrow: 1 },
-            el('div', { display: 'flex', fontSize: frame.label, lineHeight, fontFamily: theme.fonts.display, color: theme.colors.accent, ...ellipsis }, fmt.weekday(ctx, time)),
+            el('div', { display: 'flex', fontSize: frame.label, lineHeight, fontFamily: theme.fonts.display, color: theme.colors.accent, ...ellipsis }, weekdayText),
             el('div', { display: 'flex', fontSize: big, lineHeight: 1.05, fontFamily: theme.fonts.display, color: theme.colors.fg }, String(fmt.dayOfMonth(ctx, time))),
-            el('div', { display: 'flex', fontSize: frame.label, lineHeight, color: theme.colors.muted, ...ellipsis }, fmt.month(ctx, time)),
+            el('div', { display: 'flex', fontSize: frame.label, lineHeight, color: theme.colors.muted, ...ellipsis }, monthText),
           ),
         )
       : centered(face),

@@ -122,6 +122,12 @@ describe('clock styles and frames (ADR-0024)', () => {
     expect(texts).toEqual(expect.arrayContaining(['Wednesday', '9', 'December']));
   });
 
+  it('analog: in a narrow tile writes the short month and weekday, so the names are not cut', async () => {
+    const kit = await createWidgetKit();
+    const { texts } = await kit.render(widget, { data: { main: okSlot(examples.full) }, size: { w: 320, h: 240 }, config: { style: 'analog' }, ctx: ctxAt({ locale: 'en-US' }) });
+    expect(texts).toEqual(expect.arrayContaining(['Wed', '9', 'Dec']));
+  });
+
   it.each(styles)('%s: with an unsynced clock shows no time and no date', async (style) => {
     const kit = await createWidgetKit();
     const { texts } = await kit.render(widget, { data: { main: okSlot(examples.full) }, size, config: { style }, ctx: unsyncedCtx({ locale: 'en-US' }) });

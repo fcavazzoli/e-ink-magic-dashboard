@@ -108,29 +108,67 @@ const bigTextOf = (weather: Weather): string => `${degrees(weather.temperature)}
 const currentBlock = ({ weather, frame, theme, t }: LayoutProps, box: Size, small: number, gap: number, iconLimit = 0.4): BoxElement => {
   const bigText = bigTextOf(weather);
   const { today } = weather;
+  const condition = t.conditions[weather.condition];
+  // A text never gets cut: each line is measured (with the wide estimate of `charWidthEm`) before it is drawn.
+  const fits = (text: string, w: number): boolean => [...text].length * charWidthEm * small <= w;
+  const rangeLong = today === undefined ? '' : `${t.high} ${degrees(today.high)}  ${t.low} ${degrees(today.low)}`;
+  const rangeShort = today === undefined ? '' : `▲${degrees(today.high)} ▼${degrees(today.low)}`;
+  const line = { display: 'flex', fontSize: small, lineHeight, whiteSpace: 'nowrap', overflow: 'hidden' } as const;
+  /** The line of the high and the low for a width: the words when they fit, else the short form, else nothing. */
+  const rangeLine = (w: number): BoxElement | null => {
+    if (today === undefined) return null;
+    if (fits(rangeLong, w))
+      return el(
+        'div',
+        { ...line, color: theme.colors.muted },
+        el('span', {}, `${t.high} ${degrees(today.high)}`),
+        el('span', { marginLeft: Math.round(small / 2) }, `${t.low} ${degrees(today.low)}`),
+      );
+    return fits(rangeShort, w) ? el('div', { ...line, color: theme.colors.muted }, rangeShort) : null;
+  };
+  const bigOf = (w: number, h: number, lines: number): number =>
+    Math.max(8, Math.floor(Math.min((h - small * lineHeight * lines) / lineHeight, w / (Math.max(1, [...bigText].length) * charWidthEm), 96 * frame.scale)));
+  const iconBox = (size: number, marginRight: number): BoxElement =>
+    el('div', { display: 'flex', flexShrink: 0, width: size, height: size, marginRight }, conditionIcon(weather.condition, weather.isDay, size, theme));
+  const bigLine = (size: number): BoxElement =>
+    el('div', { display: 'flex', fontFamily: theme.fonts.display, fontSize: size, lineHeight, color: theme.colors.fg, whiteSpace: 'nowrap' }, bigText);
+
   const icon = Math.max(16, Math.floor(Math.min(box.h, box.w * iconLimit)));
   const right = box.w - icon - gap;
-  const byHeight = (box.h - small * lineHeight * (today !== undefined ? 2 : 1)) / lineHeight;
-  const byWidth = right / (Math.max(1, [...bigText].length) * charWidthEm);
-  const big = Math.max(8, Math.floor(Math.min(byHeight, byWidth, 96 * frame.scale)));
-  const line = { display: 'flex', fontSize: small, lineHeight, whiteSpace: 'nowrap', overflow: 'hidden' } as const;
+  if (!fits(condition, right)) {
+    // The condition does not fit beside the icon: it goes under the icon and the temperature, on
+    // the full width, in one or two lines (words never break), when the box has the height for it.
+    const words = condition.split(' ');
+    const conditionLines = fits(condition, box.w) ? 1 : words.every((word) => fits(word, box.w)) ? 2 : 0;
+    const range = rangeLine(box.w);
+    const lines = conditionLines + (range === null ? 0 : 1);
+    const top = box.h - small * lineHeight * lines;
+    const topIcon = Math.max(16, Math.floor(Math.min(top, box.w * iconLimit)));
+    const big = bigOf(box.w - topIcon - gap, top, 0);
+    if (conditionLines > 0 && big >= small * 1.5) {
+      return el(
+        'div',
+        { display: 'flex', flexDirection: 'column', justifyContent: 'center', flexGrow: 1, minHeight: 0, minWidth: 0, overflow: 'hidden' },
+        el('div', { display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0 }, iconBox(topIcon, gap), bigLine(big)),
+        el('div', { display: 'flex', flexShrink: 0, fontSize: small, lineHeight, color: theme.colors.fg, maxHeight: small * lineHeight * conditionLines, overflow: 'hidden' }, condition),
+        range,
+      );
+    }
+  }
+  // Beside the icon: the temperature, the condition (when it fits) and the high and the low.
+  const showCondition = fits(condition, right);
+  const range = rangeLine(right);
+  const big = bigOf(right, box.h, (showCondition ? 1 : 0) + (range === null ? 0 : 1));
   return el(
     'div',
     { display: 'flex', flexDirection: 'row', alignItems: 'center', flexGrow: 1, minHeight: 0 },
-    el('div', { display: 'flex', flexShrink: 0, width: icon, height: icon, marginRight: gap }, conditionIcon(weather.condition, weather.isDay, icon, theme)),
+    iconBox(icon, gap),
     el(
       'div',
       { display: 'flex', flexDirection: 'column', justifyContent: 'center', flexGrow: 1, minWidth: 0, overflow: 'hidden' },
-      el('div', { display: 'flex', fontFamily: theme.fonts.display, fontSize: big, lineHeight, color: theme.colors.fg, whiteSpace: 'nowrap' }, bigText),
-      el('div', { ...line, color: theme.colors.fg }, el('span', ellipsis, t.conditions[weather.condition])),
-      today === undefined
-        ? null
-        : el(
-            'div',
-            { ...line, color: theme.colors.muted },
-            el('span', {}, `${t.high} ${degrees(today.high)}`),
-            el('span', { marginLeft: Math.round(small / 2) }, `${t.low} ${degrees(today.low)}`),
-          ),
+      bigLine(big),
+      showCondition ? el('div', { ...line, color: theme.colors.fg }, el('span', ellipsis, condition)) : null,
+      range,
     ),
   );
 };

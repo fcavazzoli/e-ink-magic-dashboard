@@ -113,8 +113,10 @@ export const tileFrame = ({ frame, size, theme }: { frame: FrameStyle; size: Siz
     backgroundColor: parts.theme.colors.bg,
     overflow: 'hidden',
     ...parts.border,
-    // Satori sizes a box that is not the root without its padding and its border: the card must fit the tile.
-    ...(parts.inset === 0 ? {} : { boxSizing: 'border-box' }),
+    // Satori sizes a box that is not the root of its tree without its padding and its border, and
+    // the renderer puts the tree of a widget in a root box of its own: without `border-box`, the
+    // box is 2 × padding higher than the tile and the bottom of the content is cut.
+    boxSizing: 'border-box',
   };
   return {
     theme: parts.theme,
