@@ -1,6 +1,7 @@
 # ADR-0022 — Weather provider: Open-Meteo without an API key
 
 - **Status:** Proposed (2026-12-07). tano wants a weather plugin, but tano did not select the vendor. This ADR proposes Open-Meteo as a reversible default, so that card 2.9 can continue. tano can accept it, change it or replace it
+- **Update (2026-12-07):** [ADR-0024](0024-widget-layouts-frames-and-fine-grid.md) proposes `forecast_days: 4` and the daily weather code, for the optional `days` of `weather.current`.
 - **Date:** 2026-12-07
 - **Related:** RFP §6.3, §7.3, §15.3, §18.9; INV-010; AGENTS.md rules 2, 3, 9 and 14; [ADR-0011](0011-widgets-and-providers-as-plugins.md), [ADR-0016](0016-fonts-and-themes.md), [ADR-0018](0018-phase-1-implementation-defaults.md), [ADR-0019](0019-price-provider-coinbase.md); [plan](../plan.md) card 2.9; pending decision 9 of the [ADR index](README.md)
 

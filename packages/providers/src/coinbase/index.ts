@@ -7,8 +7,10 @@ import { manifest } from './manifest.js';
 // manifest. The SDK applies the timeout, the retries, the quota and the error codes of 401, 429
 // and 5xx: this file does not do them again.
 //
-// One run = two candles calls with no `start` and no `end`, so the URLs are the same at each
-// refresh: (A) granularity 300 (price, 1h and 24h changes) and (B) granularity 3600 (7d change).
+// One run = three candles calls with no `start` and no `end`, so the URLs are the same at each
+// refresh: (A) granularity 300 (price, 1h and 24h changes, 24h history), (B) granularity 3600
+// (7d change and history) and (C) granularity 21600 (30d change and history) [PROPOSED, ADR-0024].
+// Coinbase gives at most 300 candles in one call: 25 h, 12.5 days and 75 days.
 // The reference time `T` is the `Date` header of (A) minus its `Age` header: the clock of
 // Coinbase, not the clock of the Pi (AGENTS.md rule 13). The responses come through a CDN
 // (`max-age=300`): on a cache hit, `Date` is the current time and `Age` is the age of the body. A candle is found by its `time`, never by its position: Coinbase leaves
@@ -20,6 +22,10 @@ const BASE_URL = 'https://api.exchange.coinbase.com';
 export const FINE_GRANULARITY_S = 300;
 /** The granularity of call (B), in s. */
 export const COARSE_GRANULARITY_S = 3_600;
+/** The granularity of call (C), in s. */
+export const MONTH_GRANULARITY_S = 21_600;
+/** The number of steps of the history of each window: one value each 30 min, 3 h and 6 h. */
+export const HISTORY_STEPS = { '24h': 48, '7d': 56, '30d': 120 } as const;
 /** The newest candle of (A) must end at most this long before `T`, else `no_recent_data`. */
 export const RECENT_LIMIT_S = 15 * 60;
 
@@ -83,9 +89,10 @@ const getCandles = (http: Http, product: string, granularity: number): Promise<H
   http.get(`${BASE_URL}/products/${encodeURIComponent(product)}/candles`, { query: { granularity }, headers: { 'user-agent': USER_AGENT } });
 
 /**
- * The candles of (B), or `undefined` when (B) fails: (B) gives only the 7d change, so its failure
- * (a 5xx, a timeout, no quota unit, a body that is not valid) leaves out the 7d window and keeps
- * the price of (A). A retry of the run would also repeat (A) and use more quota.
+ * The candles of (B) or (C), or `undefined` when the call fails: (B) and (C) give only the 7d and
+ * the 30d windows, so a failure (a 5xx, a timeout, no quota unit, a body that is not valid) leaves
+ * out those windows and keeps the price of (A). A retry of the run would also repeat (A) and use
+ * more quota.
  */
 const optionalCandles = async (http: Http, product: string, granularity: number): Promise<Candle[] | undefined> => {
   try {
@@ -100,6 +107,22 @@ const optionalCandles = async (http: Http, product: string, granularity: number)
 const changeOf = (price: number, candles: readonly Candle[], granularity: number, t: number, windowS: number): number | undefined => {
   const reference = lastEndingBy(candles, granularity, t - windowS);
   return reference === undefined ? undefined : (price / closeOf(reference) - 1) * 100;
+};
+
+/**
+ * The history of a window: the close of the candle that ends at or before each of `steps` equal
+ * steps back from `T`, oldest first, then `price`. `undefined` when the oldest step has no candle
+ * (a pair with a shorter history): a series with a gap at the start would not have equal steps.
+ */
+const historyOf = (price: number, candles: readonly Candle[], granularity: number, t: number, windowS: number, steps: number): number[] | undefined => {
+  const values: number[] = [];
+  for (let k = steps; k >= 1; k--) {
+    const candle = lastEndingBy(candles, granularity, t - Math.round((k * windowS) / steps));
+    if (candle === undefined) return undefined;
+    values.push(closeOf(candle));
+  }
+  values.push(price);
+  return values;
 };
 
 export default defineProvider(manifest, {
@@ -118,18 +141,35 @@ export default defineProvider(manifest, {
       }
       const price = closeOf(newest);
 
-      // (B) only after (A) passed: a 404 or an old pair does not use a second unit of the quota.
+      // (B) and (C) only after (A) passed: a 404 or an old pair does not use more units of the quota.
       const coarseCandles = await optionalCandles(http, product, COARSE_GRANULARITY_S);
+      const monthCandles = await optionalCandles(http, product, MONTH_GRANULARITY_S);
 
-      const change: { '1h'?: number; '24h'?: number; '7d'?: number } = {};
+      const windows = [
+        { name: '24h', candles: fineCandles, granularity: FINE_GRANULARITY_S, windowS: 24 * HOUR_S },
+        { name: '7d', candles: coarseCandles, granularity: COARSE_GRANULARITY_S, windowS: 7 * 24 * HOUR_S },
+        { name: '30d', candles: monthCandles, granularity: MONTH_GRANULARITY_S, windowS: 30 * 24 * HOUR_S },
+      ] as const;
+
+      const change: { '1h'?: number; '24h'?: number; '7d'?: number; '30d'?: number } = {};
+      const history: { '24h'?: number[]; '7d'?: number[]; '30d'?: number[] } = {};
       const oneHour = changeOf(price, fineCandles, FINE_GRANULARITY_S, t, HOUR_S);
-      const oneDay = changeOf(price, fineCandles, FINE_GRANULARITY_S, t, 24 * HOUR_S);
-      const sevenDays = coarseCandles === undefined ? undefined : changeOf(price, coarseCandles, COARSE_GRANULARITY_S, t, 7 * 24 * HOUR_S);
       if (oneHour !== undefined) change['1h'] = oneHour;
-      if (oneDay !== undefined) change['24h'] = oneDay;
-      if (sevenDays !== undefined) change['7d'] = sevenDays;
+      for (const { name, candles, granularity, windowS } of windows) {
+        if (candles === undefined) continue;
+        const value = changeOf(price, candles, granularity, t, windowS);
+        if (value !== undefined) change[name] = value;
+        const values = historyOf(price, candles, granularity, t, windowS, HISTORY_STEPS[name]);
+        if (values !== undefined) history[name] = values;
+      }
 
-      return { symbol: query.symbol, price, currency: query.currency, change };
+      return {
+        symbol: query.symbol,
+        price,
+        currency: query.currency,
+        change,
+        ...(Object.keys(history).length === 0 ? {} : { history }),
+      };
     }),
   },
   // Coinbase answers 404 for a pair that it does not trade (for example BTC-ARS). The SDK

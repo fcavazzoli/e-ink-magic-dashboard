@@ -26,4 +26,14 @@ describe('market.quote data', () => {
       'icon.url',
     ]);
   });
+
+  it('accepts a 30d change and a history, and stays valid without them (an addition)', () => {
+    expect(rejectedPaths(marketQuote.examples.full)).toEqual([]);
+    expect(rejectedPaths({ ...marketQuote.examples.minimal, change: { '30d': 12.4 } })).toEqual([]);
+  });
+
+  it('rejects a history with fewer than 2 prices or a price that is not positive', () => {
+    expect(rejectedPaths({ ...marketQuote.examples.minimal, history: { '7d': [97_250.5] } })).toEqual(['history.7d']);
+    expect(rejectedPaths({ ...marketQuote.examples.minimal, history: { '24h': [1, 0] } })).toEqual(['history.24h.1']);
+  });
 });

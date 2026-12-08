@@ -3,10 +3,14 @@ import type { UiSchema } from '@rjsf/utils';
 import { useEffect, useEffectEvent, useState, type KeyboardEvent } from 'react';
 import type { z } from 'zod';
 
+import { ChoiceWidget } from './choice-widget';
 import { formOf, withoutUndefined } from './form-schema';
 
 /** rjsf draws no submit button: a valid value goes to the document, and Save saves the document. */
 const uiSchema: UiSchema = { 'ui:submitButtonOptions': { norender: true } };
+
+/** A short list of choices is a segmented control (`ChoiceWidget`), not a select. */
+const widgets = { SelectWidget: ChoiceWidget };
 
 type Value = Record<string, unknown>;
 
@@ -105,6 +109,7 @@ export function SchemaFormView({
       schema={form.jsonSchema}
       validator={form.validator}
       uiSchema={uiSchema}
+      widgets={widgets}
       idPrefix={idPrefix}
       formData={data}
       disabled={disabled}

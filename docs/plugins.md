@@ -337,6 +337,15 @@ ESLint and the kit enforce these rules. A widget runs in the editor of the admin
 
 The fonts (Inter) have Basic Latin, Latin-1 Supplement, Latin Extended-A and the symbols `₿ ° ▲ ▼ · …`. Other characters, for example the en dash `–`, the arrows `↑ ↓` and emoji, are not in the fonts ([ADR-0016](adr/0016-fonts-and-themes.md)). To add a symbol, ask in your PR: the maintainer makes the font subset again with `pnpm fonts:subset`.
 
+## Layouts and borders
+
+[ADR-0024](adr/0024-widget-layouts-frames-and-fine-grid.md) (Proposed) adds two tools of `@magicdashboard/sdk/widget`:
+
+- `frameConfig`: add `frame: frameConfig` to your config. The user selects the border of the tile (`rule`, `outline`, `rounded`, `inverted` or `none`).
+- `tileFrame({ frame, size, theme })`: it gives the styles of the tile, the box of the content and the theme to use in it. With `inverted`, use the theme that it gives, not the theme of the props.
+
+To give a widget more than one layout, add a config field with an enum and a default, and keep one function for each value in a map (see `packages/widgets/src/price/index.ts`). Make the default value the earlier look. A layout that does not have its data or does not fit the tile draws the default layout. A new config field with a default needs no new version and no migration.
+
 ## Images and asset licenses
 
 A widget gets images in two ways:

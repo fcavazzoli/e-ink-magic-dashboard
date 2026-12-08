@@ -79,10 +79,42 @@ describe('fmt', () => {
   });
 
   it('has no relativeTime', () => {
-    expect(Object.keys(fmt).sort()).toEqual(['date', 'percent', 'price', 'time', 'weekday']);
+    expect(Object.keys(fmt).sort()).toEqual(['clockParts', 'date', 'dayOfMonth', 'month', 'percent', 'price', 'time', 'weekday', 'weekdayOfDate']);
   });
 
   it('rejects a text that is not an ISO date', () => {
     expect(() => fmt.time(us, 'yesterday')).toThrow(RangeError);
+  });
+
+  it('gives the hour and the minute of a clock in the hour cycle of the locale, or in the cycle that the widget asks for', () => {
+    const late = '2026-12-09T23:55:00.000Z';
+    expect(fmt.clockParts(ctx('en-US'), late)).toEqual({ hour: 11, minute: 55, hour24: 23, dayPeriod: 'PM' });
+    expect(fmt.clockParts(ctx('en-GB'), late)).toEqual({ hour: 23, minute: 55, hour24: 23, dayPeriod: null });
+    expect(fmt.clockParts(ctx('en-US'), late, { hourCycle: 'h23' })).toEqual({ hour: 23, minute: 55, hour24: 23, dayPeriod: null });
+    expect(fmt.clockParts(ctx('en-US', 'America/Argentina/Buenos_Aires'), '2026-12-09T03:05:00.000Z', { hourCycle: 'h12' })).toEqual({
+      hour: 12,
+      minute: 5,
+      hour24: 0,
+      dayPeriod: 'AM',
+    });
+  });
+
+  it('writes a time in the 24-hour form when the widget asks for it, also in a 12-hour locale', () => {
+    expect(fmt.time(ctx('en-US'), '2026-12-09T23:55:00.000Z', { hourCycle: 'h23' })).toBe('23:55');
+    expect(fmt.time(ctx('en-GB'), '2026-12-09T23:55:00.000Z', { hourCycle: 'h12' })).toMatch(/^11:55/);
+  });
+
+  it('gives the weekday of a local date of a forecast, the same in each time zone', () => {
+    expect(fmt.weekdayOfDate(ctx('en-US', 'Pacific/Kiritimati'), '2026-12-05')).toBe('Sat');
+    expect(fmt.weekdayOfDate(ctx('en-US', 'Pacific/Pago_Pago'), '2026-12-05')).toBe('Sat');
+    expect(fmt.weekdayOfDate(ctx('es-AR'), '2026-12-05', 'long')).toBe('sábado');
+    expect(() => fmt.weekdayOfDate(ctx('en-US'), '2026-12-05T00:00:00Z')).toThrow(RangeError);
+  });
+
+  it('gives the day of the month and the month name in ctx.timeZone', () => {
+    // 02:00 UTC on 1 January is still 31 December in Buenos Aires.
+    expect(fmt.dayOfMonth(us, '2026-01-01T02:00:00Z')).toBe(31);
+    expect(fmt.month(us, '2026-01-01T02:00:00Z')).toBe('December');
+    expect(fmt.month(ar, '2026-01-01T12:00:00Z', 'short')).toMatch(/^ene/);
   });
 });

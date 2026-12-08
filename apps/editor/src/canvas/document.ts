@@ -75,12 +75,13 @@ export const defaultBinding = (slot: AnySlot, providers: readonly ProviderEntry[
 };
 
 /**
- * The grid of the canvas [PROPOSED, ADR-0023]: 10 columns × 6 rows of 80 × 80 px cells. Each box
- * starts on a cell and has a whole number of cells, inside the canvas, and two boxes never
- * overlap. All the functions that change a layout go through these rules, so a drag, a typed
- * value and a new widget obey them the same way.
+ * The grid of the canvas [PROPOSED, ADR-0024, replaces the 80 px cells of ADR-0023]: 40 columns ×
+ * 24 rows of 20 × 20 px cells, so a widget can have almost any place and size. 20 divides 80, so a
+ * layout on the old grid stays on this grid. Each box starts on a cell and has a whole number of
+ * cells, inside the canvas, and two boxes never overlap. All the functions that change a layout go
+ * through these rules, so a drag, a typed value and a new widget obey them the same way.
  */
-export const GRID_CELL = 80;
+export const GRID_CELL = 20;
 export const GRID_COLUMNS = CANVAS_WIDTH / GRID_CELL;
 export const GRID_ROWS = CANVAS_HEIGHT / GRID_CELL;
 
@@ -120,25 +121,42 @@ export const movedLayout = (layout: Layout, to: { x: number; y: number }): Layou
   y: clamp(snap(to.y), 0, Math.max(0, CANVAS_HEIGHT - layout.h)),
 });
 
+/** The edge or the corner of a box that a resize moves, by compass direction (`se` is the bottom-right corner). */
+export const resizeEdges = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
+export type ResizeEdge = (typeof resizeEdges)[number];
+
 /**
- * The layout of a box after a resize: a whole number of cells, inside the spans of the widget and
- * inside the canvas from the cell where the box starts. The start of a box that is not on a cell
+ * One axis of a resize: the new start and end of a box that goes from `start` to `end`, when the
+ * edges in `moves` go by `delta`. Each edge goes to a cell; the length stays inside `min..max`
+ * and the box stays inside `0..limit`; the edge that does not move stays where it is.
+ */
+const resizedAxis = (start: number, end: number, delta: number, moves: { start: boolean; end: boolean }, min: number, max: number, limit: number): [number, number] => {
+  let from = clamp(snap(start), 0, Math.max(0, limit - min));
+  let to = Math.max(from + min, snap(end));
+  if (moves.start) from = clamp(snap(start + delta), Math.max(0, to - max), Math.max(0, to - min));
+  if (moves.end) to = clamp(snap(end + delta), from + min, Math.max(from + min, Math.min(limit, from + max)));
+  return [from, to];
+};
+
+/**
+ * The layout of a box after a resize by one edge or one corner (`edge`) by `delta` px: each edge
+ * that moves goes to a whole cell, the size stays inside the spans of the widget and the box stays
+ * inside the canvas; the opposite edge does not move. The start of a box that is not on a cell
  * (a layout that was saved before the grid) moves to its nearest cell.
  */
-export const resizedLayout = (layout: Layout, widget: Pick<AnyWidget, 'size'>, to: { w: number; h: number }): Layout => {
+export const resizedFrom = (layout: Layout, widget: Pick<AnyWidget, 'size'>, edge: ResizeEdge, delta: { dx: number; dy: number }): Layout => {
   const { cols, rows } = spansOf(widget);
-  const x = clamp(snap(layout.x), 0, CANVAS_WIDTH - cols.min * GRID_CELL);
-  const y = clamp(snap(layout.y), 0, CANVAS_HEIGHT - rows.min * GRID_CELL);
-  const maxCols = Math.max(cols.min, Math.min(cols.max, (CANVAS_WIDTH - x) / GRID_CELL));
-  const maxRows = Math.max(rows.min, Math.min(rows.max, (CANVAS_HEIGHT - y) / GRID_CELL));
-  return {
-    ...layout,
-    x,
-    y,
-    w: clamp(Math.round(to.w / GRID_CELL), cols.min, maxCols) * GRID_CELL,
-    h: clamp(Math.round(to.h / GRID_CELL), rows.min, maxRows) * GRID_CELL,
-  };
+  const [x, right] = resizedAxis(layout.x, layout.x + layout.w, delta.dx, { start: edge.includes('w'), end: edge.includes('e') }, cols.min * GRID_CELL, cols.max * GRID_CELL, CANVAS_WIDTH);
+  const [y, bottom] = resizedAxis(layout.y, layout.y + layout.h, delta.dy, { start: edge.includes('n'), end: edge.includes('s') }, rows.min * GRID_CELL, rows.max * GRID_CELL, CANVAS_HEIGHT);
+  return { ...layout, x, y, w: right - x, h: bottom - y };
 };
+
+/**
+ * The layout of a box after a resize to `to` (a typed width or height): the bottom-right corner
+ * moves, as `resizedFrom` with the edge `se`.
+ */
+export const resizedLayout = (layout: Layout, widget: Pick<AnyWidget, 'size'>, to: { w: number; h: number }): Layout =>
+  resizedFrom(layout, widget, 'se', { dx: to.w - layout.w, dy: to.h - layout.h });
 
 /**
  * The first free place for a box of `cols` × `rows` cells, row by row from the top left; `null`
@@ -219,6 +237,10 @@ export const moveInstance = (document: EditorDocument, key: string, to: { x: num
  */
 export const resizeInstance = (document: EditorDocument, key: string, widget: Pick<AnyWidget, 'size'>, to: { w: number; h: number }): EditorDocument =>
   replace(document, key, (instance) => withLayout(instance, ifFree(document, instance, resizedLayout(instance.layout, widget, to))));
+
+/** Resizes the box of an instance by one edge or one corner (`resizedFrom`). The same document if nothing changes, or if the box would cover a different box. */
+export const resizeInstanceFrom = (document: EditorDocument, key: string, widget: Pick<AnyWidget, 'size'>, edge: ResizeEdge, delta: { dx: number; dy: number }): EditorDocument =>
+  replace(document, key, (instance) => withLayout(instance, ifFree(document, instance, resizedFrom(instance.layout, widget, edge, delta))));
 
 /** Puts an instance on a layer (`zIndex`, 0..999). A higher layer is drawn on top. */
 export const setLayer = (document: EditorDocument, key: string, zIndex: number): EditorDocument =>

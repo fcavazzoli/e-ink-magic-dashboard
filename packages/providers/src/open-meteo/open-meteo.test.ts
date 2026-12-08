@@ -42,8 +42,13 @@ const forecast = (options: { code?: number; unit?: '°C' | '°F'; isDay?: 0 | 1 
       weather_code: options.code ?? 0,
       wind_speed_10m: 20.9,
     },
-    daily_units: { time: 'iso8601', temperature_2m_max: unit, temperature_2m_min: unit },
-    daily: { time: ['2026-12-07'], temperature_2m_max: [30.7], temperature_2m_min: [21.3] },
+    daily_units: { time: 'iso8601', temperature_2m_max: unit, temperature_2m_min: unit, weather_code: 'wmo code' },
+    daily: {
+      time: ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'],
+      temperature_2m_max: [30.7, 28.2, 24.9, 26.4],
+      temperature_2m_min: [21.3, 19.8, 17.5, 18.1],
+      weather_code: [0, 61, 3, 2],
+    },
   };
 };
 
@@ -86,6 +91,11 @@ describe('open-meteo data', () => {
         humidity: 64,
         windSpeed: 20.9,
         today: { high: 30.7, low: 21.3 },
+        days: [
+          { date: '2026-12-08', condition: 'rain', high: 28.2, low: 19.8 },
+          { date: '2026-12-09', condition: 'cloudy', high: 24.9, low: 17.5 },
+          { date: '2026-12-10', condition: 'partly-cloudy', high: 26.4, low: 18.1 },
+        ],
         units: 'metric',
       },
     });
@@ -108,7 +118,33 @@ describe('open-meteo data', () => {
   it('asks for today in the time zone of the place, so the high and the low are of its local day', async () => {
     const { client, urls } = stubClient(forecast());
     await run(client);
-    expect(urls[0]?.query).toMatchObject({ timezone: 'auto', forecast_days: 1 });
+    expect(urls[0]?.query).toMatchObject({ timezone: 'auto', forecast_days: 4 });
+  });
+
+  it('gives the next 3 days after today, each with its date, condition, high and low', async () => {
+    const result = await run(stubClient(forecast()).client);
+    expect(result).toMatchObject({
+      ok: true,
+      data: {
+        today: { high: 30.7, low: 21.3 },
+        days: [
+          { date: '2026-12-08', condition: 'rain', high: 28.2, low: 19.8 },
+          { date: '2026-12-09', condition: 'cloudy', high: 24.9, low: 17.5 },
+          { date: '2026-12-10', condition: 'partly-cloudy', high: 26.4, low: 18.1 },
+        ],
+      },
+    });
+  });
+
+  it('stops the days at the first day with a missing value or an unknown code, so the list has no gap', async () => {
+    const body = forecast();
+    body.daily = { ...body.daily, weather_code: [0, 61, 42, 2] };
+    const result = await run(stubClient(body).client);
+    expect(result.ok && result.data.days).toEqual([{ date: '2026-12-08', condition: 'rain', high: 28.2, low: 19.8 }]);
+    const noCodes = forecast();
+    delete noCodes.daily?.['weather_code'];
+    const without = await run(stubClient(noCodes).client);
+    expect(without.ok && without.data.days).toBeUndefined();
   });
 
   it('gives a night as isDay false', async () => {

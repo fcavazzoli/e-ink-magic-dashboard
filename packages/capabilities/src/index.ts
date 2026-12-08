@@ -6,4 +6,5 @@ export { deviceInfo } from './device-info.js';
 export { marketQuote } from './market-quote.js';
 export { timeClock } from './time-clock.js';
 export { weatherCurrent } from './weather-current.js';
+export { quoteWindows } from './market-quote.js';
 export { weatherConditions, weatherUnits } from './weather-current.js';

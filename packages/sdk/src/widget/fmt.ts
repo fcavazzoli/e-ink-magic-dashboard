@@ -58,11 +58,64 @@ const percent = (ctx: Ctx, n: number): string =>
     new Intl.NumberFormat(ctx.locale, { style: 'percent', maximumFractionDigits: 2, signDisplay: 'exceptZero', numberingSystem: latn }).format(n / 100),
   );
 
-/** The hour and the minute of an ISO time, in `ctx.timeZone`. */
-const time = (ctx: Ctx, iso: string): string =>
+/**
+ * The hour cycle of a time [PROPOSED, ADR-0024]: `auto` is the form of the locale, `h12` the
+ * 12-hour form with the day period ("09:55 PM"), `h23` the 24-hour form ("21:55").
+ */
+export type HourCycle = 'auto' | 'h12' | 'h23';
+
+const hourCycleOptions = (hourCycle: HourCycle): Intl.DateTimeFormatOptions => (hourCycle === 'auto' ? {} : { hourCycle });
+
+/** The hour and the minute of an ISO time, in `ctx.timeZone`. `hourCycle` (default `auto`) selects the 12-hour or the 24-hour form. */
+const time = (ctx: Ctx, iso: string, options: { hourCycle?: HourCycle } = {}): string =>
   toFontSubset(
-    new Intl.DateTimeFormat(ctx.locale, { hour: '2-digit', minute: '2-digit', timeZone: ctx.timeZone, numberingSystem: latn }).format(parseIso(iso)),
+    new Intl.DateTimeFormat(ctx.locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: ctx.timeZone,
+      numberingSystem: latn,
+      ...hourCycleOptions(options.hourCycle ?? 'auto'),
+    }).format(parseIso(iso)),
   );
+
+/** The parts of a time on a clock face, in `ctx.timeZone`. */
+export type ClockParts = {
+  /** The hour as the clock shows it: 0 to 23 in the 24-hour form, 1 to 12 in the 12-hour form. */
+  readonly hour: number;
+  readonly minute: number;
+  /** The hour from 0 to 23, for the hands of an analog clock. */
+  readonly hour24: number;
+  /** The day period of the locale ("AM", "p. m.") in the 12-hour form, else `null`. */
+  readonly dayPeriod: string | null;
+};
+
+/**
+ * The numbers of a time for a drawn clock (digits, hands) [PROPOSED, ADR-0024], in
+ * `ctx.timeZone`. With `auto`, the hour cycle is the one of the locale.
+ */
+const clockParts = (ctx: Ctx, iso: string, options: { hourCycle?: HourCycle } = {}): ClockParts => {
+  const date = parseIso(iso);
+  const partOf = (parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes): string | undefined => parts.find((part) => part.type === type)?.value;
+  const h23 = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZone: ctx.timeZone, numberingSystem: latn }).formatToParts(date);
+  const hour24 = Number(partOf(h23, 'hour')) % 24;
+  const minute = Number(partOf(h23, 'minute'));
+  const cycle = options.hourCycle ?? 'auto';
+  const twelve =
+    cycle === 'h12' ||
+    (cycle === 'auto' && new Intl.DateTimeFormat(ctx.locale, { hour: 'numeric', timeZone: ctx.timeZone }).resolvedOptions().hourCycle?.startsWith('h1') === true);
+  if (!twelve) return { hour: hour24, minute, hour24, dayPeriod: null };
+  const local = new Intl.DateTimeFormat(ctx.locale, { hour: 'numeric', hourCycle: 'h12', timeZone: ctx.timeZone, numberingSystem: latn }).formatToParts(date);
+  const dayPeriod = partOf(local, 'dayPeriod');
+  return { hour: hour24 % 12 === 0 ? 12 : hour24 % 12, minute, hour24, dayPeriod: dayPeriod === undefined ? null : toFontSubset(dayPeriod) };
+};
+
+/** The day of the month of an ISO time, in `ctx.timeZone` (1 to 31) [PROPOSED, ADR-0024]. */
+const dayOfMonth = (ctx: Ctx, iso: string): number =>
+  Number(new Intl.DateTimeFormat('en-US', { day: 'numeric', timeZone: ctx.timeZone, numberingSystem: latn }).format(parseIso(iso)));
+
+/** The name of the month of an ISO time, in `ctx.timeZone`, long ("December") or short ("Dec") [PROPOSED, ADR-0024]. */
+const month = (ctx: Ctx, iso: string, style: 'long' | 'short' = 'long'): string =>
+  toFontSubset(new Intl.DateTimeFormat(ctx.locale, { month: style, timeZone: ctx.timeZone, numberingSystem: latn }).format(parseIso(iso)));
 
 /** The date of an ISO time, in `ctx.timeZone` (the medium date style of the locale). */
 const date = (ctx: Ctx, iso: string): string =>
@@ -72,7 +125,18 @@ const date = (ctx: Ctx, iso: string): string =>
  * The day of the week of an ISO time, in `ctx.timeZone`, as the full name of the locale
  * ("Wednesday", "miércoles") [PROPOSED, ADR-0018]. For the `clock` widget (card 2.19).
  */
-const weekday = (ctx: Ctx, iso: string): string =>
-  toFontSubset(new Intl.DateTimeFormat(ctx.locale, { weekday: 'long', timeZone: ctx.timeZone, numberingSystem: latn }).format(parseIso(iso)));
+const weekday = (ctx: Ctx, iso: string, style: 'long' | 'short' = 'long'): string =>
+  toFontSubset(new Intl.DateTimeFormat(ctx.locale, { weekday: style, timeZone: ctx.timeZone, numberingSystem: latn }).format(parseIso(iso)));
 
-export const fmt = { price, percent, time, date, weekday } as const;
+/**
+ * The day of the week of a local date (`YYYY-MM-DD`, for example a day of a forecast), short
+ * ("Thu") or long [PROPOSED, ADR-0024]. A local date has no time zone: it does not move with
+ * `ctx.timeZone`.
+ */
+const weekdayOfDate = (ctx: Ctx, localDate: string, style: 'long' | 'short' = 'short'): string => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(localDate)) throw new RangeError(`fmt: not a local date (YYYY-MM-DD): ${localDate}`);
+  const date = parseIso(`${localDate}T12:00:00Z`);
+  return toFontSubset(new Intl.DateTimeFormat(ctx.locale, { weekday: style, timeZone: 'UTC', numberingSystem: latn }).format(date));
+};
+
+export const fmt = { price, percent, time, date, weekday, weekdayOfDate, clockParts, dayOfMonth, month } as const;

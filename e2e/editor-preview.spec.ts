@@ -100,8 +100,8 @@ test('the preview shows the server PNG of the unsaved dashboard and does not cha
   expect([first.width, first.height]).toEqual([800, 480]);
 
   // An edit marks the image as an earlier version; a new preview replaces it and revokes the old URL.
-  await page.getByLabel('Column', { exact: true }).fill('3');
-  await page.getByLabel('Column', { exact: true }).press('Enter');
+  await page.getByLabel('X (px)', { exact: true }).fill('160');
+  await page.getByLabel('X (px)', { exact: true }).press('Enter');
   await expect(status).toHaveText('The dashboard or the profile changed after this preview. Request a new preview to see the changes.');
   await button.click();
   await expect(status).toHaveText('The preview shows the dashboard as it is now.');

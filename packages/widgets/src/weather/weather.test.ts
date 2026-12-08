@@ -86,7 +86,47 @@ describe('weather with the widget kit', () => {
 
   // `pnpm golden:update` makes the golden images in the pinned container.
   it('matches its golden images (full, minimal, loading, stale, error, unbound)', async () => {
-    const report = await testGoldens(widget);
+    const report = await testGoldens(widget, {
+      extraCases: [
+        { name: 'forecast', data: { weather: okSlot(examples.full) }, config: { layout: 'forecast', label: 'Buenos Aires' }, size: widget.size.default, ctx: ctxAt() },
+        { name: 'days-outline', data: { weather: okSlot(examples.full) }, config: { layout: 'days', frame: 'outline' }, size: { w: 320, h: 240 }, ctx: ctxAt() },
+      ],
+    });
     expect(report.problems).toEqual([]);
   }, 60_000);
+});
+
+describe('weather layouts and frames (ADR-0024)', () => {
+  const frames = ['rule', 'outline', 'rounded', 'inverted', 'none'] as const;
+  const layouts = ['current', 'forecast', 'days'] as const;
+
+  it.each(layouts.flatMap((layout) => frames.map((frame) => ({ layout, frame }))))(
+    '$layout in the $frame frame draws each example, size and state without a failure, a missing glyph or a color outside the theme',
+    async (config) => {
+      const report = await testWidget(widget, { config: { ...config, label: 'Buenos Aires' } });
+      expect(report.problems).toEqual([]);
+    },
+  );
+
+  it('forecast: shows the weekday, the high and the low of each of the next 3 days', async () => {
+    const kit = await createWidgetKit();
+    const { texts } = await kit.render(widget, { data: { weather: okSlot(examples.full) }, config: { layout: 'forecast' }, size: widget.size.default, ctx: ctxAt() });
+    // The days of the full example: 5, 6 and 7 December 2026.
+    expect(texts).toEqual(expect.arrayContaining(['Sat', 'Sun', 'Mon', '19°', '12°', '22°', '13°', '26°', '15°']));
+  });
+
+  it('days: one row for today and one for each next day, in date order', async () => {
+    const kit = await createWidgetKit();
+    const { texts } = await kit.render(widget, { data: { weather: okSlot(examples.full) }, config: { layout: 'days' }, size: { w: 320, h: 240 }, ctx: ctxAt() });
+    const names = texts.filter((text) => ['Today', 'Sat', 'Sun', 'Mon'].includes(text));
+    expect(names).toEqual(['Today', 'Sat', 'Sun', 'Mon']);
+  });
+
+  it.each(['forecast', 'days'] as const)('%s: with no days in the data, draws the current weather', async (layout) => {
+    const kit = await createWidgetKit();
+    const data = { weather: okSlot(examples.minimal) };
+    const shown = await kit.render(widget, { data, config: { layout }, size: { w: 320, h: 240 } });
+    const current = await kit.render(widget, { data, size: { w: 320, h: 240 } });
+    expect(shown.tile.rgba).toEqual(current.tile.rgba);
+  });
 });

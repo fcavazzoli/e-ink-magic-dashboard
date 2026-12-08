@@ -4,7 +4,7 @@ import { useDashboardEditor } from './editor-context';
 /**
  * The widgets of the dashboard as a list, in the order of the canvas (top left first), as the
  * layers panel of a design tool. A click selects the widget, as a click on the canvas does. Each
- * item says the name, the place and the size in cells, so the list is also a text view of the
+ * item says the name, the place and the size in px, so the list is also a text view of the
  * layout.
  */
 export function LayersPanel() {
@@ -32,7 +32,7 @@ export function LayersPanel() {
                   <span className={`layer-dot layer-dot-${summary?.status ?? 'ok'}`} aria-hidden="true" />
                   <span className="layer-name">{meta.widgetOf(instance.widgetType)?.name.en ?? instance.widgetType}</span>
                   <span className="layer-size">
-                    {layout.w / GRID_CELL}×{layout.h / GRID_CELL}
+                    {layout.w}×{layout.h}
                   </span>
                 </button>
               </li>
@@ -41,7 +41,7 @@ export function LayersPanel() {
         </ul>
       )}
       <p className="layers-foot muted">
-        800 × 480 px · {GRID_CELL} px cells
+        800 × 480 px · {GRID_CELL} px grid
       </p>
     </aside>
   );

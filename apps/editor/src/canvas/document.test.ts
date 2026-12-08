@@ -3,7 +3,7 @@ import { registry } from '@magicdashboard/widgets';
 import { describe, expect, it } from 'vitest';
 
 import type { ProviderEntry } from '../providers/provider-options';
-import { addInstance, exampleDataCount, fromDashboard, moveInstance, placeFor, resizeInstance, setConfig, setLayer, setProvider, setQuery, spansOf, toWriteBody, withRealProviders } from './document';
+import { addInstance, exampleDataCount, fromDashboard, moveInstance, placeFor, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, spansOf, toWriteBody, withRealProviders } from './document';
 
 const price = registry.get('price')!;
 
@@ -25,7 +25,7 @@ describe('a new widget instance', () => {
       { x: 0, y: 0, w: 320, h: 160, zIndex: 0 },
       { x: 320, y: 0, w: 320, h: 160, zIndex: 1 },
     ]);
-    expect(twice.widgets[0]?.config).toEqual({ changeWindow: '24h' });
+    expect(twice.widgets[0]?.config).toEqual({ layout: 'simple', changeWindow: '24h', frame: 'rule' });
   });
 
   it('without a provider list, has each slot bound to the mock of its capability, with a query that the capability accepts', () => {
@@ -72,17 +72,17 @@ describe('layout changes stay valid for the server', () => {
 
   it('a resize keeps the size inside the limits of the widget and inside the canvas', () => {
     const small = resizeInstance(withPrice(), 'new-1', price, { w: 10, h: 10 });
-    // The minimum of price is 160 × 90 px: 2 × 2 cells of 80 px.
-    expect(small.widgets[0]?.layout).toMatchObject({ w: 160, h: 160 });
-    const moved = moveInstance(small, 'new-1', { x: 600, y: 100 });
-    expect(moved.widgets[0]?.layout).toMatchObject({ x: 640, y: 80 });
-    expect(resizeInstance(moved, 'new-1', price, { w: 500, h: 500 }).widgets[0]?.layout).toMatchObject({ x: 640, y: 80, w: 160, h: 400 });
+    // The minimum of price is 160 × 90 px: 8 × 5 cells of 20 px.
+    expect(small.widgets[0]?.layout).toMatchObject({ w: 160, h: 100 });
+    const moved = moveInstance(small, 'new-1', { x: 605, y: 108 });
+    expect(moved.widgets[0]?.layout).toMatchObject({ x: 600, y: 100 });
+    expect(resizeInstance(moved, 'new-1', price, { w: 500, h: 500 }).widgets[0]?.layout).toMatchObject({ x: 600, y: 100, w: 200, h: 380 });
   });
 
   it('a move or a resize goes to whole cells of the grid', () => {
-    const moved = moveInstance(withPrice(), 'new-1', { x: 130, y: 35 });
-    expect(moved.widgets[0]?.layout).toMatchObject({ x: 160, y: 0 });
-    expect(resizeInstance(moved, 'new-1', price, { w: 290, h: 250 }).widgets[0]?.layout).toMatchObject({ w: 320, h: 240 });
+    const moved = moveInstance(withPrice(), 'new-1', { x: 127, y: 33 });
+    expect(moved.widgets[0]?.layout).toMatchObject({ x: 120, y: 40 });
+    expect(resizeInstance(moved, 'new-1', price, { w: 287, h: 245 }).widgets[0]?.layout).toMatchObject({ w: 280, h: 240 });
   });
 
   it('a box never covers a different box: the move or the resize does nothing', () => {
@@ -94,7 +94,7 @@ describe('layout changes stay valid for the server', () => {
 
   it('a new widget takes its minimum size when its default size has no free place, and nothing when the grid is full', () => {
     let document = fromDashboard(empty);
-    // Seven boxes of 4 × 2 cells: the grid of 10 × 6 cells has 2 × 6 free cells left on the right.
+    // Six boxes of 16 × 8 cells: the grid of 40 × 24 cells has 8 × 24 free cells left on the right.
     for (let index = 0; index < 6; index += 1) document = addInstance(document, price, `new-${index}`);
     expect(document.widgets.map((instance) => [instance.layout.x, instance.layout.y])).toEqual([
       [0, 0],
@@ -105,16 +105,43 @@ describe('layout changes stay valid for the server', () => {
       [320, 320],
     ]);
     const small = addInstance(document, price, 'small');
-    expect(small.widgets.at(-1)?.layout).toMatchObject({ x: 640, y: 0, w: 160, h: 160 });
+    expect(small.widgets.at(-1)?.layout).toMatchObject({ x: 640, y: 0, w: 160, h: 100 });
     let full = small;
-    for (let index = 0; index < 2; index += 1) full = addInstance(full, price, `more-${index}`);
-    expect(full.widgets).toHaveLength(9);
+    // Three more of 160 × 100 px under it; the 80 px that are left are lower than the minimum.
+    for (let index = 0; index < 3; index += 1) full = addInstance(full, price, `more-${index}`);
+    expect(full.widgets.at(-1)?.layout).toMatchObject({ x: 640, y: 300 });
+    expect(full.widgets).toHaveLength(10);
     expect(placeFor(full, price)).toBeNull();
     expect(addInstance(full, price, 'none')).toBe(full);
   });
 
   it('the spans of a widget come from its size limits', () => {
-    expect(spansOf(price)).toEqual({ cols: { min: 2, max: 10 }, rows: { min: 2, max: 6 } });
+    expect(spansOf(price)).toEqual({ cols: { min: 8, max: 40 }, rows: { min: 5, max: 24 } });
+  });
+
+  it('a resize from the left or the top edge moves that edge and keeps the opposite edge in place', () => {
+    const document = moveInstance(withPrice(), 'new-1', { x: 200, y: 100 });
+    // The box is 200..520 × 100..260.
+    const fromLeft = resizeInstanceFrom(document, 'new-1', price, 'w', { dx: -47, dy: 30 });
+    expect(fromLeft.widgets[0]?.layout).toMatchObject({ x: 160, y: 100, w: 360, h: 160 });
+    const fromTopLeft = resizeInstanceFrom(document, 'new-1', price, 'nw', { dx: 60, dy: -100 });
+    expect(fromTopLeft.widgets[0]?.layout).toMatchObject({ x: 260, y: 0, w: 260, h: 260 });
+  });
+
+  it('a resize from an edge stops at the minimum size of the widget and at the edge of the canvas', () => {
+    const document = moveInstance(withPrice(), 'new-1', { x: 200, y: 100 });
+    // The left edge cannot pass the right edge minus 160 px, and the top edge cannot go above 0.
+    expect(resizeInstanceFrom(document, 'new-1', price, 'w', { dx: 400, dy: 0 }).widgets[0]?.layout).toMatchObject({ x: 360, w: 160 });
+    expect(resizeInstanceFrom(document, 'new-1', price, 'n', { dx: 0, dy: -500 }).widgets[0]?.layout).toMatchObject({ y: 0, h: 260 });
+    expect(resizeInstanceFrom(document, 'new-1', price, 'e', { dx: 900, dy: 0 }).widgets[0]?.layout).toMatchObject({ x: 200, w: 600 });
+    expect(resizeInstanceFrom(document, 'new-1', price, 's', { dx: 0, dy: -500 }).widgets[0]?.layout).toMatchObject({ y: 100, h: 100 });
+  });
+
+  it('a resize from an edge does nothing when the box would cover a different box', () => {
+    const two = addInstance(withPrice(), price, 'new-2');
+    // new-1 is at 0..320, new-2 at 320..640 on the same row.
+    expect(resizeInstanceFrom(two, 'new-2', price, 'w', { dx: -40, dy: 0 })).toBe(two);
+    expect(resizeInstanceFrom(two, 'new-2', price, 'e', { dx: 40, dy: 0 }).widgets[1]?.layout).toMatchObject({ x: 320, w: 360 });
   });
 
   it('a layer stays in 0..999', () => {
@@ -153,7 +180,7 @@ describe('configuration and query changes (card 1.30)', () => {
 
   it('the same value in a different key order, or a slot with no binding, gives the same document (no history entry)', () => {
     const document = withPrice();
-    expect(setConfig(document, 'new-1', { changeWindow: '24h' })).toBe(document);
+    expect(setConfig(document, 'new-1', { frame: 'rule', changeWindow: '24h', layout: 'simple' })).toBe(document);
     expect(setQuery(document, 'new-1', 'quote', null, { currency: 'USD', symbol: 'BTC' })).toBe(document);
     expect(setQuery(document, 'new-1', 'missing', null, { symbol: 'ETH' })).toBe(document);
   });

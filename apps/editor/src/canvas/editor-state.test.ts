@@ -110,13 +110,13 @@ describe('form changes (card 1.30)', () => {
     expect(queryOf(undone)).toEqual({ symbol: 'BTC', currency: 'USD' });
     expect(configOf(undone)).toEqual({ changeWindow: '7d' });
     const twice = editorReducer(undone, { type: 'undo' });
-    expect(configOf(twice)).toEqual({ changeWindow: '24h' });
+    expect(configOf(twice)).toEqual({ layout: 'simple', changeWindow: '24h', frame: 'rule' });
     expect(queryOf(editorReducer(editorReducer(twice, { type: 'redo' }), { type: 'redo' }))).toEqual({ symbol: 'BTC', currency: 'EUR' });
   });
 
   it('the value that the instance already has makes no history entry and does not make the document dirty', () => {
     const saved = run({ type: 'add', widget: price });
-    const state = editorReducer(saved, { type: 'config', key: 'new-1', config: { changeWindow: '24h' } });
+    const state = editorReducer(saved, { type: 'config', key: 'new-1', config: { layout: 'simple', changeWindow: '24h', frame: 'rule' } });
     expect(state).toBe(saved);
   });
 });

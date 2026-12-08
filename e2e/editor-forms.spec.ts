@@ -73,9 +73,9 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   await frame.locator('.widget-move').click();
   const configForm = page.getByRole('region', { name: 'Configuration' });
   const dataForm = page.getByRole('region', { name: 'Data' });
-  const changeWindow = configForm.getByLabel('changeWindow');
+  const changeWindow = configForm.getByRole('radiogroup', { name: 'Change window' });
   const currency = dataForm.getByLabel('currency');
-  await expect(changeWindow.locator('option:checked')).toHaveText('24h');
+  await expect(changeWindow.getByRole('radio', { name: '24h' })).toBeChecked();
   await expect(dataForm.getByLabel('symbol')).toHaveValue('BTC');
   await expect(currency).toHaveValue('USD');
   await expect(dataForm.getByLabel('Provider')).toHaveValue('mock:market.quote');
@@ -91,19 +91,19 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
 
   // A change of changeWindow changes the widget on the canvas at once.
   await expect(frame).toContainText('▼ -1.85%');
-  // rjsf gives each option the index of the value as its `value`: the test chooses by the label.
-  await changeWindow.selectOption({ label: '7d' });
+  // A short list of choices is a segmented control (radio buttons).
+  await changeWindow.getByRole('radio', { name: '7d' }).check();
   await expect(frame).toContainText('▲ +6.3%');
   await expect(frame).toContainText('7d');
   await expect(status).toHaveText('Unsaved changes');
 
   // Undo and redo cover the form change, and the form shows the value of the document again.
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(changeWindow.locator('option:checked')).toHaveText('24h');
+  await expect(changeWindow.getByRole('radio', { name: '24h' })).toBeChecked();
   await expect(frame).toContainText('▼ -1.85%');
   await expect(status).toHaveText('Saved');
   await page.getByRole('button', { name: 'Redo' }).click();
-  await expect(changeWindow.locator('option:checked')).toHaveText('7d');
+  await expect(changeWindow.getByRole('radio', { name: '7d' })).toBeChecked();
   await expect(frame).toContainText('▲ +6.3%');
 
   // An invalid currency shows the error of the Zod schema; it does not go to the document, and
@@ -115,12 +115,12 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   await expect(page.getByText('Correct the value in the form before you save.')).toBeVisible();
   // Undo goes back over the last change of the document (the changeWindow), not over the typed text.
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(changeWindow.locator('option:checked')).toHaveText('24h');
+  await expect(changeWindow.getByRole('radio', { name: '24h' })).toBeChecked();
   await page.getByRole('button', { name: 'Redo' }).click();
-  await expect(changeWindow.locator('option:checked')).toHaveText('7d');
+  await expect(changeWindow.getByRole('radio', { name: '7d' })).toBeChecked();
   // The server still has the saved values.
   const unchanged = await api<{ widgets: { config: unknown; bindings: unknown }[] }>(page, 'GET', dashboardPath);
-  expect(unchanged.widgets[0]?.config).toEqual({ changeWindow: '24h' });
+  expect(unchanged.widgets[0]?.config).toEqual({ layout: 'simple', changeWindow: '24h', frame: 'rule' });
   expect(unchanged.widgets[0]?.bindings).toEqual({ quote: { providerId: 'mock:market.quote', query: { symbol: 'BTC', currency: 'USD' } } });
 
   // A valid currency: the error goes, and the value goes to the document when the user presses Enter.
@@ -152,7 +152,7 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(status).toHaveText('Saved');
   const after = await api<{ widgets: { config: unknown; bindings: unknown }[] }>(page, 'GET', dashboardPath);
-  expect(after.widgets[0]?.config).toEqual({ changeWindow: '7d' });
+  expect(after.widgets[0]?.config).toEqual({ layout: 'simple', changeWindow: '7d', frame: 'rule' });
   expect(after.widgets[0]?.bindings).toEqual({ quote: { providerId: 'mock:market.quote', query: { symbol: 'ETH', currency: 'EUR' } } });
 
   // The slot requests the data of the new query: the snapshot key includes the query, so the
@@ -168,7 +168,7 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   // Reload: the forms show the saved values.
   await page.reload();
   await frame.locator('.widget-move').click();
-  await expect(changeWindow.locator('option:checked')).toHaveText('7d');
+  await expect(changeWindow.getByRole('radio', { name: '7d' })).toBeChecked();
   await expect(currency).toHaveValue('EUR');
   await expect(dataForm.getByLabel('symbol')).toHaveValue('ETH');
   await expect(frame).toContainText('▲ +6.3%');
@@ -215,7 +215,7 @@ test('a stored value without its defaults does not become a change when the user
   await dataForm.getByLabel('symbol').focus();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
-  await page.getByRole('region', { name: 'Configuration' }).getByLabel('changeWindow').focus();
+  await page.getByRole('region', { name: 'Configuration' }).getByRole('radio', { name: '24h' }).focus();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Saved');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();

@@ -314,7 +314,7 @@ describe('wait for the time sync (card 2.3)', () => {
     const tree = expand(
       renderWidget(widget, {
         data: data.json<{ slots: Record<string, unknown> }>().slots as never,
-        config: { changeWindow: '24h' },
+        config: widget.config.parse({ changeWindow: '24h' }),
         size: widget.size.default,
         theme: server.device.profile.theme,
         assets: { resolve: () => '', local: () => '' },

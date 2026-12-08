@@ -120,10 +120,10 @@ test('offline: an edit in the browser is saved, and after the 180 s cooldown the
   const frame = page.getByTestId('widget-frame');
   await expect(frame).toContainText('24h');
   await frame.locator('.widget-move').click();
-  const changeWindow = page.getByRole('region', { name: 'Configuration' }).getByLabel('changeWindow');
-  await expect(changeWindow.locator('option:checked')).toHaveText('24h');
-  // rjsf gives each option the index of the value as its `value`: the test chooses by the label.
-  await changeWindow.selectOption({ label: '7d' });
+  const changeWindow = page.getByRole('region', { name: 'Configuration' }).getByRole('radiogroup', { name: 'Change window' });
+  await expect(changeWindow.getByRole('radio', { name: '24h' })).toBeChecked();
+  // A short list of choices is a segmented control (radio buttons).
+  await changeWindow.getByRole('radio', { name: '7d' }).check();
   await expect(frame).toContainText('7d');
   const status = page.getByRole('status', { name: 'Save status' });
   await expect(status).toHaveText('Unsaved changes');

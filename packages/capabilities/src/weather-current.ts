@@ -58,6 +58,20 @@ export const weatherCurrent = defineCapability({
       })
       .optional()
       .describe('The forecast of today at the place (its local day), if the provider has it.'),
+    days: z
+      .array(
+        z.object({
+          date: z.iso.date().describe('The local date of the day at the place (YYYY-MM-DD).'),
+          condition: z.enum(weatherConditions).describe('The main weather of the day.'),
+          high: z.number().describe('The highest temperature of the day, in the temperature unit of `units`.'),
+          low: z.number().describe('The lowest temperature of the day, in the temperature unit of `units`.'),
+        }),
+      )
+      .max(7)
+      .optional()
+      .describe(
+        'The forecast of the next days at the place, from tomorrow, one item for each day in date order (at most 7) [PROPOSED, ADR-0024]. A provider gives the days that it has.',
+      ),
     units: z
       .enum(weatherUnits)
       .describe('The units of all values: metric (°C, km/h) or imperial (°F, mph). Humidity is always in percent.'),
@@ -71,6 +85,11 @@ export const weatherCurrent = defineCapability({
       humidity: 58,
       windSpeed: 14.2,
       today: { high: 24.8, low: 13.6 },
+      days: [
+        { date: '2026-12-05', condition: 'rain', high: 19.2, low: 12.1 },
+        { date: '2026-12-06', condition: 'cloudy', high: 21.7, low: 13 },
+        { date: '2026-12-07', condition: 'clear', high: 26.3, low: 15.4 },
+      ],
       units: 'metric',
     },
     minimal: { temperature: 21.4, condition: 'clear', isDay: true, units: 'metric' },

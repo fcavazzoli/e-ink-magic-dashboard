@@ -7,7 +7,7 @@ import { SchemaFormView } from '../forms/schema-form-view';
 import { providerOptionsFor } from '../providers/provider-options';
 import { ProviderSelect } from '../providers/provider-select';
 import { reasonOf, statusName, type SlotSource, type SlotView } from './data-states';
-import { GRID_CELL, GRID_COLUMNS, GRID_ROWS, defaultProviderOf, spansOf, type DraftInstance } from './document';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, GRID_CELL, defaultProviderOf, spansOf, type DraftInstance } from './document';
 import { useDashboardEditor } from './editor-context';
 
 /** One binding as the editor document has it: the input type of the write body of `@magicdashboard/types`. */
@@ -20,7 +20,7 @@ type DraftBinding = Exclude<NonNullable<DraftInstance['bindings'][string]>, read
  * document clamps or rounds (or rejects) shows as the value that the layout really has, and a
  * value that changed in a different way (a drag, an undo) shows at once.
  */
-function NumberField({ label, unit, value, min, max, onCommit }: { label: string; unit?: string; value: number; min: number; max: number; onCommit: (value: number) => void }) {
+function NumberField({ label, unit, value, min, max, step = 1, onCommit }: { label: string; unit?: string; value: number; min: number; max: number; step?: number; onCommit: (value: number) => void }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
@@ -41,7 +41,7 @@ function NumberField({ label, unit, value, min, max, onCommit }: { label: string
         value={draft ?? String(value)}
         min={min}
         max={max}
-        step={1}
+        step={step}
         onChange={(event) => setDraft(event.currentTarget.value)}
         onBlur={commit}
         onKeyDown={(event) => {
@@ -63,16 +63,19 @@ function InstanceFields({ instance }: { instance: DraftInstance }) {
       <h3 className="inspector-section-title">Place and size</h3>
       {/* While the server saves, the document cannot change (see `editable`). */}
       <fieldset className="fields" disabled={!state.editable}>
-      <NumberField label="Column" value={layout.x / GRID_CELL + 1} min={1} max={GRID_COLUMNS} onCommit={(column) => dispatch({ type: 'move', key, x: (column - 1) * GRID_CELL, y: layout.y })} />
-      <NumberField label="Row" value={layout.y / GRID_CELL + 1} min={1} max={GRID_ROWS} onCommit={(row) => dispatch({ type: 'move', key, x: layout.x, y: (row - 1) * GRID_CELL })} />
-      {widget === undefined ? null : (
-        <>
-          <NumberField label="Width" unit="cells" value={layout.w / GRID_CELL} min={spansOf(widget).cols.min} max={spansOf(widget).cols.max} onCommit={(cols) => dispatch({ type: 'resize', key, widget, w: cols * GRID_CELL, h: layout.h })} />
-          <NumberField label="Height" unit="cells" value={layout.h / GRID_CELL} min={spansOf(widget).rows.min} max={spansOf(widget).rows.max} onCommit={(rows) => dispatch({ type: 'resize', key, widget, w: layout.w, h: rows * GRID_CELL })} />
-        </>
-      )}
+      {/* As the position and size fields of a design tool: X and Y, then W and H, in px on the grid. */}
+      <div className="layout-fields">
+        <NumberField label="X" unit="px" value={layout.x} min={0} max={CANVAS_WIDTH - layout.w} step={GRID_CELL} onCommit={(x) => dispatch({ type: 'move', key, x, y: layout.y })} />
+        <NumberField label="Y" unit="px" value={layout.y} min={0} max={CANVAS_HEIGHT - layout.h} step={GRID_CELL} onCommit={(y) => dispatch({ type: 'move', key, x: layout.x, y })} />
+        {widget === undefined ? null : (
+          <>
+            <NumberField label="W" unit="px" value={layout.w} min={spansOf(widget).cols.min * GRID_CELL} max={spansOf(widget).cols.max * GRID_CELL} step={GRID_CELL} onCommit={(w) => dispatch({ type: 'resize', key, widget, w, h: layout.h })} />
+            <NumberField label="H" unit="px" value={layout.h} min={spansOf(widget).rows.min * GRID_CELL} max={spansOf(widget).rows.max * GRID_CELL} step={GRID_CELL} onCommit={(h) => dispatch({ type: 'resize', key, widget, w: layout.w, h })} />
+          </>
+        )}
+      </div>
       <p className="muted field-hint">
-        {layout.w} × {layout.h} px. A widget takes whole cells of {GRID_CELL} px and never covers a different widget.
+        Snaps to the {GRID_CELL} px grid. A widget never covers a different widget. Drag an edge or a corner on the canvas to resize.
       </p>
       <div className="field-buttons">
         <button type="button" onClick={() => dispatch({ type: 'remove', key })}>

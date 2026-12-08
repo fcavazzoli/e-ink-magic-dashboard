@@ -2,7 +2,7 @@ import type { AnyWidget } from '@magicdashboard/sdk/widget';
 import type { Dashboard } from '@magicdashboard/types';
 
 import type { ProviderEntry } from '../providers/provider-options';
-import { addInstance, fromDashboard, moveInstance, removeInstance, resizeInstance, setConfig, setLayer, setProvider, setQuery, withRealProviders, type EditorDocument } from './document';
+import { addInstance, fromDashboard, moveInstance, removeInstance, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, withRealProviders, type EditorDocument, type ResizeEdge } from './document';
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from './history';
 
 /**
@@ -25,6 +25,8 @@ export type EditorAction =
   | { readonly type: 'add'; readonly widget: AnyWidget; readonly providers?: readonly ProviderEntry[] | null }
   | { readonly type: 'move'; readonly key: string; readonly x: number; readonly y: number }
   | { readonly type: 'resize'; readonly key: string; readonly widget: Pick<AnyWidget, 'size'>; readonly w: number; readonly h: number }
+  /** A drag of an edge or a corner of a box (`resizedFrom`). */
+  | { readonly type: 'resizeFrom'; readonly key: string; readonly widget: Pick<AnyWidget, 'size'>; readonly edge: ResizeEdge; readonly dx: number; readonly dy: number }
   | { readonly type: 'layer'; readonly key: string; readonly zIndex: number }
   | { readonly type: 'remove'; readonly key: string }
   /** A valid value of the configuration form (card 1.30). */
@@ -76,6 +78,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return change(state, moveInstance(document, action.key, action));
     case 'resize':
       return change(state, resizeInstance(document, action.key, action.widget, action));
+    case 'resizeFrom':
+      return change(state, resizeInstanceFrom(document, action.key, action.widget, action.edge, action));
     case 'layer':
       return change(state, setLayer(document, action.key, action.zIndex));
     case 'config':

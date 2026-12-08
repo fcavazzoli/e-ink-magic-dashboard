@@ -931,8 +931,8 @@ label {
 }
 
 /*
- * The stage: the gray workspace of a design tool, with a faint dot grid, and the artboard of the
- * panel in the middle. It scrolls on its own.
+ * The stage: the plain gray workspace of a design tool, and the artboard of the panel in the
+ * middle (the dot grid is on the artboard). It scrolls on its own.
  */
 .workspace-stage {
   display: flex;
@@ -945,8 +945,6 @@ label {
   overflow: auto;
   padding: 2.5rem 2rem 3rem;
   background-color: var(--workspace);
-  background-image: radial-gradient(circle, #d4d4d4 1px, transparent 1.2px);
-  background-size: 20px 20px;
 }
 
 .workspace-stage > * {
@@ -975,25 +973,35 @@ label {
 }
 
 /*
- * The layout grid (80 px cells): hairlines over the artboard and over the widgets, as the layout
- * grid of Figma. They are faint at rest and blue during a drag, so the user sees where the box goes.
+ * The grid (20 px cells): a small dot on each corner of a cell, as the dot grid of a design tool.
+ * The dots are under the widgets at rest, so the free space shows the places where a widget can
+ * go. During a drag they show over the widgets too, in the selection color, so the user sees
+ * where the box snaps.
  */
+.canvas::before,
 .canvas::after {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 1001;
   pointer-events: none;
-  background-image:
-    linear-gradient(to right, rgba(0, 0, 0, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.06) 1px, transparent 1px);
-  background-size: 80px 80px;
+  background-position: -1px -1px;
+  background-size: 20px 20px;
+}
+
+.canvas::before {
+  z-index: 0;
+  background-image: radial-gradient(circle at 1px 1px, #b8bcc2 1px, transparent 1.25px);
+}
+
+.canvas::after {
+  z-index: 1001;
+  opacity: 0;
+  background-image: radial-gradient(circle at 1px 1px, rgba(13, 153, 255, 0.85) 1.1px, transparent 1.4px);
+  transition: opacity 120ms ease-out;
 }
 
 .canvas-dragging::after {
-  background-image:
-    linear-gradient(to right, rgba(13, 153, 255, 0.4) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(13, 153, 255, 0.4) 1px, transparent 1px);
+  opacity: 1;
 }
 
 /* A widget has the background of the canvas, as on the panel. */
@@ -1035,46 +1043,56 @@ label {
   cursor: not-allowed;
 }
 
-/* The selection handles: three marks and the resize control in the bottom-right corner. */
-.handle,
+/*
+ * The selection handles of a design tool: a square on each corner and an invisible strip on each
+ * edge. Each one resizes the box from its side; the cursor shows the direction.
+ */
 .widget-resize {
   position: absolute;
+  z-index: 1002;
+  touch-action: none;
+}
+
+.widget-resize-nw,
+.widget-resize-ne,
+.widget-resize-se,
+.widget-resize-sw {
   width: 9px;
   height: 9px;
   border: 1.5px solid var(--select);
   background: var(--panel);
-  z-index: 1002;
+  z-index: 1003;
 }
 
-.handle {
-  pointer-events: none;
+.widget-resize-nw { left: -5px; top: -5px; cursor: nwse-resize; }
+.widget-resize-ne { right: -5px; top: -5px; cursor: nesw-resize; }
+.widget-resize-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.widget-resize-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+
+.widget-resize-n,
+.widget-resize-s {
+  left: 6px;
+  right: 6px;
+  height: 8px;
+  cursor: ns-resize;
 }
 
-.handle-tl {
-  left: -4px;
-  top: -4px;
+.widget-resize-e,
+.widget-resize-w {
+  top: 6px;
+  bottom: 6px;
+  width: 8px;
+  cursor: ew-resize;
 }
 
-.handle-tr {
-  right: -4px;
-  top: -4px;
-}
-
-.handle-bl {
-  left: -4px;
-  bottom: -4px;
-}
-
-.widget-resize {
-  right: -4px;
-  bottom: -4px;
-  cursor: nwse-resize;
-  touch-action: none;
-}
+.widget-resize-n { top: -4px; }
+.widget-resize-s { bottom: -4px; }
+.widget-resize-e { right: -4px; }
+.widget-resize-w { left: -4px; }
 
 .widget-resize:focus-visible {
   outline: 2px solid var(--select);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 /* The size of the selected box, under it. */
@@ -1523,4 +1541,71 @@ label {
   * {
     transition: none !important;
   }
+}
+
+/* X, Y, W and H of the selected widget: two columns, as in a design tool. */
+.layout-fields {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+/*
+ * A short list of choices as a segmented control (the layout, the border, the style of a widget):
+ * one row of buttons in a gray track; the selected one is a white chip.
+ */
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--workspace);
+}
+
+.segment {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: max-content;
+  padding: 0.25rem 0.3125rem;
+  border-radius: 4px;
+  color: var(--ink-2);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segment input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segment:hover {
+  color: var(--ink);
+}
+
+.segment-checked {
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.segment:has(input:focus-visible) {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+.segment:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
 }

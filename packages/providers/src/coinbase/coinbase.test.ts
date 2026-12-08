@@ -14,7 +14,7 @@ describe('coinbase with the provider kit', () => {
       cases: [{ name: 'BTC-USD', capability: marketQuote, query: { symbol: 'BTC', currency: 'USD' }, recording: 'market-quote.jsonl' }],
     });
     expect(report.problems).toEqual([]);
-    expect(report.cases).toEqual([{ name: 'BTC-USD', requests: 2, errors: { '401': 'auth', '429': 'rate_limited', timeout: 'timeout' } }]);
+    expect(report.cases).toEqual([{ name: 'BTC-USD', requests: 3, errors: { '401': 'auth', '429': 'rate_limited', timeout: 'timeout' } }]);
   });
 });
 
@@ -42,7 +42,7 @@ const response = (status: number, headers: Record<string, string>, body: unknown
 type Answer = { status?: number; date?: string | undefined; age?: string; body: unknown };
 
 /** A client that answers each granularity with its own response, and keeps the requested URLs. */
-const stubClient = (answers: { fine: Answer; coarse?: Answer }) => {
+const stubClient = (answers: { fine: Answer; coarse?: Answer; month?: Answer }) => {
   const urls: string[] = [];
   const userAgents: (string | undefined)[] = [];
   const answer = ({ status = 200, date, age, body }: Answer) =>
@@ -56,6 +56,7 @@ const stubClient = (answers: { fine: Answer; coarse?: Answer }) => {
       userAgents.push(init.headers?.['user-agent']);
       if (full.endsWith('granularity=300')) return answer(answers.fine);
       if (full.endsWith('granularity=3600') && answers.coarse !== undefined) return answer(answers.coarse);
+      if (full.endsWith('granularity=21600') && answers.month !== undefined) return answer(answers.month);
       throw new Error(`unexpected request ${full}`);
     },
   };
@@ -74,22 +75,51 @@ describe('coinbase price and changes', () => {
   const t = T0 + 120;
   const fine = candles(T0, 300, 300, (k) => 100 + k);
   const coarse = candles(T0, 3600, 300, (k) => 1000 + k);
+  const month = candles(T0, 21600, 300, (k) => 5000 + k);
 
   it('gives the close of the newest candle as the price, and measures each window from the Date header', async () => {
-    const { client, urls, userAgents } = stubClient({ fine: { date: httpDate(t), body: fine }, coarse: { date: httpDate(t), body: coarse } });
+    const { client, urls, userAgents } = stubClient({
+      fine: { date: httpDate(t), body: fine },
+      coarse: { date: httpDate(t), body: coarse },
+      month: { date: httpDate(t), body: month },
+    });
     const result = await run(client);
     // 1h: the newest candle that ends at or before T − 1 h starts at T0 − 65 min (k = 13).
     // 24h: k = 289 (T0 − 24 h 5 min). 7d: the hourly candle that starts at T0 − 169 h (k = 169).
-    expect(result).toEqual({
+    // 30d: the 6-hour candle that starts at T0 − 121 × 6 h (k = 121).
+    expect(result).toMatchObject({
       ok: true,
-      data: { symbol: 'BTC', price: 100, currency: 'USD', change: { '1h': pct(100, 113), '24h': pct(100, 389), '7d': pct(100, 1169) } },
+      data: { symbol: 'BTC', price: 100, currency: 'USD', change: { '1h': pct(100, 113), '24h': pct(100, 389), '7d': pct(100, 1169), '30d': pct(100, 5121) } },
     });
     expect(urls).toEqual([
       'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=300',
       'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600',
+      'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=21600',
     ]);
     // Coinbase answers 400 with no User-Agent when its CDN does not have the response.
-    expect(userAgents).toEqual(['magicdashboard', 'magicdashboard']);
+    expect(userAgents).toEqual(['magicdashboard', 'magicdashboard', 'magicdashboard']);
+  });
+
+  it('gives the history of each window at equal steps, oldest first, with the price now as the last value', async () => {
+    const { client } = stubClient({ fine: { date: httpDate(t), body: fine }, coarse: { date: httpDate(t), body: coarse }, month: { date: httpDate(t), body: month } });
+    const result = await run(client);
+    // Step i back (i = N..1): 24h each 30 min (k = 6i + 1), 7d each 3 h (k = 3i + 1), 30d each 6 h (k = i + 1).
+    const back = (n: number, close: (i: number) => number): number[] => [...Array.from({ length: n }, (_, j) => close(n - j)), 100];
+    expect(result.ok && result.data.history).toEqual({
+      '24h': back(48, (i) => 100 + 6 * i + 1),
+      '7d': back(56, (i) => 1000 + 3 * i + 1),
+      '30d': back(120, (i) => 5000 + i + 1),
+    });
+    // The first value of a history is the reference of the change of its window.
+    expect(result.ok && result.data.history?.['7d']?.[0]).toBe(1169);
+  });
+
+  it('leaves out the history of a window whose oldest step has no candle, so a series never starts with a gap', async () => {
+    const shortMonth = candles(T0, 21600, 60, (k) => 5000 + k);
+    const { client } = stubClient({ fine: { date: httpDate(t), body: fine }, coarse: { date: httpDate(t), body: coarse }, month: { date: httpDate(t), body: shortMonth } });
+    const result = await run(client);
+    expect(result.ok && Object.keys(result.data.history ?? {})).toEqual(['24h', '7d']);
+    expect(result.ok && result.data.change['30d']).toBeUndefined();
   });
 
   it('subtracts the Age of a cached response from its Date: the body is as old as the Age', async () => {
@@ -99,12 +129,16 @@ describe('coinbase price and changes', () => {
     expect(result.ok && result.data.change['1h']).toBe(pct(100, 113));
   });
 
-  it('keeps the price, 1h and 24h when the hourly call fails, and leaves out only 7d', async () => {
-    const { client } = stubClient({ fine: { date: httpDate(t), body: fine }, coarse: { status: 503, date: httpDate(t), body: { message: 'down' } } });
-    expect(await run(client)).toEqual({
+  it('keeps the price, 1h and 24h when the hourly and the 6-hour calls fail, and leaves out only 7d and 30d', async () => {
+    const down = { status: 503, date: httpDate(t), body: { message: 'down' } };
+    const { client } = stubClient({ fine: { date: httpDate(t), body: fine }, coarse: down, month: down });
+    const result = await run(client);
+    expect(result).toMatchObject({
       ok: true,
       data: { symbol: 'BTC', price: 100, currency: 'USD', change: { '1h': pct(100, 113), '24h': pct(100, 389) } },
     });
+    expect(result.ok && Object.keys(result.data.change)).toEqual(['1h', '24h']);
+    expect(result.ok && Object.keys(result.data.history ?? {})).toEqual(['24h']);
   });
 
   it('finds the reference candle by its time, not by its position, when Coinbase leaves out intervals with no trades', async () => {
@@ -127,6 +161,7 @@ describe('coinbase price and changes', () => {
     const shortFine = candles(T0, 300, 20, (k) => 100 + k);
     const { client } = stubClient({ fine: { date: httpDate(t), body: shortFine }, coarse: { date: httpDate(t), body: shortCoarse } });
     expect(await run(client)).toEqual({ ok: true, data: { symbol: 'BTC', price: 100, currency: 'USD', change: { '1h': pct(100, 113) } } });
+    // No window has a candle as old as its first step: no history.
   });
 });
 

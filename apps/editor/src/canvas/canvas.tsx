@@ -14,18 +14,19 @@ import type { AnyWidget } from '@magicdashboard/sdk/widget';
 import { useState } from 'react';
 
 import { summaryLabel } from './data-states';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, GRID_CELL, isFree, movedLayout, resizedLayout, type DraftInstance, type EditorDocument, type Layout } from './document';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, GRID_CELL, isFree, movedLayout, resizeEdges, resizedFrom, type DraftInstance, type EditorDocument, type Layout, type ResizeEdge } from './document';
 import { useDashboardEditor } from './editor-context';
 import { WidgetTile } from './widget-tile';
 
 /**
- * The 800×480 canvas at 1:1 (card 1.29), on a grid of 80 px cells [PROPOSED, ADR-0023]. Drag and
- * resize with dnd-kit [PROPOSED, ADR-0018, row "Drag and resize"]: the box of a widget is a
- * draggable (move), and the selected box has a second draggable in its bottom-right corner
- * (resize). Both work with a pointer and with the keyboard (Space or Enter to pick up, the arrow
- * keys move one cell, Space or Enter to drop, Escape to cancel). While a drag is active, only the
- * box on the screen changes: it snaps to the cells, and it shows as blocked over a different box.
- * The drop makes one history entry, or none when the place is taken.
+ * The 800×480 canvas at 1:1 (card 1.29), on a grid of 20 px cells with a dot on each corner of a
+ * cell, as the canvas of a design tool [PROPOSED, ADR-0024]. Drag and resize with dnd-kit
+ * [PROPOSED, ADR-0018, row "Drag and resize"]: the box of a widget is a draggable (move), and the
+ * selected box has a draggable on each corner and each edge (resize from that side; the opposite
+ * side does not move). All work with a pointer and with the keyboard (Space or Enter to pick up,
+ * the arrow keys move one cell, Space or Enter to drop, Escape to cancel). While a drag is active,
+ * only the box on the screen changes: it snaps to the cells, and it shows as blocked over a
+ * different box. The drop makes one history entry, or none when the place is taken.
  */
 
 /** The arrow keys move a drag by one cell (the default step of dnd-kit is 25 px). */
@@ -44,15 +45,19 @@ const oneCell: KeyboardCoordinateGetter = (event, { currentCoordinates }) => {
   }
 };
 
-type Drag = { readonly key: string; readonly kind: 'move' | 'resize'; readonly dx: number; readonly dy: number };
+/** A drag moves the box (`move`) or one edge or corner of it (a `ResizeEdge`). */
+type DragKind = 'move' | ResizeEdge;
+type Drag = { readonly key: string; readonly kind: DragKind; readonly dx: number; readonly dy: number };
 
-const dragIdOf = (kind: Drag['kind'], key: string) => `${kind}:${key}`;
+const dragIdOf = (kind: DragKind, key: string) => `${kind}:${key}`;
 
-const parseDragId = (id: string | number): { kind: Drag['kind']; key: string } | null => {
+const isDragKind = (text: string): text is DragKind => text === 'move' || (resizeEdges as readonly string[]).includes(text);
+
+const parseDragId = (id: string | number): { kind: DragKind; key: string } | null => {
   const text = String(id);
   const separator = text.indexOf(':');
   const kind = text.slice(0, separator);
-  if (kind !== 'move' && kind !== 'resize') return null;
+  if (!isDragKind(kind)) return null;
   return { kind, key: text.slice(separator + 1) };
 };
 
@@ -62,14 +67,35 @@ const shownLayout = (instance: DraftInstance, widget: AnyWidget | undefined, dra
   if (drag === null || drag.key !== instance.key) return layout;
   if (drag.kind === 'move') return movedLayout(layout, { x: layout.x + drag.dx, y: layout.y + drag.dy });
   if (widget === undefined) return layout;
-  return resizedLayout(layout, widget, { w: layout.w + drag.dx, h: layout.h + drag.dy });
+  return resizedFrom(layout, widget, drag.kind, drag);
 };
 
 const widgetName = (instance: DraftInstance, widget: AnyWidget | undefined) => widget?.name.en ?? instance.widgetType;
 
-function ResizeHandle({ instance, label, disabled }: { instance: DraftInstance; label: string; disabled: boolean }) {
-  const { attributes, listeners, setNodeRef } = useDraggable({ id: dragIdOf('resize', instance.key), disabled });
-  return <div ref={setNodeRef} className="widget-resize" {...attributes} {...listeners} aria-label={`Resize ${label}`} />;
+/** The words of each edge and corner, for the label of its handle. */
+const edgeNames: Record<ResizeEdge, string> = {
+  n: 'top edge',
+  ne: 'top-right corner',
+  e: 'right edge',
+  se: 'bottom-right corner',
+  s: 'bottom edge',
+  sw: 'bottom-left corner',
+  w: 'left edge',
+  nw: 'top-left corner',
+};
+
+function ResizeHandle({ instance, edge, label, disabled }: { instance: DraftInstance; edge: ResizeEdge; label: string; disabled: boolean }) {
+  const { attributes, listeners, setNodeRef } = useDraggable({ id: dragIdOf(edge, instance.key), disabled });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`widget-resize widget-resize-${edge}`}
+      data-edge={edge}
+      {...attributes}
+      {...listeners}
+      aria-label={`Resize ${label} from the ${edgeNames[edge]}`}
+    />
+  );
 }
 
 function WidgetBox({ instance, drag, document }: { instance: DraftInstance; drag: Drag | null; document: EditorDocument }) {
@@ -95,7 +121,7 @@ function WidgetBox({ instance, drag, document }: { instance: DraftInstance; drag
         className="widget-move"
         {...attributes}
         {...listeners}
-        aria-label={`${label}, column ${layout.x / GRID_CELL + 1}, row ${layout.y / GRID_CELL + 1}, ${layout.w / GRID_CELL} by ${layout.h / GRID_CELL} cells`}
+        aria-label={`${label}, x ${layout.x}, y ${layout.y}, ${layout.w} by ${layout.h} px`}
         aria-pressed={selected}
         onClick={() => actions.dispatch({ type: 'select', key: instance.key })}
       >
@@ -112,17 +138,13 @@ function WidgetBox({ instance, drag, document }: { instance: DraftInstance; drag
         </span>
       )}
       {selected ? (
-        <>
-          {/* The selection marks of a design tool: decoration, the resize handle is the real control. */}
-          <span className="handle handle-tl" aria-hidden="true" />
-          <span className="handle handle-tr" aria-hidden="true" />
-          <span className="handle handle-bl" aria-hidden="true" />
-          <span className={blocked ? 'size-label size-label-blocked' : 'size-label'} aria-hidden="true">
-            {blocked ? 'Place taken' : `${String(layout.w)} × ${String(layout.h)}`}
-          </span>
-        </>
+        <span className={blocked ? 'size-label size-label-blocked' : 'size-label'} aria-hidden="true">
+          {blocked ? 'Place taken' : `${String(layout.w)} × ${String(layout.h)}`}
+        </span>
       ) : null}
-      {selected && widget !== undefined ? <ResizeHandle instance={instance} label={label} disabled={!state.editable} /> : null}
+      {selected && widget !== undefined
+        ? resizeEdges.map((edge) => <ResizeHandle key={edge} instance={instance} edge={edge} label={label} disabled={!state.editable} />)
+        : null}
     </div>
   );
 }
@@ -148,7 +170,7 @@ export function Canvas() {
       return;
     }
     const widget = meta.widgetOf(instance.widgetType);
-    if (widget !== undefined) actions.dispatch({ type: 'resize', key: instance.key, widget, w: layout.w + event.delta.x, h: layout.h + event.delta.y });
+    if (widget !== undefined) actions.dispatch({ type: 'resizeFrom', key: instance.key, widget, edge: parsed.kind, dx: event.delta.x, dy: event.delta.y });
   };
 
   return (

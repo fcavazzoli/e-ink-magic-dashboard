@@ -75,7 +75,56 @@ describe('clock with the widget kit', () => {
   }, 60_000);
 
   it('matches its golden images (full, minimal, loading, stale, error, unbound)', async () => {
-    const report = await testGoldens(widget);
+    const report = await testGoldens(widget, {
+      extraCases: [
+        { name: 'digital', data: { main: okSlot(examples.full) }, config: { style: 'digital' }, size, ctx: ctxAt({ locale: 'en-US' }) },
+        { name: 'analog', data: { main: okSlot(examples.full) }, config: { style: 'analog' }, size, ctx: ctxAt({ locale: 'en-US' }) },
+        { name: 'calendar-rounded', data: { main: okSlot(examples.full) }, config: { style: 'calendar', frame: 'rounded' }, size: { w: 160, h: 240 }, ctx: ctxAt({ locale: 'en-US' }) },
+        { name: 'minimal-inverted', data: { main: okSlot(examples.full) }, config: { style: 'minimal', hourCycle: '24h', frame: 'inverted' }, size, ctx: ctxAt({ locale: 'en-US' }) },
+      ],
+    });
     expect(report.problems).toEqual([]);
   }, 60_000);
+});
+
+describe('clock styles and frames (ADR-0024)', () => {
+  const frames = ['rule', 'outline', 'rounded', 'inverted', 'none'] as const;
+  const styles = ['classic', 'digital', 'analog', 'calendar', 'minimal'] as const;
+
+  it.each(styles.flatMap((style) => frames.map((frame) => ({ style, frame }))))(
+    '$style in the $frame frame draws each example, size and state without a failure, a missing glyph or a color outside the theme',
+    async (config) => {
+      const report = await testWidget(widget, { config });
+      expect(report.problems).toEqual([]);
+    },
+  );
+
+  it('writes the time in the hour cycle of the config, not of the locale', async () => {
+    const kit = await createWidgetKit();
+    const data = { main: okSlot(examples.full) };
+    const h23 = await kit.render(widget, { data, size, config: { hourCycle: '24h' }, ctx: ctxAt({ locale: 'en-US' }) });
+    expect(h23.texts).toContain('23:55');
+    const h12 = await kit.render(widget, { data, size, config: { hourCycle: '12h' }, ctx: ctxAt({ locale: 'en-GB' }) });
+    expect(h12.texts.join(' ')).toMatch(/11:55/);
+  });
+
+  it('digital: draws the digits as shapes (no text of the time) and the day period of a 12-hour time', async () => {
+    const kit = await createWidgetKit();
+    const { texts, tree } = await kit.render(widget, { data: { main: okSlot(examples.full) }, size, config: { style: 'digital' }, ctx: ctxAt({ locale: 'en-US' }) });
+    expect(texts.join(' ')).not.toMatch(/\d\d:\d\d/);
+    expect(texts).toContain('PM');
+    expect(JSON.stringify(tree)).toContain('"type":"path"');
+  });
+
+  it('analog: shows the day of the month and the month next to the face', async () => {
+    const kit = await createWidgetKit();
+    const { texts } = await kit.render(widget, { data: { main: okSlot(examples.full) }, size, config: { style: 'analog' }, ctx: ctxAt({ locale: 'en-US' }) });
+    expect(texts).toEqual(expect.arrayContaining(['Wednesday', '9', 'December']));
+  });
+
+  it.each(styles)('%s: with an unsynced clock shows no time and no date', async (style) => {
+    const kit = await createWidgetKit();
+    const { texts } = await kit.render(widget, { data: { main: okSlot(examples.full) }, size, config: { style }, ctx: unsyncedCtx({ locale: 'en-US' }) });
+    expect(texts.join(' ')).not.toMatch(/23:55|11:55|Wednesday|December/);
+  });
 });

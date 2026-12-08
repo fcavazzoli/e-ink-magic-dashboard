@@ -15,8 +15,10 @@ const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 
 /** The current variables of the request, in the order of the URL. */
 const CURRENT = ['temperature_2m', 'apparent_temperature', 'relative_humidity_2m', 'is_day', 'weather_code', 'wind_speed_10m'] as const;
-/** The daily variables of the request: the high and the low of today. */
-const DAILY = ['temperature_2m_max', 'temperature_2m_min'] as const;
+/** The daily variables of the request: the high, the low and the weather of each day. */
+const DAILY = ['temperature_2m_max', 'temperature_2m_min', 'weather_code'] as const;
+/** Today and the next 3 days [PROPOSED, ADR-0024]: index 0 is today, 1 to 3 go to `days`. */
+export const FORECAST_DAYS = 4;
 
 type Condition = z.output<typeof weatherCurrent.data>['condition'];
 
@@ -80,8 +82,10 @@ const responseSchema = z.object({
   daily_units: z.object({ temperature_2m_max: z.string(), temperature_2m_min: z.string() }).optional(),
   daily: z
     .object({
+      time: z.array(z.string()).optional(),
       temperature_2m_max: z.array(z.number().nullable()),
       temperature_2m_min: z.array(z.number().nullable()),
+      weather_code: z.array(z.number().int().nullable()).optional(),
     })
     .optional(),
 });
@@ -114,6 +118,29 @@ const todayOf = (forecast: Forecast, temperatureUnit: string): { high: number; l
   return high === undefined || low === undefined ? undefined : { high, low };
 };
 
+type Day = { date: string; condition: Condition; high: number; low: number };
+
+/**
+ * The days after today (index 1 and up of the daily arrays), in order. A day stops the list when
+ * a value is missing or its weather code is unknown: the list never has a gap. The units were
+ * checked by `todayOf`.
+ */
+const daysOf = (forecast: Forecast): Day[] => {
+  const { daily } = forecast;
+  if (daily?.time === undefined || daily.weather_code === undefined) return [];
+  const days: Day[] = [];
+  for (let index = 1; index < daily.time.length && days.length < FORECAST_DAYS - 1; index++) {
+    const date = daily.time[index];
+    const high = present(daily.temperature_2m_max[index]);
+    const low = present(daily.temperature_2m_min[index]);
+    const code = daily.weather_code[index];
+    const condition = code === null || code === undefined ? undefined : conditionOfCode[code];
+    if (date === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(date) || high === undefined || low === undefined || condition === undefined) break;
+    days.push({ date, condition, high, low });
+  }
+  return days;
+};
+
 export default defineProvider(manifest, {
   fetch: {
     [weatherCurrent.id]: fetcher(weatherCurrent, async ({ query, http }) => {
@@ -128,7 +155,7 @@ export default defineProvider(manifest, {
           wind_speed_unit: units.wind_speed_unit,
           // `auto`: the time zone of the place, so index 0 of `daily` is today at the place.
           timezone: 'auto',
-          forecast_days: 1,
+          forecast_days: FORECAST_DAYS,
         },
       });
       const forecast = await forecastOf(response);
@@ -144,6 +171,7 @@ export default defineProvider(manifest, {
       const humidity = present(current.relative_humidity_2m);
       const windSpeed = present(current.wind_speed_10m);
       const today = todayOf(forecast, units.temperatureUnit);
+      const days = daysOf(forecast);
       return {
         temperature: current.temperature_2m,
         ...(apparentTemperature === undefined ? {} : { apparentTemperature }),
@@ -152,6 +180,7 @@ export default defineProvider(manifest, {
         ...(humidity === undefined ? {} : { humidity }),
         ...(windSpeed === undefined ? {} : { windSpeed }),
         ...(today === undefined ? {} : { today }),
+        ...(days.length === 0 ? {} : { days }),
         units: query.units,
       };
     }),

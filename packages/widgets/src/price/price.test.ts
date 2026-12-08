@@ -26,6 +26,7 @@ const examples = examplesOf(marketQuote);
 const fullQuote = marketQuote.data.parse(marketQuote.examples.full);
 const exampleNames = ['full', 'minimal'] as const;
 const locales = ['en-US', 'es-AR'];
+const size = price.size.default;
 
 /** The number of opaque pixels of an RGBA buffer with exactly the color `hex`. */
 const countPixels = (rgba: Uint8Array, hex: string): number => {
@@ -155,7 +156,7 @@ describe('price content', () => {
   });
 
   it('rejects a config with an unknown change window', async () => {
-    await expect(kit.render(price, { data: { quote: okSlot(examples.full) }, config: { changeWindow: '30d' }, size })).rejects.toThrow();
+    await expect(kit.render(price, { data: { quote: okSlot(examples.full) }, config: { changeWindow: '90d' }, size })).rejects.toThrow();
   });
 });
 
@@ -166,7 +167,53 @@ describe('price with the widget kit (card 1.35)', () => {
   });
 
   it('matches its golden images (full, minimal, loading, stale, error, unbound)', async () => {
-    const report = await testGoldens(price, { kit });
+    const report = await testGoldens(price, {
+      kit,
+      extraCases: [
+        { name: 'chart', data: { quote: okSlot(examples.full) }, config: { layout: 'chart' }, size, ctx: ctxAt() },
+        { name: 'chart-7d-inverted', data: { quote: okSlot(examples.full) }, config: { layout: 'chart', changeWindow: '7d', frame: 'inverted' }, size, ctx: ctxAt() },
+        { name: 'changes-rounded', data: { quote: okSlot(examples.full) }, config: { layout: 'changes', frame: 'rounded' }, size: { w: 320, h: 240 }, ctx: ctxAt() },
+      ],
+    });
     expect(report.problems).toEqual([]);
+  });
+});
+
+describe('price layouts and frames (ADR-0024)', () => {
+  const frames = ['rule', 'outline', 'rounded', 'inverted', 'none'] as const;
+  const layouts = ['simple', 'chart', 'changes'] as const;
+
+  it.each(layouts.flatMap((layout) => frames.map((frame) => ({ layout, frame }))))(
+    '$layout in the $frame frame draws each example, size and state without a failure, a missing glyph or a color outside the theme',
+    async (config) => {
+      const report = await testWidget(price, { kit, config });
+      expect(report.problems).toEqual([]);
+    },
+  );
+
+  it('chart: draws the history of the window as a line in the color of its change', async () => {
+    const result = await kit.render(price, { data: { quote: okSlot(examples.full) }, config: { layout: 'chart' }, size });
+    const tree = JSON.stringify(result.tree);
+    expect(tree).toContain('"type":"polyline"');
+    // The 24h change of the full example is −1.85 %: the line is `negative`.
+    expect(tree).toContain(`"stroke":"${kit.theme.colors.negative}"`);
+    expect(countPixels(result.tile.rgba, kit.theme.colors.negative)).toBeGreaterThan(100);
+  });
+
+  it('chart: shows the 24h history for the 1h window, because the data has no 1h history', async () => {
+    const result = await kit.render(price, { data: { quote: okSlot(examples.full) }, config: { layout: 'chart', changeWindow: '1h' }, size });
+    expect(JSON.stringify(result.tree)).toContain('"type":"polyline"');
+    expect(result.texts).toContain('24h');
+  });
+
+  it('chart: with no history for the window, draws the simple tile', async () => {
+    const chart = await kit.render(price, { data: { quote: okSlot(examples.minimal) }, config: { layout: 'chart' }, size });
+    const simple = await kit.render(price, { data: { quote: okSlot(examples.minimal) }, size });
+    expect(chart.tile.rgba).toEqual(simple.tile.rgba);
+  });
+
+  it('changes: shows one line for each window of the data, with its arrow and sign', async () => {
+    const { texts } = await kit.render(price, { data: { quote: okSlot(examples.full) }, config: { layout: 'changes' }, size: { w: 320, h: 240 }, ctx: ctxAt() });
+    expect(texts).toEqual(expect.arrayContaining(['1h', '24h', '7d', '30d', '▲ +0.42%', '▼ -1.85%', '▲ +6.3%', '▲ +12.4%']));
   });
 });

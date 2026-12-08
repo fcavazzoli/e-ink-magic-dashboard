@@ -2,6 +2,7 @@
 
 - **Status:** Partly accepted. Accepted (tano, 2026-12-07): the canvas is a grid, a widget has a fixed size in whole cells, a widget cannot move freely, two widgets cannot overlap. Proposed: the cell size, the place where the rules apply, the workspace style of the editor (it replaces the Material style, at the request of tano, 2026-12-07), and the panel tiles.
 - **Date:** 2026-12-07
+- **Update (2026-12-07):** [ADR-0024](0024-widget-layouts-frames-and-fine-grid.md) proposes 20 px cells (40 × 24) in place of the 80 px cells, a dot grid in place of the hairlines, resize from each side, and border styles in place of the fixed rule. The accepted rules of this ADR do not change.
 - **Related:** RFP §18.14 (pending decision 14, composition), ADR-0011 (strict CSP), ADR-0018 (rows "Drag and resize", "Default binding"), cards 1.29, 1.30
 
 ## Context

@@ -13,7 +13,7 @@ describe('the form of a Zod schema', () => {
     expect(jsonSchema.$schema).toBe('http://json-schema.org/draft-07/schema#');
     expect(jsonSchema.required).toEqual(['symbol']);
     expect(jsonSchema.properties?.['currency']).toMatchObject({ type: 'string', default: 'USD', pattern: '^[A-Z]{3,5}$' });
-    expect(formOf(price.config).jsonSchema.properties?.['changeWindow']).toMatchObject({ enum: ['1h', '24h', '7d'], default: '24h' });
+    expect(formOf(price.config).jsonSchema.properties?.['changeWindow']).toMatchObject({ enum: ['1h', '24h', '7d', '30d'], default: '24h' });
   });
 
   it('is the same object for the same schema, so rjsf does not make its form again at each render', () => {

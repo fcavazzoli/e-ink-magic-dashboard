@@ -1,24 +1,32 @@
 import { weatherCurrent } from '@magicdashboard/capabilities';
-import { StaleBadge, defineWidget, slot, z, type Size } from '@magicdashboard/sdk/widget';
-import type { Ctx } from '@magicdashboard/types';
-import { el, type BoxElement } from './element.js';
+import { StaleBadge, defineWidget, fmt, frameConfig, slot, tileFrame, z, type Size, type TileFrame } from '@magicdashboard/sdk/widget';
+import type { Ctx, Theme } from '@magicdashboard/types';
+import { el, svg, type BoxElement, type Child } from './element.js';
 import { conditionIcon } from './icon.js';
 
-// `weather` widget: the current weather at one place (card 2.9, ADR-0011). Layout [PROPOSED,
-// ADR-0022, ADR-0023 "Panel tiles"]: a rule in `fg` and an optional label (the name of the
-// place) on top; the condition icon on the left;
-// on the right the temperature in the display font, the condition as text and the high and the
-// low of today (if the data has them); `StaleBadge` when the data is stale. Temperatures are
-// rounded to whole degrees. The widget does not know the provider, so it shows no vendor name.
+// `weather` widget: the weather at one place (card 2.9, ADR-0011). Three layouts [PROPOSED,
+// ADR-0024], each a function of the same props (P-0001):
+// - `current` (the default, ADR-0022, ADR-0023 "Panel tiles"): an optional label (the name of the
+//   place) on top; the condition icon on the left; on the right the temperature in the display
+//   font, the condition as text and the high and the low of today (if the data has them).
+// - `forecast`: the current weather on top and, below a line, one column for each of the next
+//   days (at most 3): the short weekday, the icon, the high and the low.
+// - `days`: one row for today and one for each next day: the weekday, the icon, the low, a bar
+//   from the low to the high on the scale of all the rows, and the high.
+// A layout that needs `days` (or does not fit) falls back to `current`. The border comes from
+// `frame`. `StaleBadge` when the data is stale. Temperatures are rounded to whole degrees. The
+// widget does not know the provider, so it shows no vendor name.
 
 type Language = 'es' | 'en';
-type Condition = z.output<typeof weatherCurrent.data>['condition'];
+type Weather = z.output<typeof weatherCurrent.data>;
+type Condition = Weather['condition'];
 
 const texts = {
   es: {
     name: 'Clima',
     high: 'Máx',
     low: 'Mín',
+    today: 'Hoy',
     conditions: {
       clear: 'Despejado',
       'partly-cloudy': 'Parcialmente nublado',
@@ -35,6 +43,7 @@ const texts = {
     name: 'Weather',
     high: 'H',
     low: 'L',
+    today: 'Today',
     conditions: {
       clear: 'Clear',
       'partly-cloudy': 'Partly cloudy',
@@ -47,7 +56,8 @@ const texts = {
       thunderstorm: 'Thunderstorm',
     },
   },
-} as const satisfies Record<Language, { name: string; high: string; low: string; conditions: Record<Condition, string> }>;
+} as const satisfies Record<Language, { name: string; high: string; low: string; today: string; conditions: Record<Condition, string> }>;
+type Texts = (typeof texts)[Language];
 
 /** Spanish for an `es` locale, English for any other locale (the rule of the SDK texts, ADR-0018). */
 const languageOf = (ctx: Ctx): Language => (ctx.locale.toLowerCase().split('-')[0] === 'es' ? 'es' : 'en');
@@ -60,60 +70,59 @@ const charWidthEm = 0.66;
 const lineHeight = 1.2;
 /** Height of the line of `StaleBadge` (12 px text). */
 const badgeHeight = 16;
-/** The rule on top of the tile: 2 px of `fg`, sharp on the panel (no dithering). */
-const ruleHeight = 2;
 
-type Layout = { padding: number; label: number; small: number; big: number; icon: number; gap: number; ruleGap: number };
+const layouts = ['current', 'forecast', 'days'] as const;
+type LayoutName = (typeof layouts)[number];
+
+const config = z.object({
+  label: z.string().max(40).default('').meta({ title: 'Place name', description: 'On top of the tile. Empty: no name.' }),
+  layout: z
+    .enum(layouts)
+    .default('current')
+    .meta({ title: 'Layout', description: 'Current: the weather now. Forecast: now and the next 3 days. Days: one row for each day.' }),
+  frame: frameConfig,
+});
+type Config = z.output<typeof config>;
+
+type LayoutProps = { weather: Weather; config: Config; frame: TileFrame; theme: Theme; ctx: Ctx; t: Texts; label: string; badge: Child | null };
+
+const ellipsis = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+
+/** The label line (the name of the place), or `null` with no label. */
+const labelLine = ({ label, frame, theme }: LayoutProps): BoxElement | null =>
+  label === ''
+    ? null
+    : el(
+        'div',
+        { display: 'flex', flexShrink: 0, fontSize: frame.label, lineHeight, whiteSpace: 'nowrap', overflow: 'hidden', color: theme.colors.fg },
+        el('span', { ...ellipsis, fontFamily: theme.fonts.display }, label),
+      );
+
+/** The big temperature text: the degrees and the unit letter. */
+const bigTextOf = (weather: Weather): string => `${degrees(weather.temperature)}${weather.units === 'imperial' ? 'F' : 'C'}`;
 
 /**
- * The sizes for a tile: `small` (label, condition, high and low) scales with the tile, from 12 px
- * at the minimum size. The icon is a square of the height that is left, at most 40 % of the width.
- * The temperature takes the height that is left on the right, and its text fits in the width.
+ * The current weather in a box of `box`: the icon on the left; the temperature, the condition and
+ * the high and the low of today on the right. `small` is the size of the small texts.
  */
-const layoutOf = (size: Size, bigText: string, rows: { label: boolean; today: boolean; badge: boolean }): Layout => {
-  const scale = Math.min(size.w / 320, size.h / 160);
-  // The chrome (ADR-0023): at most its size at the default tile, so tiles of one row line up.
-  const chrome = Math.min(1, scale);
-  const padding = Math.max(8, Math.round(16 * chrome));
-  const label = Math.max(12, Math.round(16 * chrome));
-  const ruleGap = Math.max(4, Math.round(label / 2));
-  const small = Math.max(12, Math.round(16 * scale));
-  const gap = padding;
-  const body = size.h - 2 * padding - ruleHeight - ruleGap - (rows.label ? label * lineHeight : 0) - (rows.badge ? badgeHeight : 0);
-  const icon = Math.max(16, Math.floor(Math.min(body, (size.w - 2 * padding) * 0.4)));
-  const right = size.w - 2 * padding - icon - gap;
-  const byHeight = (body - small * lineHeight * (rows.today ? 2 : 1)) / lineHeight;
+const currentBlock = ({ weather, frame, theme, t }: LayoutProps, box: Size, small: number, gap: number, iconLimit = 0.4): BoxElement => {
+  const bigText = bigTextOf(weather);
+  const { today } = weather;
+  const icon = Math.max(16, Math.floor(Math.min(box.h, box.w * iconLimit)));
+  const right = box.w - icon - gap;
+  const byHeight = (box.h - small * lineHeight * (today !== undefined ? 2 : 1)) / lineHeight;
   const byWidth = right / (Math.max(1, [...bigText].length) * charWidthEm);
-  const big = Math.max(8, Math.floor(Math.min(byHeight, byWidth, 96 * scale)));
-  return { padding, label, small, big, icon, gap, ruleGap };
-};
-
-export default defineWidget({
-  id: 'weather',
-  version: 1,
-  name: { es: texts.es.name, en: texts.en.name },
-  data: { weather: slot(weatherCurrent) },
-  config: z.object({
-    label: z.string().max(40).default('').describe('The name of the place, on top of the tile. Empty: no label.'),
-  }),
-  size: { min: { w: 160, h: 90 }, default: { w: 320, h: 160 }, max: { w: 800, h: 480 } },
-  // Open-Meteo gives current values of 15 min; RFP §6.3 proposes 15–30 min for the weather.
-  freshness: { maxAgeMs: 30 * 60_000 },
-  render: ({ data, config, size, theme, ctx }) => {
-    const state = data.weather;
-    const { temperature, condition, isDay, today, units } = state.value;
-    const t = texts[languageOf(ctx)];
-    const label = config.label.trim();
-    const bigText = `${degrees(temperature)}${units === 'imperial' ? 'F' : 'C'}`;
-    const badge = StaleBadge({ state, theme, ctx });
-    const { padding, label: labelSize, small, big, icon, gap, ruleGap } = layoutOf(size, bigText, { label: label !== '', today: today !== undefined, badge: badge !== null });
-    const line = { display: 'flex', fontSize: small, lineHeight, whiteSpace: 'nowrap', overflow: 'hidden' } as const;
-    const ellipsis = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
-
-    const header: BoxElement | null =
-      label === '' ? null : el('div', { ...line, fontSize: labelSize, color: theme.colors.fg }, el('span', { ...ellipsis, fontFamily: theme.fonts.display }, label));
-
-    const todayLine: BoxElement | null =
+  const big = Math.max(8, Math.floor(Math.min(byHeight, byWidth, 96 * frame.scale)));
+  const line = { display: 'flex', fontSize: small, lineHeight, whiteSpace: 'nowrap', overflow: 'hidden' } as const;
+  return el(
+    'div',
+    { display: 'flex', flexDirection: 'row', alignItems: 'center', flexGrow: 1, minHeight: 0 },
+    el('div', { display: 'flex', flexShrink: 0, width: icon, height: icon, marginRight: gap }, conditionIcon(weather.condition, weather.isDay, icon, theme)),
+    el(
+      'div',
+      { display: 'flex', flexDirection: 'column', justifyContent: 'center', flexGrow: 1, minWidth: 0, overflow: 'hidden' },
+      el('div', { display: 'flex', fontFamily: theme.fonts.display, fontSize: big, lineHeight, color: theme.colors.fg, whiteSpace: 'nowrap' }, bigText),
+      el('div', { ...line, color: theme.colors.fg }, el('span', ellipsis, t.conditions[weather.condition])),
       today === undefined
         ? null
         : el(
@@ -121,36 +130,123 @@ export default defineWidget({
             { ...line, color: theme.colors.muted },
             el('span', {}, `${t.high} ${degrees(today.high)}`),
             el('span', { marginLeft: Math.round(small / 2) }, `${t.low} ${degrees(today.low)}`),
-          );
+          ),
+    ),
+  );
+};
 
-    const values = el(
-      'div',
-      { display: 'flex', flexDirection: 'column', justifyContent: 'center', flexGrow: 1, minWidth: 0, overflow: 'hidden' },
-      el('div', { display: 'flex', fontFamily: theme.fonts.display, fontSize: big, lineHeight, color: theme.colors.fg, whiteSpace: 'nowrap' }, bigText),
-      el('div', { ...line, color: theme.colors.fg }, el('span', ellipsis, t.conditions[condition])),
-      todayLine,
-    );
+const current = (props: LayoutProps): Child[] => {
+  const { frame, label, badge } = props;
+  const small = Math.max(12, Math.round(16 * frame.scale));
+  const gap = Math.max(8, Math.round(16 * frame.chrome));
+  const body = frame.content.h - (label !== '' ? frame.label * lineHeight : 0) - (badge !== null ? badgeHeight : 0);
+  return [labelLine(props), currentBlock(props, { w: frame.content.w, h: body }, small, gap), badge].filter((c) => c !== null);
+};
 
-    return el(
+const forecast = (props: LayoutProps): Child[] => {
+  const { weather, frame, theme, ctx, label, badge } = props;
+  const days = (weather.days ?? []).slice(0, 3);
+  const small = Math.max(12, Math.round(15 * frame.chrome));
+  const top = frame.content.h - (label !== '' ? frame.label * lineHeight : 0) - (badge !== null ? badgeHeight : 0);
+  // The days need a weekday, an icon of 20 px and a line of temperatures.
+  const dayHeight = Math.min(Math.round(top * 0.5), Math.round(small * lineHeight * 2 + Math.max(20, small * 2)));
+  if (days.length === 0 || top - dayHeight < small * lineHeight * 2.5 || frame.content.w < 200) return current(props);
+  const rule = 1;
+  const gap = Math.max(6, Math.round(12 * frame.chrome));
+  const icon = Math.max(16, Math.floor(dayHeight - small * lineHeight * 2 - 4));
+  const column = (day: NonNullable<Weather['days']>[number]): BoxElement =>
+    el(
       'div',
-      {
-        display: 'flex',
-        flexDirection: 'column',
-        width: size.w,
-        height: size.h,
-        padding,
-        backgroundColor: theme.colors.bg,
-        overflow: 'hidden',
-      },
-      el('div', { display: 'flex', flexShrink: 0, height: ruleHeight, marginBottom: ruleGap, backgroundColor: theme.colors.fg }),
-      header,
+      { display: 'flex', flexDirection: 'column', alignItems: 'center', flexGrow: 1, flexBasis: 0, minWidth: 0 },
+      el('div', { display: 'flex', fontSize: small, lineHeight, color: theme.colors.muted, whiteSpace: 'nowrap' }, fmt.weekdayOfDate(ctx, day.date)),
+      el('div', { display: 'flex', width: icon, height: icon }, conditionIcon(day.condition, true, icon, theme)),
       el(
         'div',
-        { display: 'flex', flexDirection: 'row', alignItems: 'center', flexGrow: 1, minHeight: 0 },
-        el('div', { display: 'flex', flexShrink: 0, width: icon, height: icon, marginRight: gap }, conditionIcon(condition, isDay, icon, theme)),
-        values,
+        { display: 'flex', fontSize: small, lineHeight, whiteSpace: 'nowrap' },
+        el('span', { color: theme.colors.fg, fontFamily: theme.fonts.display }, degrees(day.high)),
+        el('span', { color: theme.colors.muted, marginLeft: Math.round(small / 3) }, degrees(day.low)),
       ),
-      badge,
     );
+  const upper = top - dayHeight - rule - gap;
+  return [
+    labelLine(props),
+    currentBlock(props, { w: frame.content.w, h: upper }, small, gap, 0.3),
+    el('div', { display: 'flex', flexShrink: 0, height: rule, marginTop: Math.round(gap / 2), marginBottom: Math.round(gap / 2), backgroundColor: theme.colors.muted }),
+    el('div', { display: 'flex', flexDirection: 'row', flexShrink: 0, height: dayHeight }, ...days.map(column)),
+    badge,
+  ].filter((c) => c !== null);
+};
+
+/** A bar of `w` px for one day: a thin line for the range of all the rows, and a thick line from the low to the high of the day. */
+const rangeBar = (theme: Theme, w: number, h: number, scale: { low: number; high: number }, day: { low: number; high: number }): Child => {
+  const span = scale.high - scale.low || 1;
+  const xOf = (value: number): number => Math.round(((value - scale.low) / span) * (w - h) + h / 2);
+  const y = Math.round(h / 2);
+  return svg(
+    'svg',
+    { width: w, height: h, viewBox: `0 0 ${w} ${h}` },
+    svg('rect', { x: 0, y: y - 1, width: w, height: 2, fill: theme.colors.muted }),
+    svg('rect', { x: xOf(day.low) - Math.round(h / 2), y: 0, width: Math.max(h, xOf(day.high) - xOf(day.low) + h), height: h, fill: theme.colors.accent }),
+  );
+};
+
+const daysLayout = (props: LayoutProps): Child[] => {
+  const { weather, frame, theme, ctx, t, label, badge } = props;
+  const rows = [
+    ...(weather.today === undefined ? [] : [{ name: t.today, condition: weather.condition, isDay: weather.isDay, high: weather.today.high, low: weather.today.low }]),
+    ...(weather.days ?? []).map((day) => ({ name: fmt.weekdayOfDate(ctx, day.date), condition: day.condition, isDay: true, high: day.high, low: day.low })),
+  ];
+  const space = frame.content.h - (label !== '' ? frame.label * lineHeight : 0) - (badge !== null ? badgeHeight : 0);
+  const fit = Math.min(rows.length, Math.floor(space / 18));
+  if (rows.length < 2 || fit < 2 || frame.content.w < 150) return current(props);
+  const shown = rows.slice(0, fit);
+  const rowHeight = Math.floor(space / shown.length);
+  const small = Math.max(12, Math.min(Math.round(rowHeight * 0.5), Math.round(20 * frame.scale)));
+  const icon = Math.max(12, Math.min(rowHeight - 4, Math.round(small * 1.5)));
+  const nameWidth = Math.round(small * 3.4);
+  const tempWidth = Math.round(small * 2.2);
+  const barWidth = Math.max(24, frame.content.w - nameWidth - icon - 2 * tempWidth - 3 * Math.round(small / 2));
+  const scale = { low: Math.min(...shown.map((r) => r.low)), high: Math.max(...shown.map((r) => r.high)) };
+  const bar = Math.max(4, Math.round(small / 3));
+  const row = (r: (typeof shown)[number]): BoxElement =>
+    el(
+      'div',
+      { display: 'flex', flexDirection: 'row', alignItems: 'center', flexShrink: 0, height: rowHeight, fontSize: small, lineHeight, whiteSpace: 'nowrap' },
+      el('div', { display: 'flex', width: nameWidth, flexShrink: 0, color: theme.colors.fg, fontFamily: theme.fonts.display, overflow: 'hidden' }, r.name),
+      el('div', { display: 'flex', width: icon, height: icon, flexShrink: 0 }, conditionIcon(r.condition, r.isDay, icon, theme)),
+      el('div', { display: 'flex', width: tempWidth, flexShrink: 0, justifyContent: 'flex-end', color: theme.colors.muted }, degrees(r.low)),
+      el('div', { display: 'flex', flexShrink: 0, marginLeft: Math.round(small / 2), marginRight: Math.round(small / 2) }, rangeBar(theme, barWidth, bar, scale, r)),
+      el('div', { display: 'flex', width: tempWidth, flexShrink: 0, color: theme.colors.fg, fontFamily: theme.fonts.display }, degrees(r.high)),
+    );
+  return [labelLine(props), el('div', { display: 'flex', flexDirection: 'column', flexGrow: 1 }, ...shown.map(row)), badge].filter((c) => c !== null);
+};
+
+const layoutRenderers: Record<LayoutName, (props: LayoutProps) => Child[]> = { current, forecast, days: daysLayout };
+
+export default defineWidget({
+  id: 'weather',
+  version: 1,
+  name: { es: texts.es.name, en: texts.en.name },
+  data: { weather: slot(weatherCurrent) },
+  config,
+  size: { min: { w: 160, h: 90 }, default: { w: 320, h: 160 }, max: { w: 800, h: 480 } },
+  // Open-Meteo gives current values of 15 min; RFP §6.3 proposes 15–30 min for the weather.
+  freshness: { maxAgeMs: 30 * 60_000 },
+  render: ({ data, config, size, theme: profileTheme, ctx }) => {
+    const state = data.weather;
+    const frame = tileFrame({ frame: config.frame, size, theme: profileTheme });
+    const theme = frame.theme;
+    const props: LayoutProps = {
+      weather: state.value,
+      config,
+      frame,
+      theme,
+      ctx,
+      t: texts[languageOf(ctx)],
+      label: config.label.trim(),
+      badge: StaleBadge({ state, theme, ctx }),
+    };
+    const card = el('div', frame.style, frame.rule === null ? null : el('div', frame.rule), ...layoutRenderers[config.layout](props));
+    return frame.outer === null ? card : el('div', frame.outer, card);
   },
 });
