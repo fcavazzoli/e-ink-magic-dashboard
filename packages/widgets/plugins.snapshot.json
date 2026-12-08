@@ -1,9 +1,11 @@
 {
   "widgets": [
+    { "id": "calendar", "version": 1 },
     { "id": "clock", "version": 1 },
     { "id": "device-status", "version": 1 },
     { "id": "fear-greed", "version": 1 },
     { "id": "price", "version": 1 },
+    { "id": "rain", "version": 1 },
     { "id": "watchlist", "version": 1 },
     { "id": "weather", "version": 1 },
     { "id": "welcome", "version": 1 }

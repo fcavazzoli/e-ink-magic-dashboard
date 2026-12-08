@@ -56,11 +56,13 @@ const timeTextOf = ({ time, synced, config, ctx }: LayoutProps): string => (sync
 
 const classic = (props: LayoutProps): Child[] => {
   const { time, synced, config, frame, theme, ctx, badge } = props;
-  const showDate = config.showDate && synced;
   const timeText = timeTextOf(props);
   const small = Math.max(12, Math.round(18 * frame.scale));
-  const used = (showDate ? (frame.label + small) * lineHeight : 0) + (badge !== null ? badgeHeight : 0);
-  const size = fitText(timeText, frame.content.w, frame.content.h - used);
+  const room = frame.content.h - (badge !== null ? badgeHeight : 0);
+  // In a small tile the weekday and the date go first, so the time stays readable.
+  const withDate = fitText(timeText, frame.content.w, room - (frame.label + small) * lineHeight);
+  const showDate = config.showDate && synced && withDate >= small * 1.5;
+  const size = showDate ? withDate : fitText(timeText, frame.content.w, room);
   const smallLine = { display: 'flex', fontSize: small, lineHeight, color: theme.colors.muted, ...ellipsis } as const;
   return [
     showDate ? el('div', { ...smallLine, fontSize: frame.label, fontFamily: theme.fonts.display, color: theme.colors.fg }, fmt.weekday(ctx, time)) : null,
@@ -87,10 +89,12 @@ const dateLine = ({ time, ctx, theme, frame }: LayoutProps, size: number): BoxEl
 
 const minimal = (props: LayoutProps): Child[] => {
   const { synced, config, frame, theme, badge } = props;
-  const showDate = config.showDate && synced;
   const small = Math.max(12, Math.round(16 * frame.chrome));
   const timeText = timeTextOf(props);
-  const size = fitText(timeText, frame.content.w, frame.content.h - (showDate ? small * lineHeight : 0) - (badge !== null ? badgeHeight : 0));
+  const room = frame.content.h - (badge !== null ? badgeHeight : 0);
+  const withDate = fitText(timeText, frame.content.w, room - small * lineHeight);
+  const showDate = config.showDate && synced && withDate >= small * 1.5;
+  const size = showDate ? withDate : fitText(timeText, frame.content.w, room);
   return [
     centered(
       el('div', { display: 'flex', fontFamily: theme.fonts.display, fontSize: size, lineHeight: 1.05, color: theme.colors.fg, whiteSpace: 'nowrap' }, timeText),
@@ -175,7 +179,6 @@ const segmentDigits = (text: string, h: number, color: string): SvgElement => {
 
 const digital = (props: LayoutProps): Child[] => {
   const { time, synced, config, frame, theme, ctx, badge } = props;
-  const showDate = config.showDate && synced;
   const parts = synced ? fmt.clockParts(ctx, time, { hourCycle: hourCycles[config.hourCycle] }) : null;
   // 24-hour form with a leading zero ("09:05"); 12-hour form with a blank ("9:05").
   const hour = parts === null ? '--' : parts.dayPeriod === null ? String(parts.hour).padStart(2, '0') : String(parts.hour).padStart(2, ' ');
@@ -183,8 +186,12 @@ const digital = (props: LayoutProps): Child[] => {
   const small = Math.max(12, Math.round(16 * frame.chrome));
   const period = parts?.dayPeriod ?? null;
   const periodWidth = period === null ? 0 : Math.ceil([...period].length * small * charWidthEm) + Math.round(small / 2);
-  const height = frame.content.h - (showDate ? small * lineHeight * 1.5 : 0) - (badge !== null ? badgeHeight : 0);
-  const h = Math.max(12, Math.floor(Math.min(height * 0.9, (frame.content.w - periodWidth) / segmentWidth(text, 1))));
+  const room = frame.content.h - (badge !== null ? badgeHeight : 0);
+  const digitsFor = (height: number): number => Math.max(12, Math.floor(Math.min(height * 0.9, (frame.content.w - periodWidth) / segmentWidth(text, 1))));
+  // In a small tile the date goes first, so the digits stay readable.
+  const withDate = digitsFor(room - small * lineHeight * 1.5);
+  const showDate = config.showDate && synced && withDate >= small * 1.5;
+  const h = showDate ? withDate : digitsFor(room);
   return [
     centered(
       el(
@@ -265,14 +272,26 @@ const calendar = (props: LayoutProps): Child[] => {
   const small = Math.max(12, Math.round(16 * frame.scale));
   const label = Math.max(12, Math.round(18 * frame.scale));
   const dayText = synced ? String(fmt.dayOfMonth(ctx, time)) : '--';
-  const lines = (label + small * 2) * lineHeight + (badge !== null ? badgeHeight : 0);
-  const size = Math.min(fitText(dayText, frame.content.w, frame.content.h - lines), Math.round(frame.content.h * 0.62));
+  const room = frame.content.h - (badge !== null ? badgeHeight : 0);
+  const sizeWith = (lines: number): number => Math.min(fitText(dayText, frame.content.w, room - lines * lineHeight), Math.round(room * 0.62));
+  // A small tile leaves out the month, then the time, then the weekday, before the day gets small.
+  const full = sizeWith(label + small * 2);
+  const noMonth = sizeWith(label + small);
+  const noTime = sizeWith(label);
+  const showMonth = synced && full >= small * 1.5;
+  const showTime = showMonth || noMonth >= small * 1.5;
+  const showWeekday = showTime || noTime >= small * 1.5;
+  const size = showMonth ? full : showTime ? noMonth : showWeekday ? noTime : sizeWith(0);
+  // The time is the second line when the month is left out (a short tile reads the time first).
+  const timeLine = el('div', { display: 'flex', fontSize: small, lineHeight, color: theme.colors.muted, whiteSpace: 'nowrap' }, timeTextOf(props));
   return [
-    el('div', { display: 'flex', fontSize: label, lineHeight, fontFamily: theme.fonts.display, color: theme.colors.accent, ...ellipsis }, synced ? fmt.weekday(ctx, time) : UNSYNCED_TIME_TEXT),
+    showWeekday
+      ? el('div', { display: 'flex', fontSize: label, lineHeight, fontFamily: theme.fonts.display, color: theme.colors.accent, ...ellipsis }, synced ? fmt.weekday(ctx, time) : UNSYNCED_TIME_TEXT)
+      : null,
     el('div', { display: 'flex', fontSize: size, lineHeight: 1.05, fontFamily: theme.fonts.display, color: theme.colors.fg, whiteSpace: 'nowrap' }, dayText),
-    synced ? el('div', { display: 'flex', fontSize: small, lineHeight, color: theme.colors.fg, ...ellipsis }, fmt.month(ctx, time)) : null,
+    showMonth ? el('div', { display: 'flex', fontSize: small, lineHeight, color: theme.colors.fg, ...ellipsis }, fmt.month(ctx, time)) : null,
     el('div', { display: 'flex', flexGrow: 1 }),
-    el('div', { display: 'flex', fontSize: small, lineHeight, color: theme.colors.muted, whiteSpace: 'nowrap' }, timeTextOf(props)),
+    showTime ? timeLine : null,
     badge,
   ].filter((c) => c !== null);
 };
@@ -285,7 +304,7 @@ export default defineWidget({
   name: { es: 'Reloj', en: 'Clock' },
   data: { main: slot(timeClock) },
   config,
-  size: { min: { w: 160, h: 90 }, default: { w: 320, h: 160 }, max: { w: 800, h: 480 } },
+  size: { min: { w: 100, h: 60 }, default: { w: 320, h: 160 }, max: { w: 800, h: 480 } },
   // 3 min [PROPOSED, ADR-0018]: the scheduler requests the key each 60 s on the HAT (E)
   // (max(60 s, 180 s − 210 s)) and each 150 s with the file profile (180 s − 30 s). A value is
   // stale only after some failed requests, so a stale badge does not cost an extra refresh.

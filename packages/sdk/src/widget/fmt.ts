@@ -139,4 +139,37 @@ const weekdayOfDate = (ctx: Ctx, localDate: string, style: 'long' | 'short' = 's
   return toFontSubset(new Intl.DateTimeFormat(ctx.locale, { weekday: style, timeZone: 'UTC', numberingSystem: latn }).format(date));
 };
 
-export const fmt = { price, percent, time, date, weekday, weekdayOfDate, clockParts, dayOfMonth, month } as const;
+/**
+ * The local date of an ISO time in `ctx.timeZone`, as `YYYY-MM-DD` [PROPOSED, ADR-0027]. A widget
+ * computes the days of a calendar from it with whole-number arithmetic (no `Date`), and writes
+ * their names with `weekdayOfDate` and `monthOfDate`.
+ */
+const localDate = (ctx: Ctx, iso: string): string => {
+  const parts = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: ctx.timeZone, numberingSystem: latn }).formatToParts(parseIso(iso));
+  const partOf = (type: Intl.DateTimeFormatPartTypes): string => parts.find((part) => part.type === type)?.value ?? '';
+  return `${partOf('year').padStart(4, '0')}-${partOf('month')}-${partOf('day')}`;
+};
+
+/**
+ * The name of the month of a local date (`YYYY-MM-DD`), long ("December") or short ("Dec"), and
+ * with the year in the form of the locale ("December 2026", "diciembre de 2026") when `withYear`
+ * is true [PROPOSED, ADR-0027]. A local date has no time zone: it does not move with `ctx.timeZone`.
+ */
+const monthOfDate = (ctx: Ctx, localDate: string, options: { style?: 'long' | 'short'; withYear?: boolean } = {}): string => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(localDate)) throw new RangeError(`fmt: not a local date (YYYY-MM-DD): ${localDate}`);
+  const date = parseIso(`${localDate}T12:00:00Z`);
+  return toFontSubset(
+    new Intl.DateTimeFormat(ctx.locale, { month: options.style ?? 'long', ...(options.withYear === true ? { year: 'numeric' } : {}), timeZone: 'UTC', numberingSystem: latn }).format(date),
+  );
+};
+
+/**
+ * A number in the form of the locale with exactly `fractionDigits` decimals (default 0)
+ * [PROPOSED, ADR-0027], for an amount with a unit that is not a currency ("3.2", "3,2").
+ */
+const number = (ctx: Ctx, n: number, options: { fractionDigits?: number } = {}): string =>
+  toFontSubset(
+    new Intl.NumberFormat(ctx.locale, { minimumFractionDigits: options.fractionDigits ?? 0, maximumFractionDigits: options.fractionDigits ?? 0, numberingSystem: latn }).format(n),
+  );
+
+export const fmt = { price, percent, number, time, date, weekday, weekdayOfDate, clockParts, dayOfMonth, month, localDate, monthOfDate } as const;

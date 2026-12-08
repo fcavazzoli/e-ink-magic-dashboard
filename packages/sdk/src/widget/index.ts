@@ -26,3 +26,5 @@ export type { FrameStyle, TileFrame } from './frame.js';
 export { renderWidget, withUnsyncedIndicator } from './render.js';
 export { toSlotState } from './slot-state.js';
 export { ErrorTile, LoadingTile, NotAvailableTile, StaleBadge, UnboundTile, UnsyncedIndicator } from './tiles.js';
+export { HEAVY, PrecipitationChart, hourLabel } from './precipitation.js';
+export type { PrecipitationHour } from './precipitation.js';

@@ -1,5 +1,5 @@
 import { weatherCurrent } from '@magicdashboard/capabilities';
-import { StaleBadge, defineWidget, fmt, frameConfig, slot, tileFrame, z, type Size, type TileFrame } from '@magicdashboard/sdk/widget';
+import { PrecipitationChart, StaleBadge, defineWidget, fmt, frameConfig, slot, tileFrame, z, type Size, type TileFrame } from '@magicdashboard/sdk/widget';
 import type { Ctx, Theme } from '@magicdashboard/types';
 import { el, svg, type BoxElement, type Child } from './element.js';
 import { conditionIcon } from './icon.js';
@@ -13,7 +13,11 @@ import { conditionIcon } from './icon.js';
 //   days (at most 3): the short weekday, the icon, the high and the low.
 // - `days`: one row for today and one for each next day: the weekday, the icon, the low, a bar
 //   from the low to the high on the scale of all the rows, and the high.
-// A layout that needs `days` (or does not fit) falls back to `current`. The border comes from
+// - `overview` [PROPOSED, ADR-0027]: the current weather on top, then the chance of rain of the
+//   next 24 hours (`PrecipitationChart` of the SDK, from the `hours` of the data), then the next
+//   3 days. A tile that is too low leaves out the days, then the rain.
+// A layout that needs `days` (or does not fit) falls back to `current`; `overview` without
+// `hours` falls back to `forecast`. The border comes from
 // `frame`. `StaleBadge` when the data is stale. Temperatures are rounded to whole degrees. The
 // widget does not know the provider, so it shows no vendor name.
 
@@ -27,6 +31,8 @@ const texts = {
     high: 'Máx',
     low: 'Mín',
     today: 'Hoy',
+    rainLong: (chance: number) => `Lluvia, próximas 24 h · hasta ${chance}%`,
+    rainShort: (chance: number) => `Lluvia · ${chance}%`,
     conditions: {
       clear: 'Despejado',
       'partly-cloudy': 'Parcialmente nublado',
@@ -44,6 +50,8 @@ const texts = {
     high: 'H',
     low: 'L',
     today: 'Today',
+    rainLong: (chance: number) => `Rain, next 24 h · up to ${chance}%`,
+    rainShort: (chance: number) => `Rain · ${chance}%`,
     conditions: {
       clear: 'Clear',
       'partly-cloudy': 'Partly cloudy',
@@ -56,7 +64,10 @@ const texts = {
       thunderstorm: 'Thunderstorm',
     },
   },
-} as const satisfies Record<Language, { name: string; high: string; low: string; today: string; conditions: Record<Condition, string> }>;
+} as const satisfies Record<
+  Language,
+  { name: string; high: string; low: string; today: string; rainLong: (chance: number) => string; rainShort: (chance: number) => string; conditions: Record<Condition, string> }
+>;
 type Texts = (typeof texts)[Language];
 
 /** Spanish for an `es` locale, English for any other locale (the rule of the SDK texts, ADR-0018). */
@@ -71,7 +82,7 @@ const lineHeight = 1.2;
 /** Height of the line of `StaleBadge` (12 px text). */
 const badgeHeight = 16;
 
-const layouts = ['current', 'forecast', 'days'] as const;
+const layouts = ['current', 'forecast', 'days', 'overview'] as const;
 type LayoutName = (typeof layouts)[number];
 
 const config = z.object({
@@ -79,7 +90,10 @@ const config = z.object({
   layout: z
     .enum(layouts)
     .default('current')
-    .meta({ title: 'Layout', description: 'Current: the weather now. Forecast: now and the next 3 days. Days: one row for each day.' }),
+    .meta({
+      title: 'Layout',
+      description: 'Current: the weather now. Forecast: now and the next 3 days. Days: one row for each day. Overview: now, the chance of rain of the next 24 hours and the next 3 days.',
+    }),
   frame: frameConfig,
 });
 type Config = z.output<typeof config>;
@@ -201,29 +215,34 @@ const forecast = (props: LayoutProps): Child[] => {
   return current(props);
 };
 
+type Day = NonNullable<Weather['days']>[number];
+
+/** One column of a next day: the short weekday, the icon and the high and the low, in `height` px. */
+const dayColumn = ({ theme, ctx }: LayoutProps, day: Day, height: number, small: number): BoxElement => {
+  const icon = Math.max(16, Math.floor(height - small * lineHeight * 2 - 4));
+  return el(
+    'div',
+    { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGrow: 1, flexBasis: 0, minWidth: 0 },
+    el('div', { display: 'flex', flexShrink: 0, fontSize: small, lineHeight, color: theme.colors.muted, whiteSpace: 'nowrap' }, fmt.weekdayOfDate(ctx, day.date)),
+    el('div', { display: 'flex', flexShrink: 0, width: icon, height: icon }, conditionIcon(day.condition, true, icon, theme)),
+    el(
+      'div',
+      { display: 'flex', flexShrink: 0, fontSize: small, lineHeight, whiteSpace: 'nowrap' },
+      el('span', { color: theme.colors.fg, fontFamily: theme.fonts.display }, degrees(day.high)),
+      el('span', { color: theme.colors.muted, marginLeft: Math.round(small / 3) }, degrees(day.low)),
+    ),
+  );
+};
+
 /** The forecast with the text size `small`, or null when the weather now and the days do not both fit. */
-const forecastAt = (props: LayoutProps, days: NonNullable<Weather['days']>, small: number, top: number, rule: number, gap: number): Child[] | null => {
-  const { frame, theme, ctx, badge } = props;
+const forecastAt = (props: LayoutProps, days: Day[], small: number, top: number, rule: number, gap: number): Child[] | null => {
+  const { frame, theme, badge } = props;
   // A day needs a weekday, an icon of at least 16 px and a line of temperatures.
   const minDay = Math.ceil(small * lineHeight * 2 + 16 + 4);
   const fullDay = Math.round(small * lineHeight * 2 + Math.max(20, small * 2));
   // The weather now needs at least its temperature in 1.5 × `small`; the condition and the range show when they fit.
   const minNow = Math.ceil(small * 1.5 * lineHeight);
-  const column = (day: NonNullable<Weather['days']>[number], height: number): BoxElement => {
-    const icon = Math.max(16, Math.floor(height - small * lineHeight * 2 - 4));
-    return el(
-      'div',
-      { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGrow: 1, flexBasis: 0, minWidth: 0 },
-      el('div', { display: 'flex', flexShrink: 0, fontSize: small, lineHeight, color: theme.colors.muted, whiteSpace: 'nowrap' }, fmt.weekdayOfDate(ctx, day.date)),
-      el('div', { display: 'flex', flexShrink: 0, width: icon, height: icon }, conditionIcon(day.condition, true, icon, theme)),
-      el(
-        'div',
-        { display: 'flex', flexShrink: 0, fontSize: small, lineHeight, whiteSpace: 'nowrap' },
-        el('span', { color: theme.colors.fg, fontFamily: theme.fonts.display }, degrees(day.high)),
-        el('span', { color: theme.colors.muted, marginLeft: Math.round(small / 3) }, degrees(day.low)),
-      ),
-    );
-  };
+  const column = (day: Day, height: number): BoxElement => dayColumn(props, day, height, small);
   // The temperatures of a day: "28° 19°" in `small`, as wide as 8 characters.
   const dayWidth = 8 * charWidthEm * small;
 
@@ -308,7 +327,66 @@ const daysLayout = (props: LayoutProps): Child[] => {
   return [labelLine(props), el('div', { display: 'flex', flexDirection: 'column', flexGrow: 1 }, ...shown.map(row)), badge].filter((c) => c !== null);
 };
 
-const layoutRenderers: Record<LayoutName, (props: LayoutProps) => Child[]> = { current, forecast, days: daysLayout };
+type Hour = NonNullable<Weather['hours']>[number];
+
+/** The hours from the current hour of the device (the hour that contains `ctx.now`), at most 24. */
+const nextHours = (hours: readonly Hour[], ctx: Ctx): Hour[] => {
+  // ISO 8601 UTC texts sort as their times: the hour of `now` is its first 13 characters ("2026-12-04T12").
+  const hourOfNow = ctx.now?.toISOString().slice(0, 13);
+  const from = hourOfNow === undefined ? 0 : hours.findIndex((hour) => hour.time.slice(0, 13) >= hourOfNow);
+  return from < 0 ? [] : hours.slice(from, from + 24);
+};
+
+/**
+ * The overview: the weather now, the chance of rain of the next 24 hours and the next 3 days,
+ * stacked. A tile that is too low leaves out the days, then the rain (the `forecast` layout).
+ */
+const overview = (props: LayoutProps): Child[] => {
+  const { weather, frame, theme, ctx, t, label, badge } = props;
+  const hours = nextHours(weather.hours ?? [], ctx);
+  if (hours.length === 0 || frame.content.w < 200) return forecast(props);
+  const days = (weather.days ?? []).slice(0, 3);
+  const small = Math.max(12, Math.round(15 * frame.chrome));
+  const gap = Math.max(6, Math.round(12 * frame.chrome));
+  const top = frame.content.h - (label !== '' ? frame.label * lineHeight : 0) - (badge !== null ? badgeHeight : 0);
+  const minNow = Math.ceil(small * 1.5 * lineHeight) + 8;
+  const highest = Math.round(Math.max(0, ...hours.map((hour) => hour.precipitationProbability ?? ((hour.precipitation ?? 0) > 0 ? 100 : 0))));
+  const rainText = [t.rainLong(highest), t.rainShort(highest)].find((text) => [...text].length * 0.6 * small <= frame.content.w) ?? t.rainShort(highest);
+  const chartOf = (room: number): number => Math.max(28, Math.min(Math.round(room * 0.3), Math.round(90 * frame.chrome)));
+  const rainBlock = (height: number): Child[] => [
+    el('div', { display: 'flex', flexShrink: 0, fontSize: small, lineHeight, color: theme.colors.fg, whiteSpace: 'nowrap', marginTop: Math.round(gap / 2) }, rainText),
+    PrecipitationChart({ hours, width: frame.content.w, height, theme, ctx, units: weather.units }),
+  ];
+  const rainHeight = (chart: number): number => Math.ceil(small * lineHeight) + Math.round(gap / 2) + chart;
+  const rule = (): BoxElement =>
+    el('div', { display: 'flex', flexShrink: 0, height: 1, marginTop: Math.round(gap / 2), marginBottom: Math.round(gap / 2), backgroundColor: theme.colors.muted });
+
+  // With the days: a row of the same height as in `forecast` (`fullDay`), down to its minimum.
+  const fullDay = Math.round(small * lineHeight * 2 + Math.max(20, small * 2));
+  const minDay = Math.ceil(small * lineHeight * 2 + 16 + 4);
+  if (days.length > 0) {
+    const chart = chartOf(top);
+    const dayHeight = Math.max(minDay, Math.min(fullDay, Math.round(top * 0.28)));
+    const now = top - rainHeight(chart) - gap - 1 - dayHeight;
+    if (now >= minNow) {
+      return [
+        labelLine(props),
+        currentBlock(props, { w: frame.content.w, h: now }, small, gap, 0.3),
+        ...rainBlock(chart),
+        rule(),
+        el('div', { display: 'flex', flexDirection: 'row', flexShrink: 0, height: dayHeight }, ...days.map((day) => dayColumn(props, day, dayHeight, small))),
+        badge,
+      ].filter((c) => c !== null);
+    }
+  }
+  // Without the days.
+  const chart = chartOf(top);
+  const now = top - rainHeight(chart);
+  if (now >= minNow) return [labelLine(props), currentBlock(props, { w: frame.content.w, h: now }, small, gap, 0.3), ...rainBlock(chart), badge].filter((c) => c !== null);
+  return forecast(props);
+};
+
+const layoutRenderers: Record<LayoutName, (props: LayoutProps) => Child[]> = { current, forecast, days: daysLayout, overview };
 
 export default defineWidget({
   id: 'weather',

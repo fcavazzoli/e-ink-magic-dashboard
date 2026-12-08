@@ -19,6 +19,10 @@ const CURRENT = ['temperature_2m', 'apparent_temperature', 'relative_humidity_2m
 const DAILY = ['temperature_2m_max', 'temperature_2m_min', 'weather_code'] as const;
 /** Today and the next 3 days [PROPOSED, ADR-0024]: index 0 is today, 1 to 3 go to `days`. */
 export const FORECAST_DAYS = 4;
+/** The hourly variables of the request [PROPOSED, ADR-0027]: the chance and the amount of precipitation. */
+const HOURLY = ['precipitation_probability', 'precipitation'] as const;
+/** The next 24 hours from the current hour go to `hours` [PROPOSED, ADR-0027]. */
+export const FORECAST_HOURS = 24;
 
 type Condition = z.output<typeof weatherCurrent.data>['condition'];
 
@@ -61,8 +65,8 @@ export const conditionOfCode: Readonly<Record<number, Condition>> = {
 
 /** The request parameters of each unit system, and the temperature unit that the response must give. */
 const unitParams = {
-  metric: { temperature_unit: 'celsius', wind_speed_unit: 'kmh', temperatureUnit: '°C' },
-  imperial: { temperature_unit: 'fahrenheit', wind_speed_unit: 'mph', temperatureUnit: '°F' },
+  metric: { temperature_unit: 'celsius', wind_speed_unit: 'kmh', precipitation_unit: 'mm', temperatureUnit: '°C', precipitationUnit: 'mm' },
+  imperial: { temperature_unit: 'fahrenheit', wind_speed_unit: 'mph', precipitation_unit: 'inch', temperatureUnit: '°F', precipitationUnit: 'inch' },
 } as const;
 
 /** A value that Open-Meteo can give as `null` when the model has no value. */
@@ -70,6 +74,7 @@ const maybeNumber = z.number().nullable().optional();
 
 /** The part of the response that the provider reads (observed with `pnpm record open-meteo`, 2026-12-07). */
 const responseSchema = z.object({
+  utc_offset_seconds: z.number().int().optional(),
   current_units: z.object({ temperature_2m: z.string() }),
   current: z.object({
     temperature_2m: z.number(),
@@ -86,6 +91,14 @@ const responseSchema = z.object({
       temperature_2m_max: z.array(z.number().nullable()),
       temperature_2m_min: z.array(z.number().nullable()),
       weather_code: z.array(z.number().int().nullable()).optional(),
+    })
+    .optional(),
+  hourly_units: z.object({ precipitation: z.string().optional() }).optional(),
+  hourly: z
+    .object({
+      time: z.array(z.string()),
+      precipitation_probability: z.array(z.number().nullable()).optional(),
+      precipitation: z.array(z.number().nullable()).optional(),
     })
     .optional(),
 });
@@ -141,6 +154,36 @@ const daysOf = (forecast: Forecast): Day[] => {
   return days;
 };
 
+type Hour = { time: string; precipitationProbability?: number; precipitation?: number };
+
+/**
+ * The next hours, in order. Open-Meteo writes the time of an hour as the local time of the place
+ * (`timezone=auto`, for example `2026-12-07T15:00`); the UTC time is that time minus
+ * `utc_offset_seconds`. An hour with neither value, or a time that is not valid, stops the list:
+ * the list never has a gap. A precipitation in a different unit than the query → `schema`.
+ */
+const hoursOf = (forecast: Forecast, precipitationUnit: string): Hour[] => {
+  const { hourly, hourly_units: units, utc_offset_seconds: offset } = forecast;
+  if (hourly === undefined || offset === undefined) return [];
+  if (hourly.precipitation !== undefined && units?.precipitation !== precipitationUnit) {
+    throw new ProviderError('schema', 'The precipitation is not in the requested unit.');
+  }
+  const hours: Hour[] = [];
+  for (let index = 0; index < hourly.time.length && hours.length < FORECAST_HOURS; index++) {
+    const local = hourly.time[index] ?? '';
+    const ms = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) ? Date.parse(`${local}:00Z`) : Number.NaN;
+    const probability = present(hourly.precipitation_probability?.[index]);
+    const amount = present(hourly.precipitation?.[index]);
+    if (Number.isNaN(ms) || (probability === undefined && amount === undefined)) break;
+    hours.push({
+      time: new Date(ms - offset * 1000).toISOString(),
+      ...(probability === undefined ? {} : { precipitationProbability: Math.min(100, Math.max(0, probability)) }),
+      ...(amount === undefined ? {} : { precipitation: Math.max(0, amount) }),
+    });
+  }
+  return hours;
+};
+
 export default defineProvider(manifest, {
   fetch: {
     [weatherCurrent.id]: fetcher(weatherCurrent, async ({ query, http }) => {
@@ -151,11 +194,15 @@ export default defineProvider(manifest, {
           longitude: query.longitude,
           current: CURRENT.join(','),
           daily: DAILY.join(','),
+          hourly: HOURLY.join(','),
           temperature_unit: units.temperature_unit,
           wind_speed_unit: units.wind_speed_unit,
+          precipitation_unit: units.precipitation_unit,
           // `auto`: the time zone of the place, so index 0 of `daily` is today at the place.
           timezone: 'auto',
           forecast_days: FORECAST_DAYS,
+          // The hourly values start at the current hour of the place.
+          forecast_hours: FORECAST_HOURS,
         },
       });
       const forecast = await forecastOf(response);
@@ -172,6 +219,7 @@ export default defineProvider(manifest, {
       const windSpeed = present(current.wind_speed_10m);
       const today = todayOf(forecast, units.temperatureUnit);
       const days = daysOf(forecast);
+      const hours = hoursOf(forecast, units.precipitationUnit);
       return {
         temperature: current.temperature_2m,
         ...(apparentTemperature === undefined ? {} : { apparentTemperature }),
@@ -181,6 +229,7 @@ export default defineProvider(manifest, {
         ...(windSpeed === undefined ? {} : { windSpeed }),
         ...(today === undefined ? {} : { today }),
         ...(days.length === 0 ? {} : { days }),
+        ...(hours.length === 0 ? {} : { hours }),
         units: query.units,
       };
     }),

@@ -79,7 +79,7 @@ describe('fmt', () => {
   });
 
   it('has no relativeTime', () => {
-    expect(Object.keys(fmt).sort()).toEqual(['clockParts', 'date', 'dayOfMonth', 'month', 'percent', 'price', 'time', 'weekday', 'weekdayOfDate']);
+    expect(Object.keys(fmt).sort()).toEqual(['clockParts', 'date', 'dayOfMonth', 'localDate', 'month', 'monthOfDate', 'number', 'percent', 'price', 'time', 'weekday', 'weekdayOfDate']);
   });
 
   it('rejects a text that is not an ISO date', () => {
@@ -116,5 +116,24 @@ describe('fmt', () => {
     expect(fmt.dayOfMonth(us, '2026-01-01T02:00:00Z')).toBe(31);
     expect(fmt.month(us, '2026-01-01T02:00:00Z')).toBe('December');
     expect(fmt.month(ar, '2026-01-01T12:00:00Z', 'short')).toMatch(/^ene/);
+  });
+
+  it('writes a number with the decimals of the call in the form of the locale', () => {
+    expect(fmt.number(ctx('en-US'), 3.24, { fractionDigits: 1 })).toBe('3.2');
+    expect(fmt.number(ar, 3.24, { fractionDigits: 1 })).toBe('3,2');
+    expect(fmt.number(ctx('en-US'), 8)).toBe('8');
+  });
+
+  it('gives the local date of a time in ctx.timeZone: 01:30 UTC on Jan 1 is still Dec 31 in Buenos Aires', () => {
+    expect(fmt.localDate(ctx('en-US', 'UTC'), '2026-01-01T01:30:00Z')).toBe('2026-01-01');
+    expect(fmt.localDate(us, '2026-01-01T01:30:00Z')).toBe('2025-12-31');
+  });
+
+  it('writes the month of a local date with the year in the form of the locale, and the same text in each time zone', () => {
+    expect(fmt.monthOfDate(ctx('en-US'), '2026-12-09', { withYear: true })).toBe('December 2026');
+    expect(fmt.monthOfDate(ar, '2026-12-09', { withYear: true })).toBe('diciembre de 2026');
+    expect(fmt.monthOfDate(ctx('en-US', 'Pacific/Kiritimati'), '2026-12-01')).toBe('December');
+    expect(fmt.monthOfDate(ctx('en-US'), '2026-12-01', { style: 'short' })).toBe('Dec');
+    expect(inFontSubset(fmt.monthOfDate(ar, '2026-09-01', { withYear: true }))).toBe(true);
   });
 });

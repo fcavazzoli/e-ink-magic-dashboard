@@ -90,6 +90,7 @@ describe('weather with the widget kit', () => {
       extraCases: [
         { name: 'forecast', data: { weather: okSlot(examples.full) }, config: { layout: 'forecast', label: 'Buenos Aires' }, size: widget.size.default, ctx: ctxAt() },
         { name: 'days-outline', data: { weather: okSlot(examples.full) }, config: { layout: 'days', frame: 'outline' }, size: { w: 320, h: 240 }, ctx: ctxAt() },
+        { name: 'overview', data: { weather: okSlot(examples.full) }, config: { layout: 'overview', label: 'Buenos Aires' }, size: { w: 400, h: 360 }, ctx: ctxAt() },
       ],
     });
     expect(report.problems).toEqual([]);
@@ -98,7 +99,7 @@ describe('weather with the widget kit', () => {
 
 describe('weather layouts and frames (ADR-0024)', () => {
   const frames = ['rule', 'outline', 'rounded', 'inverted', 'none'] as const;
-  const layouts = ['current', 'forecast', 'days'] as const;
+  const layouts = ['current', 'forecast', 'days', 'overview'] as const;
 
   it.each(layouts.flatMap((layout) => frames.map((frame) => ({ layout, frame }))))(
     '$layout in the $frame frame draws each example, size and state without a failure, a missing glyph or a color outside the theme',
@@ -128,5 +129,23 @@ describe('weather layouts and frames (ADR-0024)', () => {
     const shown = await kit.render(widget, { data, config: { layout }, size: { w: 320, h: 240 } });
     const current = await kit.render(widget, { data, size: { w: 320, h: 240 } });
     expect(shown.tile.rgba).toEqual(current.tile.rgba);
+  });
+
+  it('overview: shows the place, the weather now, the chance of rain of the next 24 hours and the next 3 days', async () => {
+    const kit = await createWidgetKit();
+    const { texts, tree } = await kit.render(widget, { data: { weather: okSlot(examples.full) }, config: { layout: 'overview', label: 'Buenos Aires' }, size: { w: 400, h: 360 }, ctx: ctxAt() });
+    expect(texts).toEqual(expect.arrayContaining(['Buenos Aires', '21°C', 'Partly cloudy', 'Rain, next 24 h · up to 85%', 'Sat', 'Sun', 'Mon']));
+    expect(JSON.stringify(tree)).toContain(`"backgroundColor":"${kit.theme.colors.accent}"`);
+  });
+
+  it('overview: a low tile leaves out the days and keeps the rain; data without hours shows the forecast layout', async () => {
+    const kit = await createWidgetKit();
+    const low = await kit.render(widget, { data: { weather: okSlot(examples.full) }, config: { layout: 'overview' }, size: { w: 400, h: 200 }, ctx: ctxAt() });
+    expect(low.texts.join(' ')).toContain('85%');
+    expect(low.texts).not.toContain('Sat');
+    const data = { weather: okSlot({ ...examples.full, hours: undefined }) };
+    const noHours = await kit.render(widget, { data, config: { layout: 'overview' }, size: { w: 320, h: 240 }, ctx: ctxAt() });
+    const asForecast = await kit.render(widget, { data, config: { layout: 'forecast' }, size: { w: 320, h: 240 }, ctx: ctxAt() });
+    expect(noHours.tile.rgba).toEqual(asForecast.tile.rgba);
   });
 });

@@ -215,3 +215,43 @@ describe('open-meteo errors', () => {
     expect(urls).toEqual([]);
   });
 });
+
+describe('open-meteo hours [PROPOSED, ADR-0027]', () => {
+  const withHours = (hourly: unknown, unit = 'mm', offset: number | null = -10_800) => ({
+    ...forecast(),
+    ...(offset === null ? {} : { utc_offset_seconds: offset }),
+    hourly_units: { time: 'iso8601', precipitation_probability: '%', precipitation: unit },
+    hourly,
+  });
+
+  it('gives the next hours in UTC: the local time of the place minus its UTC offset', async () => {
+    const hourly = { time: ['2026-12-07T23:00', '2026-12-08T00:00'], precipitation_probability: [20, 85], precipitation: [0, 2.4] };
+    const result = await run(stubClient(withHours(hourly)).client);
+    expect(result).toMatchObject({
+      ok: true,
+      data: {
+        hours: [
+          { time: '2026-12-08T02:00:00.000Z', precipitationProbability: 20, precipitation: 0 },
+          { time: '2026-12-08T03:00:00.000Z', precipitationProbability: 85, precipitation: 2.4 },
+        ],
+      },
+    });
+  });
+
+  it('requests the hours in the unit of the query and refuses a precipitation in another unit', async () => {
+    const hourly = { time: ['2026-12-07T23:00'], precipitation_probability: [20], precipitation: [0.1] };
+    const { client, urls } = stubClient(withHours(hourly, 'mm'));
+    await run(client);
+    expect(urls[0]?.query).toMatchObject({ hourly: 'precipitation_probability,precipitation', precipitation_unit: 'mm', forecast_hours: 24 });
+    const imperial = await run(stubClient(withHours(hourly, 'mm')).client, { latitude: 40.71, longitude: -74.01, units: 'imperial' });
+    expect(imperial).toEqual({ ok: false, error: { code: 'schema', message: expect.any(String) } });
+  });
+
+  it('stops the hours at an hour with no value, and gives no hours without the UTC offset', async () => {
+    const hourly = { time: ['2026-12-07T23:00', '2026-12-08T00:00', '2026-12-08T01:00'], precipitation_probability: [20, null, 40], precipitation: [0, null, 1] };
+    const gap = await run(stubClient(withHours(hourly)).client);
+    expect(gap.ok && gap.data.hours).toHaveLength(1);
+    const noOffset = await run(stubClient(withHours(hourly, 'mm', null)).client);
+    expect(noOffset.ok && noOffset.data.hours).toBeUndefined();
+  });
+});
