@@ -67,6 +67,8 @@ The description of `units` now also names the unit of the precipitation.
 
 The `open-meteo` provider requests `hourly=precipitation_probability,precipitation`, `precipitation_unit` (`mm` or `inch`) and `forecast_hours=24`. Open-Meteo writes an hour as the local time of the place; the UTC time is that time minus `utc_offset_seconds`. An hour with no value stops the list (no gaps). A precipitation in a different unit than the query → `schema`. The request is still one request; the recordings were made again on 2026-12-08.
 
+**Example hours at the current time** [Proposed, maintainer review]. The `full` example has fixed hours from 2026-12-04T12:00Z. A widget shows only the hours from the current hour, so on a later day the example gave no hours: "No hourly forecast" in `rain`, and the `forecast` layout in place of `overview`. The capability contract gets an optional `examples.atTime(example, now)` (an addition, as `forQuery`). `exampleFor(cap, variant, query, now?)` applies it when it gets a time. `weather.current` moves all `hours[].time` by the same amount, so the first hour is the hour that contains `now`; the chances and the amounts do not change. At 2026-12-04T12:00Z the example does not change, so the golden images do not change. The mock providers get `now` from the server clock (`Clock.wallNow()`), `pnpm render` gets `--now`, and the editor canvas gets `ctx.now`. `pnpm preview` still shows the examples as they are (its default time is the time of the example). The days of the example do not move: they show their weekdays, and no widget filters them by time.
+
 ### SDK additions [Proposed]
 
 - `fmt.localDate(ctx, iso)`: the local date (`YYYY-MM-DD`) of a time in `ctx.timeZone`.
@@ -98,7 +100,7 @@ The `open-meteo` provider requests `hourly=precipitation_probability,precipitati
 ### `weather` widget: `overview` layout [Proposed]
 
 - From the top: the label (the name of the city), the current weather, "Rain, next 24 h · up to 85%" and `PrecipitationChart` of the next 24 hours, a rule, and the next 3 days.
-- A low tile leaves out the days, then the rain (the `forecast` layout). Data without `hours` gives the `forecast` layout.
+- A low tile leaves out the days, then the rain (the `forecast` layout). Data without `hours` gives the `forecast` layout. With the default width (320 px) and the `rule` frame, the days show from a height of about 240 px; at the default height (160 px) the tile shows the current weather and the rain only.
 - The name of the city stays the `label` of the config (ADR-0022). A name from the coordinates needs a geocoding service: that is a new host and a separate proposal.
 - No version change: the config only gets a new value of `layout`, and an older config stays valid (the same rule as ADR-0024).
 

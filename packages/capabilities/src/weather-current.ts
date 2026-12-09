@@ -8,6 +8,8 @@ import { defineCapability } from './capability.js';
 // After the review, a change must only add (an optional field, a query field with a default):
 // an incompatible change is a new capability.
 
+const HOUR_MS = 3_600_000;
+
 /** The unit systems of the query and of the data. */
 export const weatherUnits = ['metric', 'imperial'] as const;
 
@@ -146,5 +148,13 @@ export const weatherCurrent = defineCapability({
     minimal: { temperature: 21.4, condition: 'clear', isDay: true, units: 'metric' },
     // Buenos Aires.
     query: { latitude: -34.61, longitude: -58.38, units: 'metric' },
+    // The hours start at the hour of `now`, so the hourly forecast of the example is always in the
+    // future of the device (the example itself starts at 2026-12-04T12:00Z). Only the times move.
+    atTime: (example, now) => {
+      const first = example.hours?.[0];
+      if (example.hours === undefined || first === undefined) return example;
+      const shift = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS - Date.parse(first.time);
+      return { ...example, hours: example.hours.map((hour) => ({ ...hour, time: new Date(Date.parse(hour.time) + shift).toISOString() })) };
+    },
   },
 });

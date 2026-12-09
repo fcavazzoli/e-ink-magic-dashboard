@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { marketQuote } from '@magicdashboard/capabilities';
+import { marketQuote, weatherCurrent } from '@magicdashboard/capabilities';
 import { defineProviderManifest, mockManifests, noAuth } from '../manifest/index.js';
 import {
   defineProvider,
@@ -242,6 +242,14 @@ describe('mock providers', () => {
     expect(sol).toMatchObject({ ok: true, data: { symbol: 'SOL', currency: 'EUR', price: marketQuote.examples.full.price } });
     expect(sol.ok && 'icon' in sol.data).toBe(false);
     expect(await runMock('mock:market.quote:minimal', undefined, { symbol: 'OP' })).toMatchObject({ ok: true, data: { symbol: 'OP', currency: 'USD' } });
+  });
+
+  it('a mock moves the hourly forecast of its example to the time that it gets, so the hours are never in the past', async () => {
+    const timers = fakeTimers().timers;
+    const provider = mockProviders([weatherCurrent], { timers, now: () => new Date('2026-12-09T09:41:00Z') }).find((p) => p.manifest.id === 'mock:weather.current');
+    if (provider === undefined) throw new Error('no mock');
+    const result = await runProvider(provider, weatherCurrent, { query: weatherCurrent.examples.query, config: {}, http: unusedHttp, timers });
+    expect(result.ok && result.data.hours?.[0]?.time).toBe('2026-12-09T09:00:00.000Z');
   });
 
   it('mock:<capability>:error fails with a 5xx, which the widget sees as upstream', async () => {

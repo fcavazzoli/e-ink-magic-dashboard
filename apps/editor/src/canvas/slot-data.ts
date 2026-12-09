@@ -41,7 +41,7 @@ export const localSlotState = (binding: { readonly providerId: string; readonly 
   const prefix = `mock:${slot.capability.id}`;
   const observedAt = (ctx.now ?? new Date(0)).toISOString();
   const example = (variant: 'full' | 'minimal'): SlotState<unknown> => {
-    const parsed = slot.capability.data.safeParse(exampleFor(slot.capability, variant, binding.query));
+    const parsed = slot.capability.data.safeParse(exampleFor(slot.capability, variant, binding.query, ctx.now ?? undefined));
     return parsed.success ? { status: 'ok', value: parsed.data, observedAt } : { status: 'error', error: { code: 'schema', message: 'The example does not validate.' } };
   };
   switch (binding.providerId) {

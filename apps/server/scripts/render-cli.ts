@@ -256,7 +256,7 @@ export type RenderResult = { readonly frame: Frame; readonly bytes: Uint8Array }
 export const renderFile = async (args: RenderArgs, deps: RenderDeps = {}): Promise<RenderResult> => {
   const registry = deps.registry ?? widgetRegistry;
   const timers = deps.timers ?? systemTimers();
-  const providers = deps.providers ?? mockProviders(capabilitiesOf(registry), { timers });
+  const providers = deps.providers ?? mockProviders(capabilitiesOf(registry), { timers, now: () => args.now });
   const profile = profiles[args.profile];
   const ctx = ctxOf(fixedClock(args.now), args.locale, args.timeZone);
   // The snapshots use the time of the render (`ctx.now`, rounded down to the minute): with

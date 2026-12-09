@@ -15,11 +15,19 @@ import type { Binding, CapabilityId, SnapshotKey } from '@magicdashboard/types';
 // example data shows SOL, OP and AERO, not three times BTC. A capability without it shows the
 // same example for each query. It must not change a value that depends on a unit of the query:
 // the example numbers stay as they are. An addition: an older capability stays valid.
+//
+// `examples.atTime` (optional) [PROPOSED, ADR-0027]: the example at the time `now`, for the
+// fields of the data that are times in the future of the data (for example an hourly forecast).
+// The examples have fixed times, so a widget that shows only the hours from now on shows nothing
+// some days later. The mock providers and the editor canvas give their time (`exampleFor`); the
+// example at the time of the example itself must be equal to the example. A capability without it
+// shows the example as it is. An addition: an older capability stays valid.
 export type CapabilityExamples<Q extends z.ZodObject, D extends z.ZodType> = {
   full: z.input<D>;
   minimal: z.input<D>;
   query?: z.input<Q>;
   forQuery?: (example: z.input<D>, query: z.output<Q>) => z.input<D>;
+  atTime?: (example: z.input<D>, now: Date) => z.input<D>;
 };
 
 export type Capability<Q extends z.ZodObject, D extends z.ZodType> = {
@@ -37,17 +45,18 @@ export const defineCapability = <Q extends z.ZodObject, D extends z.ZodType>(c: 
 }): Capability<Q, D> => ({ ...c, id: c.id as CapabilityId });
 
 // The `full` or `minimal` example of `cap` for `query` (`examples.forQuery`). A query that does
-// not validate gets the example as it is: the mock and the canvas still show data.
+// not validate gets the example as it is: the mock and the canvas still show data. With `now`,
+// the example is moved to that time (`examples.atTime`).
 export const exampleFor = <Q extends z.ZodObject, D extends z.ZodType>(
   cap: Capability<Q, D>,
   variant: 'full' | 'minimal',
   query: unknown,
+  now?: Date,
 ): z.input<D> => {
-  const example = cap.examples[variant];
-  const { forQuery } = cap.examples;
-  if (forQuery === undefined) return example;
-  const parsed = cap.query.safeParse(query ?? {});
-  return parsed.success ? forQuery(example, parsed.data) : example;
+  const { forQuery, atTime } = cap.examples;
+  const parsed = forQuery === undefined ? null : cap.query.safeParse(query ?? {});
+  const example = forQuery !== undefined && parsed?.success === true ? forQuery(cap.examples[variant], parsed.data) : cap.examples[variant];
+  return atTime === undefined || now === undefined ? example : atTime(example, now);
 };
 
 // A value that `JSON.stringify` leaves out of an object and writes as `null` in an array.

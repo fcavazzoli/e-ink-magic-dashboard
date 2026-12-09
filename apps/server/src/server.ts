@@ -237,7 +237,7 @@ export async function createServer(options: CreateServerOptions): Promise<Server
       ...(options.systemHost === undefined ? {} : { host: options.systemHost }),
     });
     const providers = createProviderSet([
-      ...(options.providers ?? ((t) => [...mockProviders(capabilitiesOf(registry), { timers: t }), ...realProviders]))(timers),
+      ...(options.providers ?? ((t) => [...mockProviders(capabilitiesOf(registry), { timers: t, now: () => clock.wallNow() }), ...realProviders]))(timers),
       systemProvider,
     ]);
     const resolver = options.resolver ?? createSystemResolver();
