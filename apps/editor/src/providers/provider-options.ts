@@ -23,6 +23,8 @@ export type ProviderOption = {
   readonly group: 'providers' | 'examples';
   /** Why the user cannot select it now; `null` when the user can. */
   readonly disabledReason: string | null;
+  /** The variant of an example provider (`full`, `minimal`, `error`, `slow`); absent on any other provider. */
+  readonly variant?: string;
 };
 
 /**
@@ -69,7 +71,7 @@ export const providerOptionsFor = (capabilityId: string, providers: readonly Pro
   const examples: ProviderOption[] = mockVariants.map(({ suffix, name }) => {
     const id = `mock:${capabilityId}${suffix}`;
     const entry = matching.find((provider) => provider.id === id);
-    return { id, label: entry?.name.en ?? `Example ${capabilityId} (${name})`, group: 'examples', disabledReason: null };
+    return { id, label: entry?.name.en ?? `Example ${capabilityId} (${name})`, group: 'examples', disabledReason: null, variant: name };
   });
   const options = [...real, ...examples];
   if (options.some((option) => option.id === currentId)) return options;

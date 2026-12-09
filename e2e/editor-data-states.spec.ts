@@ -167,7 +167,8 @@ test('an unsaved binding shows the local state with a hint to save; the welcome 
   await device.locator('.widget-move').click();
   await expect(page.getByRole('group', { name: 'Data state of device' })).toHaveAttribute('data-source', 'server');
 
-  await page.getByRole('region', { name: 'Data' }).getByLabel('Provider').selectOption('mock:device.info:error');
+  await page.getByRole('region', { name: 'Data' }).getByLabel('Provider').selectOption('mock:device.info');
+  await page.getByRole('region', { name: 'Data' }).getByRole('radiogroup', { name: 'Example data' }).getByRole('radio', { name: 'Error' }).check();
   const state = page.getByRole('group', { name: 'Data state of device' });
   await expect(state).toHaveAttribute('data-source', 'unsaved');
   await expect(state).toContainText('Not saved');
@@ -188,7 +189,7 @@ test('after a save, the canvas gets the state of the server also when the SSE st
 
   // A binding that the canvas cannot draw locally: "Loading…" until the server has its data.
   await full.locator('.widget-move').click();
-  await page.getByRole('region', { name: 'Data' }).getByLabel('Provider').selectOption('mock:market.quote:slow');
+  await page.getByRole('region', { name: 'Data' }).getByRole('radiogroup', { name: 'Example data' }).getByRole('radio', { name: 'Slow' }).check();
   await expect(full).toHaveAttribute('data-data-state', 'loading');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Saved');

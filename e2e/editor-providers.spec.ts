@@ -52,9 +52,11 @@ test('select a provider for a slot: only the providers of its capability, with u
   const dashboardPath = await newDashboardWithPrice(page, 'Providers');
   const frame = page.getByTestId('widget-frame');
   const provider = page.getByRole('region', { name: 'Data' }).getByLabel('Provider');
+  const variants = page.getByRole('region', { name: 'Data' }).getByRole('radiogroup', { name: 'Example data' });
   const status = page.getByRole('status', { name: 'Save status' });
 
-  // The price slot (market.quote) shows the real provider of card 2.8 and its four mocks, and not
+  // The price slot (market.quote) shows the real provider of card 2.8 and one "Example data"
+  // option for its four mocks (their variants are radio buttons), and not
   // the providers of device.info. A new widget binds to the real provider that needs no
   // credential, so its query gives real data (ADR-0018, row "Default binding").
   const data = page.getByRole('region', { name: 'Data' });
@@ -63,17 +65,17 @@ test('select a provider for a slot: only the providers of its capability, with u
   await expect(data.getByRole('note')).toHaveCount(0);
   expect(await optionsOf(page, 'Provider')).toEqual([
     { value: 'coinbase', disabled: false },
+    { value: 'yahoo-finance', disabled: false },
     { value: 'mock:market.quote', disabled: false },
-    { value: 'mock:market.quote:minimal', disabled: false },
-    { value: 'mock:market.quote:error', disabled: false },
-    { value: 'mock:market.quote:slow', disabled: false },
   ]);
   await expect(provider.locator('option:checked')).toHaveText('Coinbase');
+  await expect(variants).toHaveCount(0);
 
   // The full mock: the canvas shows its example data, and a note says that the mock does not
   // use the query and names the real provider.
   await provider.selectOption('mock:market.quote');
-  await expect(provider.locator('option:checked')).toHaveText('Example market.quote (full)');
+  await expect(provider.locator('option:checked')).toHaveText('Example data');
+  await expect(variants.getByRole('radio', { name: 'Full' })).toBeChecked();
   await expect(data.getByRole('note')).toHaveText('Example provider: it shows fixed example data and does not use the query. Select “Coinbase” to show real data.');
 
   // Change the query, then the provider: the query stays, and the canvas shows the data of the new provider.
@@ -81,22 +83,22 @@ test('select a provider for a slot: only the providers of its capability, with u
   await currency.fill('EUR');
   await currency.press('Enter');
   await expect(frame).toContainText('▼ -1.85%');
-  await provider.selectOption('mock:market.quote:minimal');
+  await variants.getByRole('radio', { name: 'Minimal' }).check();
   await expect(frame).toContainText('BTC');
   await expect(frame).not.toContainText('▼ -1.85%');
   await expect(currency).toHaveValue('EUR');
-  await provider.selectOption('mock:market.quote:error');
+  await variants.getByRole('radio', { name: 'Error' }).check();
   await expect(frame).toContainText('Service error');
 
   // Undo and redo cover the provider change.
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(provider).toHaveValue('mock:market.quote:minimal');
+  await expect(variants.getByRole('radio', { name: 'Minimal' })).toBeChecked();
   await expect(frame).not.toContainText('Service error');
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(provider).toHaveValue('mock:market.quote');
+  await expect(variants.getByRole('radio', { name: 'Full' })).toBeChecked();
   await expect(frame).toContainText('▼ -1.85%');
   await page.getByRole('button', { name: 'Redo' }).click();
-  await expect(provider).toHaveValue('mock:market.quote:minimal');
+  await expect(variants.getByRole('radio', { name: 'Minimal' })).toBeChecked();
 
   // Save: the server has the new provider with the same query.
   await page.getByRole('button', { name: 'Save' }).click();
@@ -107,7 +109,7 @@ test('select a provider for a slot: only the providers of its capability, with u
   // Reload: the selector shows the saved provider.
   await page.reload();
   await frame.locator('.widget-move').click();
-  await expect(page.getByRole('region', { name: 'Data' }).getByLabel('Provider')).toHaveValue('mock:market.quote:minimal');
+  await expect(variants.getByRole('radio', { name: 'Minimal' })).toBeChecked();
   await expect(frame).not.toContainText('▼ -1.85%');
 
   expect(await violations()).toEqual([]);
@@ -125,9 +127,6 @@ test('the device slot of the welcome dashboard shows the system provider and the
   expect(await optionsOf(page, 'Provider')).toEqual([
     { value: 'system', disabled: false },
     { value: 'mock:device.info', disabled: false },
-    { value: 'mock:device.info:minimal', disabled: false },
-    { value: 'mock:device.info:error', disabled: false },
-    { value: 'mock:device.info:slow', disabled: false },
   ]);
 });
 
@@ -164,7 +163,8 @@ test('a dashboard with example data: a chip in the list, a warning in the editor
   await expect(warning).toHaveCount(0);
 
   // A dashboard that was saved with an example provider, as before the default binding changed.
-  await provider.selectOption('mock:market.quote:minimal');
+  await provider.selectOption('mock:market.quote');
+  await page.getByRole('region', { name: 'Data' }).getByRole('radiogroup', { name: 'Example data' }).getByRole('radio', { name: 'Minimal' }).check();
   await expect(warning).toContainText('1 widget shows example data, not real data.');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Saved');
