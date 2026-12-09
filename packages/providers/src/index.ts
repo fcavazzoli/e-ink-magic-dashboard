@@ -1,6 +1,9 @@
 import type { AnyProvider } from '@magicdashboard/sdk/provider';
 import alternativeMe from './alternative-me/index.js';
+import bluesky from './bluesky/index.js';
 import coinbase from './coinbase/index.js';
+import googleNews from './google-news/index.js';
+import newsFeeds from './news-feeds/index.js';
 import openMeteo from './open-meteo/index.js';
 import yahooFinance from './yahoo-finance/index.js';
 
@@ -13,7 +16,10 @@ import yahooFinance from './yahoo-finance/index.js';
 /** All the providers, in alphabetical order of the id. */
 export const providers: readonly AnyProvider[] = [
   alternativeMe,
+  bluesky,
   coinbase,
+  googleNews,
+  newsFeeds,
   openMeteo,
   yahooFinance,
 ];

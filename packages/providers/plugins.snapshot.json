@@ -1,7 +1,10 @@
 {
   "providers": [
     { "id": "alternative-me", "provides": ["market.sentiment"] },
+    { "id": "bluesky", "provides": ["news.headlines"] },
     { "id": "coinbase", "provides": ["market.quote"] },
+    { "id": "google-news", "provides": ["news.headlines"] },
+    { "id": "news-feeds", "provides": ["news.headlines"] },
     { "id": "open-meteo", "provides": ["weather.current"] },
     { "id": "yahoo-finance", "provides": ["market.quote"] }
   ]

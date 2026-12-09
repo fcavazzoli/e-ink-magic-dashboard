@@ -69,6 +69,7 @@ Your widget gets its data from one or more capabilities. The capabilities that e
 | `device.info` | `hostname`, `ips`, `adminUrl`, `version`, `network`, `clock` | Status of the device. Only the system provider of the server gives it |
 | `time.clock` | `time` (ISO time, rounded down to the `stepMinutes` of the query: 5, 15, 30 or 60) | The time of the device. Only the system provider of the server gives it. The `clock` widget uses it. **[PROPOSED]**: waits for the review of the maintainer |
 | `weather.current` | `temperature`, `condition`, `isDay`, `units`; optional `apparentTemperature`, `humidity`, `windSpeed`, `today` (`high`, `low`) | The current weather at a latitude and a longitude. The `weather` widget uses it; the `open-meteo` provider gives it. Not approved yet: it waits for the review of the maintainer |
+| `news.headlines` | `items` (1 to 20): `title`, `source`, `publishedAt`, optional `url`; optional `feed` (the name of the feed) | Headlines of news. Query: `region`, `topic`, `sources` (outlet ids), `keywords`. The `news` widget uses it; the `google-news`, `news-feeds` and `bluesky` providers give it ([ADR-0028](adr/0028-news-headlines.md)). **[PROPOSED]**: waits for the review of the maintainer |
 
 Read the file of the capability (for example `packages/capabilities/src/market-quote.ts`). Each field has a `.describe()` text that tells you what the field means, and the `examples` show real values. If no capability has the data that you need, see [Add a capability](#add-a-capability).
 
@@ -348,6 +349,11 @@ The fonts (Inter) have Basic Latin, Latin-1 Supplement, Latin Extended-A and the
 To give a widget more than one layout, add a config field with an enum and a default, and keep one function for each value in a map (see `packages/widgets/src/price/index.ts`). Make the default value the earlier look. A layout that does not have its data or does not fit the tile draws the default layout. A new config field with a default needs no new version and no migration.
 
 To let the user select the layout from small previews in the editor, add `picker: 'preview'` to the `.meta()` of the field: `z.enum(layouts).default('current').meta({ picker: 'preview', title: 'Layout', description: '…' })`. The editor then shows one radio button for each value, each with a drawing of the widget in that layout, at its size and with its data, and leaves the field out of the form. Use it for a field whose values change the look of the whole tile (a layout, a view, a style); `frameConfig` has it. A field with values that do not change the look much (a time window, an hour format) stays a segmented control.
+
+Two more `.meta()` keys change the control of a field in the editor ([ADR-0028](adr/0028-news-headlines.md), **[PROPOSED]**). They work on a capability query and on a widget config:
+
+- `optionLabels: { value: 'Name' }` on a `z.enum`: the select or the segmented control shows the names, not the values.
+- `input: 'tags'` on a `z.array`: the editor shows the items as tags. For an array of a `z.enum`, a select adds a value; `optionLabels` gives the names and `optionGroups: { 'Group': ['value', …] }` gives the groups of the select. For an array of `z.string()`, a text field adds a value (Enter or a comma), and `suggestions: ['…']` gives buttons that add a ready value. Give the array a `.max()`: at the maximum, the editor disables the add control.
 
 ## Images and asset licenses
 

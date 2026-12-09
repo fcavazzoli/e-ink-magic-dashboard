@@ -3,6 +3,7 @@ import calendar from './calendar/index.js';
 import clock from './clock/index.js';
 import deviceStatus from './device-status/index.js';
 import fearGreed from './fear-greed/index.js';
+import news from './news/index.js';
 import price from './price/index.js';
 import rain from './rain/index.js';
 import watchlist from './watchlist/index.js';
@@ -20,6 +21,7 @@ export const widgets: readonly AnyWidget[] = [
   clock,
   deviceStatus,
   fearGreed,
+  news,
   price,
   rain,
   watchlist,

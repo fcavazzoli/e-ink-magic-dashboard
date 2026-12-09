@@ -3,6 +3,8 @@
 export { z } from 'zod';
 export { defineProvider, fetcher } from './define.js';
 export type { AnyProvider, FetchContext, FetchHandler, Provider, ProviderDefinition } from './define.js';
+export { decodeEntities, matchesKeywords, mergeNewest, parseFeed, plainText } from './feed.js';
+export type { FeedItem } from './feed.js';
 export { codeForStatus, ProviderError, slotError, toSlotError } from './errors.js';
 export type { ProviderErrorOptions } from './errors.js';
 export { QuotaRefusedError } from './http.js';

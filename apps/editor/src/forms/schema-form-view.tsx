@@ -5,6 +5,7 @@ import type { z } from 'zod';
 
 import { ChoiceWidget } from './choice-widget';
 import { formOf, withoutUndefined, type SchemaForm } from './form-schema';
+import { TagsWidget } from './tags-widget';
 
 /** rjsf draws no submit button: a valid value goes to the document, and Save saves the document. */
 const baseUiSchema: UiSchema = { 'ui:submitButtonOptions': { norender: true } };
@@ -12,17 +13,38 @@ const baseUiSchema: UiSchema = { 'ui:submitButtonOptions': { norender: true } };
 // One UI schema for each form: rjsf gets the same object at each render.
 const uiSchemas = new WeakMap<SchemaForm, UiSchema>();
 
+/**
+ * The UI schema of one field from the `.meta()` of its Zod schema, which is in its JSON Schema
+ * [PROPOSED, ADR-0028]: `input: 'tags'` shows a list as tags (`TagsWidget`), and `optionLabels`
+ * gives the names of the values of a list of choices (`ui:enumNames`). `null`: the default field.
+ */
+const fieldUiOf = (property: unknown): UiSchema | null => {
+  if (typeof property !== 'object' || property === null) return null;
+  const field = property as { input?: unknown; optionLabels?: unknown; enum?: unknown };
+  if (field.input === 'tags') return { 'ui:widget': 'TagsWidget' };
+  if (Array.isArray(field.enum) && typeof field.optionLabels === 'object' && field.optionLabels !== null) return { 'ui:enumNames': field.optionLabels as Record<string, string> };
+  return null;
+};
+
 /** The UI schema of a form: the fields of a picker with previews (`DesignPicker`) are not in the form. */
 const uiSchemaOf = (form: SchemaForm): UiSchema => {
   const cached = uiSchemas.get(form);
   if (cached !== undefined) return cached;
-  const uiSchema: UiSchema = { ...baseUiSchema, ...Object.fromEntries(form.pickers.map((field) => [field.name, { 'ui:widget': 'hidden' }])) };
+  const fields = Object.entries(form.jsonSchema.properties ?? {}).flatMap(([name, property]) => {
+    const ui = fieldUiOf(property);
+    return ui === null ? [] : [[name, ui] as const];
+  });
+  const uiSchema: UiSchema = {
+    ...baseUiSchema,
+    ...Object.fromEntries(fields),
+    ...Object.fromEntries(form.pickers.map((field) => [field.name, { 'ui:widget': 'hidden' }])),
+  };
   uiSchemas.set(form, uiSchema);
   return uiSchema;
 };
 
-/** A short list of choices is a segmented control (`ChoiceWidget`), not a select. */
-const widgets = { SelectWidget: ChoiceWidget };
+/** A short list of choices is a segmented control (`ChoiceWidget`), not a select; `TagsWidget` for a field with `input: 'tags'`. */
+const widgets = { SelectWidget: ChoiceWidget, TagsWidget };
 
 type Value = Record<string, unknown>;
 
@@ -95,11 +117,11 @@ export function SchemaFormView({
     if (!form.same(clean, value)) onCommit(clean);
   };
 
-  /** `true` for a field of the first level whose JSON Schema has a fixed list of values. */
+  /** `true` for a field of the first level whose JSON Schema has a fixed list of values, or a list (tags: one click adds or removes a value). */
   const isChoice = (fieldId: string | undefined): boolean => {
     for (const [name, property] of Object.entries(form.jsonSchema.properties ?? {})) {
       if (fieldId !== `${idPrefix}_${name}` || typeof property !== 'object') continue;
-      return Array.isArray(property.enum) || property.type === 'boolean';
+      return Array.isArray(property.enum) || property.type === 'boolean' || property.type === 'array';
     }
     return false;
   };
