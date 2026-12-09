@@ -22,6 +22,35 @@ export type SchemaForm = {
    * Two values that do not both validate are never the same.
    */
   readonly same: (a: unknown, b: unknown) => boolean;
+  /**
+   * The fields of the first level that the widget marks with `picker: 'preview'` in their Zod
+   * `.meta()` and that have a list of text values: the editor shows them as a picker with a
+   * preview of each value (`DesignPicker`), not in the form [PROPOSED, ADR-0018, row "Editor
+   * design picker"].
+   */
+  readonly pickers: readonly PickerField[];
+};
+
+/** One field that the editor shows as a picker with previews. */
+export type PickerField = {
+  readonly name: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly values: readonly string[];
+  readonly defaultValue: string | null;
+};
+
+const pickerOf = (name: string, property: unknown): PickerField | null => {
+  if (typeof property !== 'object' || property === null) return null;
+  const field = property as { picker?: unknown; enum?: unknown; title?: unknown; description?: unknown; default?: unknown };
+  if (field.picker !== 'preview' || !Array.isArray(field.enum) || !field.enum.every((value) => typeof value === 'string')) return null;
+  return {
+    name,
+    title: typeof field.title === 'string' ? field.title : name,
+    description: typeof field.description === 'string' ? field.description : null,
+    values: field.enum as string[],
+    defaultValue: typeof field.default === 'string' ? field.default : null,
+  };
 };
 
 // One form for each Zod schema: rjsf gets the same objects at each render.
@@ -44,6 +73,9 @@ export function formOf(schema: z.ZodType): SchemaForm {
       const right = checked.safeParse(b);
       return left.success && right.success && canonicalJson(left.data) === canonicalJson(right.data);
     },
+    pickers: Object.entries(properties)
+      .map(([name, property]) => pickerOf(name, property))
+      .filter((field) => field !== null),
   };
   cache.set(schema, form);
   return form;

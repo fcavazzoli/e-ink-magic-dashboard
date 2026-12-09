@@ -347,6 +347,8 @@ The fonts (Inter) have Basic Latin, Latin-1 Supplement, Latin Extended-A and the
 
 To give a widget more than one layout, add a config field with an enum and a default, and keep one function for each value in a map (see `packages/widgets/src/price/index.ts`). Make the default value the earlier look. A layout that does not have its data or does not fit the tile draws the default layout. A new config field with a default needs no new version and no migration.
 
+To let the user select the layout from small previews in the editor, add `picker: 'preview'` to the `.meta()` of the field: `z.enum(layouts).default('current').meta({ picker: 'preview', title: 'Layout', description: '…' })`. The editor then shows one radio button for each value, each with a drawing of the widget in that layout, at its size and with its data, and leaves the field out of the form. Use it for a field whose values change the look of the whole tile (a layout, a view, a style); `frameConfig` has it. A field with values that do not change the look much (a time window, an hour format) stays a segmented control.
+
 ## Images and asset licenses
 
 A widget gets images in two ways:

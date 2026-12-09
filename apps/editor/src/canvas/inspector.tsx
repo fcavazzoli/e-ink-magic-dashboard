@@ -9,6 +9,7 @@ import { providerOptionsFor } from '../providers/provider-options';
 import { ProviderSelect } from '../providers/provider-select';
 import { PreviewPanel } from '../preview/preview-panel';
 import { reasonOf, statusName, type SlotSource, type SlotView } from './data-states';
+import { DesignPicker } from './design-picker';
 import { GRID_CELL, defaultProviderOf, spansOf, type DraftInstance } from './document';
 import { useDashboardEditor } from './editor-context';
 
@@ -97,12 +98,28 @@ function InstanceFields({ instance }: { instance: DraftInstance }) {
 
 /** The configuration form of the widget (`config` of the widget, card 1.30). No section for a widget with no configuration. */
 function ConfigSection({ instance, widget }: { instance: DraftInstance; widget: AnyWidget }) {
-  const { state, actions } = useDashboardEditor();
-  if (formOf(widget.config).empty) return null;
+  const { state, actions, meta } = useDashboardEditor();
+  const form = formOf(widget.config);
+  if (form.empty) return null;
   const { key } = instance;
+  const view = state.dataViews.get(key);
   return (
     <section className="form-section" aria-label="Configuration">
       <h3>Configuration</h3>
+      {view === undefined
+        ? null
+        : form.pickers.map((field) => (
+            <DesignPicker
+              key={field.name}
+              instance={instance}
+              widget={widget}
+              field={field}
+              data={view.data}
+              ctx={meta.ctx}
+              disabled={!state.editable}
+              onSelect={(value) => actions.dispatch({ type: 'config', key, config: { ...instance.config, [field.name]: value } })}
+            />
+          ))}
       <SchemaFormView
         idPrefix={`config-${key}`}
         schema={widget.config}

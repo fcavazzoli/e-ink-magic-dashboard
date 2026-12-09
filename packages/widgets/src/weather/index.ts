@@ -91,6 +91,7 @@ const config = z.object({
     .enum(layouts)
     .default('current')
     .meta({
+      picker: 'preview',
       title: 'Layout',
       description: 'Current: the weather now. Forecast: now and the next 3 days. Days: one row for each day. Overview: now, the chance of rain of the next 24 hours and the next 3 days.',
     }),

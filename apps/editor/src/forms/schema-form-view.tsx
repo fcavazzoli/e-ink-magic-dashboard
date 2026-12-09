@@ -4,10 +4,22 @@ import { useEffect, useEffectEvent, useState, type KeyboardEvent } from 'react';
 import type { z } from 'zod';
 
 import { ChoiceWidget } from './choice-widget';
-import { formOf, withoutUndefined } from './form-schema';
+import { formOf, withoutUndefined, type SchemaForm } from './form-schema';
 
 /** rjsf draws no submit button: a valid value goes to the document, and Save saves the document. */
-const uiSchema: UiSchema = { 'ui:submitButtonOptions': { norender: true } };
+const baseUiSchema: UiSchema = { 'ui:submitButtonOptions': { norender: true } };
+
+// One UI schema for each form: rjsf gets the same object at each render.
+const uiSchemas = new WeakMap<SchemaForm, UiSchema>();
+
+/** The UI schema of a form: the fields of a picker with previews (`DesignPicker`) are not in the form. */
+const uiSchemaOf = (form: SchemaForm): UiSchema => {
+  const cached = uiSchemas.get(form);
+  if (cached !== undefined) return cached;
+  const uiSchema: UiSchema = { ...baseUiSchema, ...Object.fromEntries(form.pickers.map((field) => [field.name, { 'ui:widget': 'hidden' }])) };
+  uiSchemas.set(form, uiSchema);
+  return uiSchema;
+};
 
 /** A short list of choices is a segmented control (`ChoiceWidget`), not a select. */
 const widgets = { SelectWidget: ChoiceWidget };
@@ -108,7 +120,7 @@ export function SchemaFormView({
     <Form
       schema={form.jsonSchema}
       validator={form.validator}
-      uiSchema={uiSchema}
+      uiSchema={uiSchemaOf(form)}
       widgets={widgets}
       idPrefix={idPrefix}
       formData={data}

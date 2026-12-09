@@ -105,6 +105,22 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   await expect(changeWindow.getByRole('radio', { name: '7d' })).toBeChecked();
   await expect(frame).toContainText('▲ +6.3%');
 
+  // The border is a picker with a preview of the widget for each style, not a field of the form;
+  // a click on a preview changes the widget on the canvas, and undo covers it.
+  const border = configForm.getByRole('radiogroup', { name: 'Border' });
+  await expect(border.getByRole('radio')).toHaveCount(5);
+  await expect(border.getByRole('radio', { name: 'Rule' })).toBeChecked();
+  await expect(border.locator('.design-preview')).toHaveCount(5);
+  const rounded = frame.locator('.widget-tile [style*="border-radius"]');
+  await expect(rounded).toHaveCount(0);
+  await border.getByRole('radio', { name: 'Rounded' }).check();
+  await expect(border.getByRole('radio', { name: 'Rounded' })).toBeChecked();
+  await expect(rounded).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(border.getByRole('radio', { name: 'Rule' })).toBeChecked();
+  await expect(rounded).toHaveCount(0);
+  await expect(changeWindow.getByRole('radio', { name: '7d' })).toBeChecked();
+
   // An invalid currency shows the error of the Zod schema; it does not go to the document, and
   // Save is disabled while the form shows it.
   await currency.fill('eu');

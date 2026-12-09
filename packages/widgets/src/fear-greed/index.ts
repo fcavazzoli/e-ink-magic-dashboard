@@ -55,7 +55,7 @@ type LayoutName = (typeof layouts)[number];
 
 const config = z.object({
   label: z.string().max(40).default('').meta({ title: 'Label', description: 'The text of the header line. Empty: the name of the index in the language of the device.' }),
-  layout: z.enum(layouts).default('gauge').meta({ title: 'Layout', description: 'Gauge: a half circle with a needle. Bar: a horizontal bar, for a low tile.' }),
+  layout: z.enum(layouts).default('gauge').meta({ picker: 'preview', title: 'Layout', description: 'Gauge: a half circle with a needle. Bar: a horizontal bar, for a low tile.' }),
   frame: frameConfig,
 });
 type Config = z.output<typeof config>;

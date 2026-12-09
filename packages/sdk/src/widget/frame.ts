@@ -22,7 +22,7 @@ export type FrameStyle = (typeof frameStyles)[number];
 export const frameConfig = z
   .enum(frameStyles)
   .default('rule')
-  .meta({ title: 'Border', description: 'A rule on top, an outline, an outline with round corners, an inverted card, or none.' });
+  .meta({ picker: 'preview', title: 'Border', description: 'A rule on top, an outline, an outline with round corners, an inverted card, or none.' });
 
 /** The line of the frame, in px (sharp on the panel). */
 const LINE = 2;

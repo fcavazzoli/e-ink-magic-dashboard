@@ -32,7 +32,7 @@ const views = ['month', 'week', 'day', 'icon'] as const;
 type ViewName = (typeof views)[number];
 
 const config = z.object({
-  view: z.enum(views).default('month').meta({ title: 'View', description: 'Month: the weeks of the month. Week: the days of this week. Day: a page with today. Icon: a small calendar icon with the month and the day.' }),
+  view: z.enum(views).default('month').meta({ picker: 'preview', title: 'View', description: 'Month: the weeks of the month. Week: the days of this week. Day: a page with today. Icon: a small calendar icon with the month and the day.' }),
   weekStart: z.enum(['monday', 'sunday']).default('monday').meta({ title: 'First day of the week', description: 'The day in the first column of the month and the week views.' }),
   frame: frameConfig,
 });

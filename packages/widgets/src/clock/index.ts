@@ -35,7 +35,7 @@ const config = z.object({
   style: z
     .enum(styles)
     .default('classic')
-    .meta({ title: 'Style', description: 'Classic: weekday, time and date. Digital: seven-segment digits. Analog: a clock face. Calendar: a calendar page. Minimal: only the time.' }),
+    .meta({ picker: 'preview', title: 'Style', description: 'Classic: weekday, time and date. Digital: seven-segment digits. Analog: a clock face. Calendar: a calendar page. Minimal: only the time.' }),
   hourCycle: z.enum(['auto', '12h', '24h']).default('auto').meta({ title: 'Hour format', description: 'Auto: the form of the language of the device.' }),
   showDate: z.boolean().default(true).meta({ title: 'Show date', description: 'Show the weekday and the date.' }),
   frame: frameConfig,
