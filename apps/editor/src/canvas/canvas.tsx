@@ -31,6 +31,7 @@ import {
   type ResizeEdge,
 } from './document';
 import { useDashboardEditor } from './editor-context';
+import { SelectionToolbar } from './selection-toolbar';
 import { WidgetTile } from './widget-tile';
 
 /**
@@ -97,8 +98,17 @@ const parseDragId = (id: string | number): ParsedId | null => {
   return { kind, key: rest };
 };
 
+/**
+ * The tool of the canvas [PROPOSED, ADR-0029], as in a design tool: `select` selects, moves and
+ * resizes the widgets; `hand` moves the view of the canvas with a drag, and does not change the
+ * document.
+ */
+export type CanvasTool = 'select' | 'hand';
+
 type DragContextValue = {
   readonly drag: Drag | null;
+  readonly tool: CanvasTool;
+  readonly setTool: (tool: CanvasTool) => void;
   /** The pasteboard element and its scroll container: a drop from the palette needs their place on the screen. */
   readonly board: RefObject<HTMLDivElement | null>;
   readonly viewport: RefObject<HTMLDivElement | null>;
@@ -130,6 +140,7 @@ const startOf = (event: DragMoveEvent | DragEndEvent): Point | null => {
 export function EditorDragProvider({ children }: { children: ReactNode }) {
   const { state, actions, meta } = useDashboardEditor();
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [tool, setTool] = useState<CanvasTool>('select');
   const board = useRef<HTMLDivElement | null>(null);
   const viewport = useRef<HTMLDivElement | null>(null);
   // A pointer must move 4 px before a drag starts: a click selects the widget (or adds it, on a palette card).
@@ -215,7 +226,7 @@ export function EditorDragProvider({ children }: { children: ReactNode }) {
     if (widget !== undefined) actions.dispatch({ type: 'resizeFrom', key: instance.key, widget, edge: parsed.kind, dx: delta.x, dy: delta.y });
   };
 
-  const value = useMemo(() => ({ drag, board, viewport }), [drag]);
+  const value = useMemo(() => ({ drag, tool, setTool, board, viewport }), [drag, tool]);
   return (
     // Auto-scroll only near the edge of the pasteboard (5 %, the default is 20 %): with the frame
     // near the edge of a small window, a resize of a widget at the frame edge scrolled by itself.
@@ -226,6 +237,12 @@ export function EditorDragProvider({ children }: { children: ReactNode }) {
 }
 
 const AUTO_SCROLL = { threshold: { x: 0.05, y: 0.05 } };
+
+/** The tool of the canvas and the function that changes it: for the dock. */
+export const useCanvasTool = (): { tool: CanvasTool; setTool: (tool: CanvasTool) => void } => {
+  const { tool, setTool } = useDrag();
+  return { tool, setTool };
+};
 
 /** `true` while a palette card is dragged: the palette marks it. */
 export const usePaletteDrag = (): string | null => {
@@ -353,9 +370,54 @@ function DropPreview({ drag }: { drag: Drag | null }) {
   );
 }
 
+/** The toolbar of the selected widget, at the place of its box on the screen; none while a drag is active. */
+function SelectedToolbar({ drag }: { drag: Drag | null }) {
+  const { state, meta } = useDashboardEditor();
+  const instance = state.document.widgets.find((candidate) => candidate.key === state.selected);
+  const widget = instance === undefined ? undefined : meta.widgetOf(instance.widgetType);
+  if (instance === undefined || widget === undefined || drag !== null) return null;
+  return <SelectionToolbar instance={instance} widget={widget} layout={instance.layout} />;
+}
+
+/**
+ * With the hand tool, a layer over the canvas: a drag scrolls the view, as the hand of a design
+ * tool. The widgets under it do not get the pointer, so the hand never changes the document.
+ */
+function HandLayer({ viewport }: { viewport: RefObject<HTMLDivElement | null> }) {
+  const start = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const [grabbing, setGrabbing] = useState(false);
+  return (
+    <div
+      className={grabbing ? 'hand-layer hand-layer-grabbing' : 'hand-layer'}
+      data-testid="hand-layer"
+      onPointerDown={(event) => {
+        const view = viewport.current;
+        if (view === null) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        start.current = { x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop };
+        setGrabbing(true);
+      }}
+      onPointerMove={(event) => {
+        const view = viewport.current;
+        if (view === null || start.current === null) return;
+        view.scrollLeft = start.current.left - (event.clientX - start.current.x);
+        view.scrollTop = start.current.top - (event.clientY - start.current.y);
+      }}
+      onPointerUp={() => {
+        start.current = null;
+        setGrabbing(false);
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+        setGrabbing(false);
+      }}
+    />
+  );
+}
+
 export function Canvas() {
   const { state, actions } = useDashboardEditor();
-  const { drag, board, viewport } = useDrag();
+  const { drag, tool, board, viewport } = useDrag();
   const background = fileTheme.colors[state.document.canvas.background];
 
   // The view opens on the frame of the panel, in the middle of the pasteboard.
@@ -369,6 +431,8 @@ export function Canvas() {
 
   const dragging = drag !== null;
   return (
+    // The hand layer is outside the scroll container, over the visible part of the canvas.
+    <div className="canvas-area">
     <div className="pasteboard-view" ref={viewport} data-testid="pasteboard">
       <div
         ref={board}
@@ -400,7 +464,10 @@ export function Canvas() {
           <WidgetBox key={instance.key} instance={instance} drag={drag} document={state.document} background={background} />
         ))}
         <DropPreview drag={drag} />
+        {tool === 'select' ? <SelectedToolbar drag={drag} /> : null}
       </div>
+    </div>
+    {tool === 'hand' ? <HandLayer viewport={viewport} /> : null}
     </div>
   );
 }

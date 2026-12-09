@@ -12,9 +12,9 @@ import { serverDataOf, waitsForServer, type DashboardDataResponse } from '../can
 import { DashboardEditorProvider, useDashboardEditor } from '../canvas/editor-context';
 import { ExampleDataBanner } from '../canvas/example-data-banner';
 import { Inspector } from '../canvas/inspector';
+import { CanvasDock } from '../canvas/canvas-dock';
 import { LayersPanel } from '../canvas/layers-panel';
 import { Toolbar } from '../canvas/toolbar';
-import { WidgetPalette } from '../canvas/widget-palette';
 import { UnsavedChangesGuard } from '../canvas/unsaved-changes';
 import type { ProvidersResponse } from '../providers/provider-options';
 
@@ -76,12 +76,12 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
       <EditorDragProvider>
         <div className="workspace-body">
           <div className="side-panel">
-            <WidgetPalette />
             <LayersPanel />
           </div>
           <div className="workspace-stage">
             <ExampleDataBanner />
             <Canvas />
+            <CanvasDock />
           </div>
           <Inspector />
         </div>

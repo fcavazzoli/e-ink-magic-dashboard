@@ -202,3 +202,32 @@ describe('use real data', () => {
     expect(editorReducer(real, { type: 'undo' }).history.present.widgets[0]?.bindings['quote']).toMatchObject({ providerId: 'mock:market.quote' });
   });
 });
+
+describe('duplicate (ADR-0029)', () => {
+  it('puts a copy with the same size, configuration and bindings right of the widget, and selects it', () => {
+    const state = run({ type: 'add', widget: price }, { type: 'config', key: 'new-1', config: { frame: 'outline' } }, { type: 'duplicate', key: 'new-1' });
+    const [source, copy] = state.history.present.widgets;
+    expect(copy).toMatchObject({ key: 'new-2', widgetType: 'price', config: source!.config, bindings: source!.bindings });
+    expect(copy!.layout).toMatchObject({ x: source!.layout.x + source!.layout.w, y: source!.layout.y, w: source!.layout.w, h: source!.layout.h });
+    expect(state.selected).toBe('new-2');
+  });
+
+  it('a change of the copy does not change the original', () => {
+    const state = run({ type: 'add', widget: price }, { type: 'duplicate', key: 'new-1' }, { type: 'config', key: 'new-2', config: { frame: 'none' } });
+    expect(state.history.present.widgets[0]!.config).not.toEqual(state.history.present.widgets[1]!.config);
+  });
+
+  it('never covers a different widget on the panel, and one undo removes the copy', () => {
+    let state = run({ type: 'add', widget: price });
+    for (let copy = 0; copy < 12; copy += 1) state = editorReducer(state, { type: 'duplicate', key: 'new-1' });
+    const onPanel = state.history.present.widgets.filter(({ layout }) => layout.x + layout.w <= 800 && layout.y + layout.h <= 480 && layout.x >= 0 && layout.y >= 0);
+    for (const a of onPanel) for (const b of onPanel) if (a !== b) expect(a.layout.x + a.layout.w <= b.layout.x || b.layout.x + b.layout.w <= a.layout.x || a.layout.y + a.layout.h <= b.layout.y || b.layout.y + b.layout.h <= a.layout.y).toBe(true);
+    const undone = editorReducer(state, { type: 'undo' });
+    expect(undone.history.present.widgets).toHaveLength(state.history.present.widgets.length - 1);
+  });
+
+  it('a key that is not in the document changes nothing', () => {
+    const state = run({ type: 'add', widget: price });
+    expect(editorReducer(state, { type: 'duplicate', key: 'missing' })).toBe(state);
+  });
+});

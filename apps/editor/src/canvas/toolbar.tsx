@@ -3,7 +3,7 @@ import { useEffect, useId } from 'react';
 import { ApiErrorMessage } from '../api/resource-status';
 import { useDashboardEditor } from './editor-context';
 
-/** Undo, redo and save (the widget palette adds a widget, ADR-0026). Ctrl+Z / ⌘Z undoes, Ctrl+Shift+Z / ⌘⇧Z and Ctrl+Y redo (not in a text field). */
+/** Undo, redo and save (the dock of the canvas adds a widget, ADR-0026 and ADR-0029). Ctrl+Z / ⌘Z undoes, Ctrl+Shift+Z / ⌘⇧Z and Ctrl+Y redo (not in a text field). */
 export function Toolbar() {
   const { state, actions } = useDashboardEditor();
   const blockedId = useId();

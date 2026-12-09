@@ -263,6 +263,33 @@ export const addInstance = (document: EditorDocument, widget: AnyWidget, key: st
   return { ...document, widgets: [...document.widgets, instance] };
 };
 
+/**
+ * Adds a copy of the instance `key` [PROPOSED, ADR-0029]: the same widget, size, configuration and
+ * bindings, under the key `copyKey`, on a layer above all the other widgets. Its place: right of
+ * the original, else under it, when that place is free on the panel; else the first free place on
+ * the panel with the same size; else beside the frame. The same document when `key` is not in it.
+ */
+export const duplicateInstance = (document: EditorDocument, key: string, copyKey: string): EditorDocument => {
+  const source = document.widgets.find((instance) => instance.key === key);
+  if (source === undefined) return document;
+  const { x, y, w, h } = source.layout;
+  const near = [
+    { x: x + w, y, w, h, zIndex: 0 },
+    { x, y: y + h, w, h, zIndex: 0 },
+  ].find((box) => isOnPanel(box) && isFree(document, box, null));
+  const place = near ?? firstFreeAt(document, w / GRID_CELL, h / GRID_CELL) ?? besideTheFrame(document, w, h);
+  const top = document.widgets.reduce((highest, instance) => Math.max(highest, instance.layout.zIndex + 1), MIN_LAYER);
+  const copy: DraftInstance = {
+    key: copyKey,
+    widgetType: source.widgetType,
+    widgetVersion: source.widgetVersion,
+    layout: { ...place, zIndex: Math.min(top, MAX_LAYER) },
+    config: structuredClone(source.config),
+    bindings: structuredClone(source.bindings),
+  };
+  return { ...document, widgets: [...document.widgets, copy] };
+};
+
 /** The new layout when it is free (`isFree`), else the old one: a box never moves onto a different box. */
 const ifFree = (document: EditorDocument, instance: DraftInstance, layout: Layout): Layout =>
   isFree(document, layout, instance.key) ? layout : instance.layout;

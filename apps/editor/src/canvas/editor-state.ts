@@ -2,7 +2,7 @@ import type { AnySlot, AnyWidget } from '@magicdashboard/sdk/widget';
 import type { Dashboard } from '@magicdashboard/types';
 
 import type { ProviderEntry } from '../providers/provider-options';
-import { addBindingItem, addInstance, fromDashboard, moveInstance, removeBindingItem, removeInstance, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, withRealProviders, type EditorDocument, type Layout, type ResizeEdge } from './document';
+import { addBindingItem, addInstance, duplicateInstance, fromDashboard, moveInstance, removeBindingItem, removeInstance, resizeInstance, resizeInstanceFrom, setConfig, setLayer, setProvider, setQuery, withRealProviders, type EditorDocument, type Layout, type ResizeEdge } from './document';
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from './history';
 
 /**
@@ -30,6 +30,8 @@ export type EditorAction =
   | { readonly type: 'resizeFrom'; readonly key: string; readonly widget: Pick<AnyWidget, 'size'>; readonly edge: ResizeEdge; readonly dx: number; readonly dy: number }
   | { readonly type: 'layer'; readonly key: string; readonly zIndex: number }
   | { readonly type: 'remove'; readonly key: string }
+  /** A copy of the instance beside it, selected (ADR-0029). */
+  | { readonly type: 'duplicate'; readonly key: string }
   /** A valid value of the configuration form (card 1.30). */
   | { readonly type: 'config'; readonly key: string; readonly config: Record<string, unknown> }
   /** A valid value of the query form of a slot; `index` is the item of a `many` slot, else `null` (card 1.30). */
@@ -70,14 +72,16 @@ const change = (state: EditorState, next: EditorDocument): EditorState => {
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   const document = state.history.present;
   switch (action.type) {
-    case 'add': {
+    case 'add':
+    case 'duplicate': {
       // The server accepts any `instanceId`, so a saved instance can have a key such as `new-1`.
       // Each key in the history is a temporary key or a key of the saved document: a key that is
       // in neither is unique.
       let next = state.nextKey;
       while (keyExists(document, `new-${next}`) || keyExists(state.saved, `new-${next}`)) next += 1;
       const key = `new-${next}`;
-      const added = addInstance(document, action.widget, key, action.providers ?? null, action.at ?? null);
+      const added =
+        action.type === 'add' ? addInstance(document, action.widget, key, action.providers ?? null, action.at ?? null) : duplicateInstance(document, action.key, key);
       // A drop on a taken place adds nothing.
       if (added === document) return state;
       return { ...change(state, added), selected: key, nextKey: next + 1 };

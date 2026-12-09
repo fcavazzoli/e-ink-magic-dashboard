@@ -44,8 +44,6 @@ export function DesignPicker({
     () => field.values.map((value) => ({ value, instance: { ...instance, config: { ...instance.config, [field.name]: value } } })),
     [field, instance],
   );
-  const { w, h } = instance.layout;
-  const scale = Math.min(PREVIEW_W / w, PREVIEW_H / h);
   return (
     <div className="design-picker">
       <span className="design-picker-title">{field.title}</span>
@@ -60,16 +58,29 @@ export function DesignPicker({
           return (
             <label key={variant.value} className={checked ? 'design-option design-option-checked' : 'design-option'}>
               <input type="radio" name={name} value={variant.value} checked={checked} disabled={disabled} onChange={() => onSelect(variant.value)} />
-              <span className="design-preview" aria-hidden="true" style={{ width: PREVIEW_W, height: PREVIEW_H }}>
-                <span className="design-preview-tile" style={{ width: w, height: h, left: (PREVIEW_W - w * scale) / 2, top: (PREVIEW_H - h * scale) / 2, transform: `scale(${scale})` }}>
-                  <WidgetTile instance={variant.instance} widget={widget} data={data} w={w} h={h} ctx={ctx} />
-                </span>
-              </span>
+              <DesignPreview instance={variant.instance} widget={widget} data={data} ctx={ctx} width={PREVIEW_W} height={PREVIEW_H} />
               <span className="design-option-name">{choiceLabel(variant.value)}</span>
             </label>
           );
         })}
       </div>
     </div>
+  );
+}
+
+/**
+ * A small drawing of one instance, scaled to fit a box of `width` × `height` CSS px, with the
+ * data of the canvas: the preview of one value of a picker (here and in the selection toolbar,
+ * ADR-0029) and of a widget of the dock.
+ */
+export function DesignPreview({ instance, widget, data, ctx, width, height }: { instance: DraftInstance; widget: AnyWidget; data: SlotData; ctx: Ctx; width: number; height: number }) {
+  const { w, h } = instance.layout;
+  const scale = Math.min(width / w, height / h);
+  return (
+    <span className="design-preview" aria-hidden="true" style={{ width, height }}>
+      <span className="design-preview-tile" style={{ width: w, height: h, left: (width - w * scale) / 2, top: (height - h * scale) / 2, transform: `scale(${scale})` }}>
+        <WidgetTile instance={instance} widget={widget} data={data} w={w} h={h} ctx={ctx} />
+      </span>
+    </span>
   );
 }

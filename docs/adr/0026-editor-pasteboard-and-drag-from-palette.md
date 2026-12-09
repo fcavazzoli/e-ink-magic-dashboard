@@ -43,7 +43,7 @@ This widens the layout contract. A client that reads dashboards can now get a ne
 - The pasteboard is a scroll area of 2400 × 1440 px. It opens with the frame in the center. There is no zoom in this version.
 - The frame shows the name of the dashboard and "Panel · 800 × 480" above it.
 - A widget off the panel shows at 60 % opacity with a dashed outline and the badge "Not on the panel". The layers panel shows the tag "Off panel".
-- The left side panel has the widget palette above the layers. Each widget is a card:
+- The left side panel has the widget palette above the layers (since ADR-0029, the widgets are in the dock at the bottom of the canvas, with the same behavior). Each widget is a card:
   - Drag a card onto the pasteboard: the center of the new widget goes under the pointer, snapped to the grid. A drop on a place that is not free does nothing, and the preview shows it as blocked.
   - Click a card, or press Enter or Space on it: the widget goes to the first free place of the panel at its default size, else at its minimum size, else beside the frame (from x 840, then in rows under the frame). Thus "add" is never disabled because the panel is full.
 - The toolbar keeps undo, redo and save.

@@ -859,7 +859,6 @@ label {
   border-top: 1px solid var(--line);
 }
 
-.palette h2,
 .layers h2,
 .inspector h2 {
   margin: 0;
@@ -933,85 +932,6 @@ label {
   border-style: dashed;
 }
 
-/* The widget palette (ADR-0026): one card for each widget, with the shape of its default size. */
-.palette {
-  padding-bottom: 0.75rem;
-}
-
-.palette-hint {
-  margin: 0 1rem 0.5rem;
-  font-size: 0.6875rem;
-}
-
-.palette ul {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 2px;
-  margin: 0;
-  padding: 0 0.5rem;
-  list-style: none;
-}
-
-.palette-card {
-  flex-wrap: wrap;
-  row-gap: 0;
-  width: 100%;
-  min-width: 0;
-  /* The name wraps in a narrow side panel; it is never cut. */
-  white-space: normal;
-  justify-content: flex-start;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 8px;
-  border-color: transparent;
-  background: transparent;
-  cursor: grab;
-  touch-action: none;
-}
-
-.palette-card:hover:not(:disabled) {
-  border-color: var(--line);
-  background: var(--hover);
-}
-
-.palette-card-dragged {
-  border-color: var(--select);
-  background: var(--select-soft);
-  cursor: grabbing;
-}
-
-.palette-glyph {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 18px;
-}
-
-.palette-glyph span {
-  display: block;
-  border: 1.5px solid var(--ink-2);
-  border-radius: 2px;
-}
-
-.palette-name {
-  /* At least its longest word (the row wraps first); a word longer than the row breaks. */
-  flex: 1 1 3rem;
-  max-width: 100%;
-  padding: 4px 0;
-  text-align: left;
-  overflow-wrap: break-word;
-}
-
-.palette-size {
-  flex: none;
-  white-space: nowrap;
-  color: var(--ink-3);
-  font-size: 0.6875rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .layer-off {
   flex: none;
   padding: 0 5px;
@@ -1040,6 +960,7 @@ label {
  * of a design tool. Only the pasteboard view scrolls, in both directions.
  */
 .workspace-stage {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -1053,6 +974,14 @@ label {
   flex: none;
   align-self: center;
   margin: 0.75rem 1rem 0;
+}
+
+.canvas-area {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .pasteboard-view {
@@ -1798,7 +1727,6 @@ label {
 /* --- Narrow windows --- */
 
 @media (max-width: 1180px) {
-  /* The palette stays: it is the way to add a widget. */
   .workspace-body {
     grid-template-columns: 12.5rem minmax(0, 1fr) 16rem;
   }
@@ -1988,4 +1916,246 @@ label {
 .tag-suggestion:hover:not(:disabled) {
   border-style: solid;
   color: var(--ink);
+}
+
+/*
+ * The dock of the canvas [PROPOSED, ADR-0029]: a bar that floats at the bottom of the canvas,
+ * with the tools (select, hand) and the widgets to add, as the tool dock of a design tool.
+ */
+.canvas-dock {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 32px);
+  padding: 6px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.dock-tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.dock-tool {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.dock-tool-checked,
+.dock-tool-checked:hover:not(:disabled) {
+  background: var(--select);
+  color: #fff;
+}
+
+.dock-divider {
+  flex: none;
+  width: 1px;
+  height: 28px;
+  background: var(--line);
+}
+
+.dock-widgets {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.dock-widget {
+  flex-direction: column;
+  gap: 2px;
+  width: 64px;
+  height: 52px;
+  padding: 4px 2px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.dock-widget:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.dock-widget-dragged {
+  background: var(--select-soft);
+  cursor: grabbing;
+}
+
+.dock-glyph {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 20px;
+}
+
+.dock-glyph span {
+  display: block;
+  border: 1.5px solid var(--ink-2);
+  border-radius: 2px;
+}
+
+.dock-widget-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 0.625rem;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* With the hand tool, a layer over the canvas takes the pointer: a drag moves the view. */
+.hand-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  cursor: grab;
+  touch-action: none;
+}
+
+.hand-layer-grabbing {
+  cursor: grabbing;
+}
+
+/*
+ * The toolbar of the selected widget [PROPOSED, ADR-0029]: a dark bar above the box, as the
+ * floating toolbar of a design tool. Its place is the center of the box: the bar centers on it.
+ */
+.selection-toolbar {
+  position: absolute;
+  z-index: 1001;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  transform: translate(-50%, -100%);
+  border-radius: 10px;
+  background: #1e1e1e;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  color: #f5f5f5;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.selection-toolbar-below {
+  transform: translate(-50%, 0);
+}
+
+.selection-toolbar-name {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.selection-toolbar-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.selection-toolbar button,
+.selection-toolbar select {
+  min-height: 28px;
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.75rem;
+}
+
+.selection-toolbar button:hover:not(:disabled),
+.selection-toolbar select:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.selection-toolbar button:focus-visible,
+.selection-toolbar select:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+.toolbar-icon {
+  width: 28px;
+  padding: 0;
+}
+
+.toolbar-picker {
+  position: relative;
+}
+
+.toolbar-picker-button {
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.toolbar-picker-title,
+.toolbar-choice-title {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.toolbar-choice {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 8px;
+}
+
+.selection-toolbar .toolbar-choice select {
+  padding: 0 4px;
+  color: #f5f5f5;
+  cursor: pointer;
+}
+
+.toolbar-choice option {
+  color: var(--ink);
+  background: var(--panel);
+}
+
+.toolbar-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 6px;
+  padding: 8px;
+  transform: translateX(-50%);
+  border-radius: 10px;
+  background: #1e1e1e;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.selection-toolbar .toolbar-menu-option {
+  flex-direction: column;
+  gap: 4px;
+  height: auto;
+  padding: 6px;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+}
+
+.selection-toolbar .toolbar-menu-option-checked {
+  border-color: var(--select);
 }
