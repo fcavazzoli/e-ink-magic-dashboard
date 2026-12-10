@@ -1,5 +1,6 @@
 import {
   DndContext,
+  getClientRect,
   KeyboardSensor,
   PointerSensor,
   useDraggable,
@@ -7,8 +8,10 @@ import {
   useSensors,
   type DragEndEvent,
   type DragMoveEvent,
+  type ClientRect as DndClientRect,
   type DragStartEvent,
   type KeyboardCoordinateGetter,
+  type MeasuringConfiguration,
 } from '@dnd-kit/core';
 import { fileTheme } from '@magicdashboard/display';
 import type { AnyWidget } from '@magicdashboard/sdk/widget';
@@ -151,6 +154,37 @@ export function EditorDragProvider({ children }: { children: ReactNode }) {
   const pointer = useRef<Point | null>(null);
   // The scroll of the canvas at the start of a drag: a box moves with the canvas when it scrolls.
   const scrollAtStart = useRef<Point>({ x: 0, y: 0 });
+  // `true` from the start to the end of a drag.
+  const dragging = useRef(false);
+  // The rect of each dragged node at the start of its drag. dnd-kit expects a dragged node to stay
+  // in its place (a library moves it with a transform), and it takes a change of its measured rect
+  // for a layout shift that it subtracts from the move. The editor moves the box itself (its
+  // `left` and `top`, snapped to the cells), so a measure during the drag (for example after the
+  // selection toolbar goes away, a change of the DOM above the box) cancelled the move: a keyboard
+  // move went back to its start. During a drag, dnd-kit gets the rect of the start.
+  const startRects = useRef(new Map<HTMLElement, DndClientRect>());
+  const measuring = useMemo<MeasuringConfiguration>(
+    () => ({
+      draggable: {
+        measure: (node) => {
+          if (!dragging.current) return getClientRect(node, { ignoreTransform: true });
+          let rect = startRects.current.get(node);
+          if (rect === undefined) {
+            rect = getClientRect(node, { ignoreTransform: true });
+            startRects.current.set(node, rect);
+          }
+          return rect;
+        },
+      },
+    }),
+    [],
+  );
+  const endDrag = () => {
+    dragging.current = false;
+    startRects.current.clear();
+    setDrag(null);
+  };
+
   useEffect(() => {
     const track = (event: PointerEvent) => {
       pointer.current = { x: event.clientX, y: event.clientY };
@@ -191,6 +225,7 @@ export function EditorDragProvider({ children }: { children: ReactNode }) {
   };
 
   const onDragStart = (event: DragStartEvent) => {
+    dragging.current = true;
     const view = viewport.current;
     scrollAtStart.current = view === null ? { x: 0, y: 0 } : { x: view.scrollLeft, y: view.scrollTop };
     const parsed = parseDragId(event.active.id);
@@ -205,7 +240,7 @@ export function EditorDragProvider({ children }: { children: ReactNode }) {
     else setDrag({ ...parsed, dx: event.delta.x, dy: event.delta.y });
   };
   const onDragEnd = (event: DragEndEvent) => {
-    setDrag(null);
+    endDrag();
     const parsed = parseDragId(event.active.id);
     if (parsed === null) return;
     if (parsed.kind === 'new') {
@@ -230,7 +265,7 @@ export function EditorDragProvider({ children }: { children: ReactNode }) {
   return (
     // Auto-scroll only near the edge of the pasteboard (5 %, the default is 20 %): with the frame
     // near the edge of a small window, a resize of a widget at the frame edge scrolled by itself.
-    <DndContext sensors={sensors} autoScroll={AUTO_SCROLL} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => setDrag(null)}>
+    <DndContext sensors={sensors} measuring={measuring} autoScroll={AUTO_SCROLL} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={endDrag}>
       <DragContext value={value}>{children}</DragContext>
     </DndContext>
   );
