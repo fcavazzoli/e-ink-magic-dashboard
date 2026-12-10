@@ -14,7 +14,8 @@ import { el, type BoxElement, type Child } from './element.js';
 // - `week`: the month and the year, and one column for each day of the week of today.
 // - `day`: a calendar page: the weekday, the day of the month in large digits, the month and the year.
 // - `icon`: a small calendar icon: a band in `negative` with the short month ("DEC") over the day
-//   of the month in large digits ("8"). For the smallest tiles (60 × 60).
+//   of the month in large digits ("8"). For the smallest tiles (60 × 60). The icon is the card of
+//   the tile: it fills the box of the frame, so it lines up with the tiles next to it.
 // A view that does not fit the tile with a readable text falls back: month → week → day.
 // With an unsynced clock (`ctx.now === null`) the widget shows no date (architecture §5): the
 // tile shows `--`. All the date arithmetic is on whole numbers of days (no `Date`).
@@ -239,47 +240,50 @@ const dayView = (props: ViewProps): Child[] => {
   ].filter((c) => c !== null);
 };
 
-/** The icon view: a band with the short month over the day of the month, as large as the tile permits. */
-const iconView = (props: ViewProps): Child[] => {
+/** The children of a view in the card of the tile frame (its padding, border and rule). */
+const framed = ({ frame }: ViewProps, children: Child[]): BoxElement => el('div', frame.style, frame.rule === null ? null : el('div', frame.rule), ...children);
+
+/**
+ * The icon view: the icon is the card of the tile. It takes the box of the card of the frame (the
+ * full tile, or the tile less the inset of `outline`, `rounded` and `inverted`), with no padding, so
+ * its edges line up with the frames of the tiles next to it. A band with the short month is over
+ * the day of the month, as large as the box permits.
+ */
+const iconView = (props: ViewProps): BoxElement => {
   const { today, frame, theme, ctx, badge } = props;
-  const room = roomOf(props);
-  const side = Math.max(24, Math.floor(Math.min(frame.content.w, room)));
-  const w = Math.min(frame.content.w, Math.round(side * 1.15));
-  const band = Math.max(10, Math.round(side * 0.3));
+  const w = Number(frame.style.width);
+  const h = Number(frame.style.height);
+  const border = 2;
+  const inner = { w: w - 2 * border, h: h - 2 * border };
+  const band = Math.max(10, Math.round(inner.h * 0.3));
   const monthText = today === null ? UNSYNCED_TEXT : fmt.monthOfDate(ctx, textOf(today), { style: 'short' }).replace(/\.$/, '').toUpperCase();
   const dayText = today === null ? UNSYNCED_TEXT : String(today.day);
-  const monthSize = Math.max(8, Math.floor(Math.min(band * 0.75, (w - 4) / (Math.max(1, [...monthText].length) * boldWidthEm))));
-  const body = side - band;
-  const daySize = Math.max(8, Math.floor(Math.min(body / 1.15, (w - 4) / (Math.max(1, [...dayText].length) * boldWidthEm))));
-  const radius = Math.max(4, Math.round(side / 8));
-  return [
+  const monthSize = Math.max(8, Math.floor(Math.min(band * 0.75, (inner.w - 4) / (Math.max(1, [...monthText].length) * boldWidthEm))));
+  const body = inner.h - band - (badge !== null ? badgeHeight : 0);
+  const daySize = Math.max(8, Math.floor(Math.min(body / 1.15, (inner.w - 4) / (Math.max(1, [...dayText].length) * boldWidthEm))));
+  const radius = typeof frame.style.borderRadius === 'number' ? frame.style.borderRadius : Math.max(4, Math.round(Math.min(w, h) / 8));
+  return el(
+    'div',
+    { display: 'flex', flexDirection: 'column', width: w, height: h, borderRadius: radius, overflow: 'hidden', border: `${border}px solid ${theme.colors.fg}`, boxSizing: 'border-box', backgroundColor: theme.colors.bg },
+    el(
+      'div',
+      { display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, height: band, backgroundColor: theme.colors.negative, color: theme.colors.bg, fontFamily: theme.fonts.display, fontSize: monthSize, lineHeight: 1, whiteSpace: 'nowrap' },
+      monthText,
+    ),
     el(
       'div',
       { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGrow: 1, minHeight: 0 },
-      el(
-        'div',
-        { display: 'flex', flexDirection: 'column', width: w, height: side, borderRadius: radius, overflow: 'hidden', border: `2px solid ${theme.colors.fg}`, boxSizing: 'border-box', backgroundColor: theme.colors.bg },
-        el(
-          'div',
-          { display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, height: band, backgroundColor: theme.colors.negative, color: theme.colors.bg, fontFamily: theme.fonts.display, fontSize: monthSize, lineHeight: 1, whiteSpace: 'nowrap' },
-          monthText,
-        ),
-        el(
-          'div',
-          { display: 'flex', alignItems: 'center', justifyContent: 'center', flexGrow: 1, color: theme.colors.fg, fontFamily: theme.fonts.display, fontSize: daySize, lineHeight: 1, whiteSpace: 'nowrap' },
-          dayText,
-        ),
-      ),
+      el('div', { display: 'flex', color: theme.colors.fg, fontFamily: theme.fonts.display, fontSize: daySize, lineHeight: 1, whiteSpace: 'nowrap' }, dayText),
+      badge,
     ),
-    badge,
-  ].filter((c) => c !== null);
+  );
 };
 
 /** Each view and the view that it falls back to when it does not fit. */
-const viewRenderers: Record<ViewName, (props: ViewProps) => Child[]> = {
-  month: (props) => monthView(props) ?? weekView(props) ?? dayView(props),
-  week: (props) => weekView(props) ?? dayView(props),
-  day: dayView,
+const viewRenderers: Record<ViewName, (props: ViewProps) => BoxElement> = {
+  month: (props) => framed(props, monthView(props) ?? weekView(props) ?? dayView(props)),
+  week: (props) => framed(props, weekView(props) ?? dayView(props)),
+  day: (props) => framed(props, dayView(props)),
   icon: iconView,
 };
 
@@ -303,7 +307,7 @@ export default defineWidget({
       ctx,
       badge: StaleBadge({ state: data.main, theme, ctx, width: frame.content.w }),
     };
-    const card = el('div', frame.style, frame.rule === null ? null : el('div', frame.rule), ...viewRenderers[config.view](props));
+    const card = viewRenderers[config.view](props);
     return frame.outer === null ? card : el('div', frame.outer, card);
   },
 });
