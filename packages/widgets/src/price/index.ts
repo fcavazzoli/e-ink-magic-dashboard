@@ -1,5 +1,5 @@
 import { marketQuote, quoteWindows } from '@magicdashboard/capabilities';
-import { StaleBadge, defineWidget, fmt, frameConfig, slot, tileFrame, z, type Size, type TileFrame } from '@magicdashboard/sdk/widget';
+import { StaleBadge, defineWidget, fmt, frameConfig, slot, tileFrame, z, type Size, type TileFrame, movedBy } from '@magicdashboard/sdk/widget';
 import type { Ctx, Theme } from '@magicdashboard/types';
 import { el, svg, type BoxElement, type Child, type ImageElement, type SvgElement } from './element.js';
 
@@ -217,6 +217,8 @@ export default defineWidget({
   config,
   size: { min: { w: 160, h: 90 }, default: { w: 320, h: 160 }, max: { w: 800, h: 480 } },
   freshness: { maxAgeMs: 15 * 60_000 },
+  // The panel draws a new price only when it moved by 1 % or more from the shown price (ADR-0031 [PROPOSED]).
+  redraw: { significant: movedBy(0.01, (value) => (value as Quote).price) },
   render: ({ data, config, size, theme: profileTheme, assets, ctx }) => {
     const state = data.quote;
     const quote = state.value;

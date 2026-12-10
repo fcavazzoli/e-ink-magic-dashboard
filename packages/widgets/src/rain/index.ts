@@ -109,6 +109,8 @@ export default defineWidget({
   size: { min: { w: 160, h: 80 }, default: { w: 320, h: 160 }, max: { w: 800, h: 480 } },
   // The same freshness as `weather`: Open-Meteo gives new hourly values each hour.
   freshness: { maxAgeMs: 30 * 60_000 },
+  // At most one change on the panel in 10 min; then only a change of the drawn values moves pixels (ADR-0031 [PROPOSED]).
+  redraw: { holdMs: 10 * 60_000 },
   render: ({ data, config, size, theme: profileTheme, ctx }) => {
     const state = data.weather;
     const frame = tileFrame({ frame: config.frame, size, theme: profileTheme });

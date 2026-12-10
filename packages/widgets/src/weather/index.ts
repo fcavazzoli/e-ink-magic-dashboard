@@ -398,6 +398,8 @@ export default defineWidget({
   size: { min: { w: 160, h: 90 }, default: { w: 320, h: 160 }, max: { w: 800, h: 480 } },
   // Open-Meteo gives current values of 15 min; RFP §6.3 proposes 15–30 min for the weather.
   freshness: { maxAgeMs: 30 * 60_000 },
+  // At most one change on the panel in 10 min; then only a change of the drawn values moves pixels (ADR-0031 [PROPOSED]).
+  redraw: { holdMs: 10 * 60_000 },
   render: ({ data, config, size, theme: profileTheme, ctx }) => {
     const state = data.weather;
     const frame = tileFrame({ frame: config.frame, size, theme: profileTheme });

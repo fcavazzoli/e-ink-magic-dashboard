@@ -1,5 +1,5 @@
-import { hatERefreshPolicy } from '@magicdashboard/display';
-import type { DashboardId, PresentRequest, SnapshotKey } from '@magicdashboard/types';
+import { hatEPartialRefreshPolicy, hatERefreshPolicy } from '@magicdashboard/display';
+import type { DashboardId, PresentRequest, RefreshPolicy, SnapshotKey } from '@magicdashboard/types';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -37,10 +37,10 @@ const freeze = <T>(value: T): T => {
 };
 
 /** Holds `(state, ctx, now)` and records each effect with its monotonic time. */
-const harness = (now = 0) => {
+const harness = (now = 0, policy: RefreshPolicy = hatERefreshPolicy) => {
   const h = {
     state: initialCoordinatorState as CoordinatorState,
-    ctx: createCoordinatorContext({ policy: hatERefreshPolicy, coalesceMs: 10 * S }),
+    ctx: createCoordinatorContext({ policy, coalesceMs: 10 * S }),
     now,
     log: [] as Logged[],
     send(input: CoordinatorInput): CoordinatorEffect[] {
@@ -70,12 +70,12 @@ const harness = (now = 0) => {
      * A fake executor: it answers each effect with success (the frame has `hash`) and fires the
      * timers of `WAITING` and `RECOVERING`, until the coordinator rests in another state.
      */
-    settle(hash: string) {
+    settle(hash: string, partial?: Extract<CoordinatorInput, { type: 'render.done' }>['partial'], presentMs = PRESENT_MS) {
       for (let step = 0; step < 50; step += 1) {
         const last = h.log.at(-1)?.effect.type;
-        if (h.state.name === 'PREPARING') h.send({ type: 'render.done', hash, request: frame });
+        if (h.state.name === 'PREPARING') h.send({ type: 'render.done', hash, request: frame, ...(partial === undefined ? {} : { partial }) });
         else if (h.state.name === 'PRESENTING') {
-          h.advance(PRESENT_MS);
+          h.advance(presentMs);
           h.send({ type: 'present.done' });
         } else if (h.state.name === 'SLEEPING' && last !== 'stopped') h.send({ type: 'sleep.done' });
         else if (h.state.name === 'WAITING' || h.state.name === 'RECOVERING') h.fireTimer();
@@ -597,5 +597,100 @@ describe('9. property test', () => {
       if (error !== null) errors.push(error);
     }
     expect(errors).toEqual([]);
+  });
+});
+
+describe('partial refresh (ADR-0031 [PROPOSED])', () => {
+  const window: Extract<PresentRequest, { mode: 'partial' }> = { mode: 'partial', region: { x: 0, y: 0, w: 4, h: 1 }, bytes: new Uint8Array(2), fast: false };
+  const partialOf = (hash: string) => ({ hash, request: window });
+  /** The modes of the presents, in order. */
+  const modes = (h: ReturnType<typeof harness>) =>
+    h.log.flatMap(({ effect }) => (effect.type === 'present' ? [effect.request.mode] : []));
+
+  /** A coordinator with the partial policy that made its first (full) refresh and rests in `IDLE`. */
+  const booted = () => {
+    const h = harness(10 * H, hatEPartialRefreshPolicy);
+    h.boot(null);
+    h.settle('f0', partialOf('p0'));
+    expect(modes(h)).toEqual(['full']);
+    return h;
+  };
+
+  it('the first refresh after a start is full, then data changes are partial', () => {
+    const h = booted();
+    h.advance(2 * MIN);
+    h.send(dataUpdate);
+    h.settle('f1', partialOf('p1'));
+    expect(modes(h)).toEqual(['full', 'partial']);
+  });
+
+  it('a manual refresh is always full', () => {
+    const h = booted();
+    h.advance(2 * MIN);
+    h.send(manual);
+    h.settle('f1', partialOf('p1'));
+    expect(modes(h)).toEqual(['full', 'full']);
+  });
+
+  it('after maxPartialsBeforeFull partials, the next refresh is full', () => {
+    const h = booted();
+    const max = hatEPartialRefreshPolicy.maxPartialsBeforeFull;
+    for (let i = 1; i <= max + 1; i += 1) {
+      h.advance(MIN);
+      h.send(dataUpdate);
+      h.settle(`f${i}`, partialOf(`p${i}`));
+    }
+    expect(modes(h)).toEqual(['full', ...Array<string>(max).fill('partial'), 'full']);
+  });
+
+  it('a refresh one hour after the last full refresh is full, also with only partials before', () => {
+    const h = booted();
+    h.advance(2 * MIN);
+    h.send(dataUpdate);
+    h.settle('f1', partialOf('p1'));
+    h.advance(H);
+    h.send(dataUpdate);
+    h.settle('f2', partialOf('p2'));
+    expect(modes(h)).toEqual(['full', 'partial', 'full']);
+  });
+
+  it('a failed partial makes the next refresh full', () => {
+    const h = booted();
+    h.advance(2 * MIN);
+    h.send(dataUpdate);
+    h.fireTimer();
+    h.send({ type: 'render.done', hash: 'f1', request: frame, partial: partialOf('p1') });
+    expect(h.state).toMatchObject({ name: 'PRESENTING', mode: 'partial' });
+    h.advance(PRESENT_MS);
+    h.send({ type: 'present.failed', reason: 'present_failed' });
+    h.send({ type: 'sleep.done' });
+    h.settle('f2', partialOf('p2'));
+    expect(modes(h)).toEqual(['full', 'partial', 'full']);
+  });
+
+  it('the frame after a partial is compared with what the panel shows (the hash of the partial)', () => {
+    const h = booted();
+    h.advance(2 * MIN);
+    h.send(dataUpdate);
+    h.settle('f1', partialOf('p1'));
+    h.advance(2 * MIN);
+    h.send(dataUpdate);
+    h.settle('p1', partialOf('p1'));
+    expect(modes(h)).toEqual(['full', 'partial']);
+  });
+
+  it('a clock step of 2 min gets one refresh in each step, with a present of 30 s', () => {
+    const h = booted();
+    const start = h.now + 2 * MIN - (h.now % (2 * MIN));
+    h.now = start;
+    for (let step = 0; step < 10; step += 1) {
+      h.now = start + step * 2 * MIN;
+      h.send(dataUpdate);
+      h.settle(`s${step}`, partialOf(`q${step}`), 30 * S);
+    }
+    const presents = h.times('present', start);
+    expect(presents).toHaveLength(10);
+    // Each present starts 10 s (the coalescing window) after its step.
+    expect(presents.map((at) => at - start)).toEqual(Array.from({ length: 10 }, (_, step) => step * 2 * MIN + 10 * S));
   });
 });

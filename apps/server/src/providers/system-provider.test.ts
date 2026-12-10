@@ -139,6 +139,7 @@ describe('time.clock of the system provider (card 2.19)', () => {
   it('gives the wall-clock time of the injected clock, rounded down to the step of the query', async () => {
     const { run } = clockProvider('2026-12-09T23:59:59.999Z');
     expect(await run()).toEqual({ ok: true, data: { time: '2026-12-09T23:55:00.000Z' } });
+    expect(await run({ stepMinutes: 2 })).toEqual({ ok: true, data: { time: '2026-12-09T23:58:00.000Z' } });
     expect(await run({ stepMinutes: 15 })).toEqual({ ok: true, data: { time: '2026-12-09T23:45:00.000Z' } });
     expect(await run({ stepMinutes: 30 })).toEqual({ ok: true, data: { time: '2026-12-09T23:30:00.000Z' } });
     expect(await run({ stepMinutes: 60 })).toEqual({ ok: true, data: { time: '2026-12-09T23:00:00.000Z' } });

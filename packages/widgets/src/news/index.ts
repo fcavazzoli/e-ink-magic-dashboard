@@ -337,6 +337,8 @@ export default defineWidget({
   size: { min: { w: 160, h: 100 }, default: { w: 400, h: 240 }, max: { w: 800, h: 480 } },
   // A new set of headlines is a full refresh of the panel: 30 min keeps the panel calm.
   freshness: { maxAgeMs: 30 * 60_000 },
+  // The headlines stay on the panel for at least 30 min (ADR-0031 [PROPOSED]).
+  redraw: { holdMs: 30 * 60_000 },
   render: ({ data, config, size, theme: profileTheme, ctx }) => {
     const frame = tileFrame({ frame: config.frame, size, theme: profileTheme });
     const theme = frame.theme;

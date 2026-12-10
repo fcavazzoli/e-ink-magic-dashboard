@@ -40,6 +40,13 @@ export type RenderOptions = {
    * (for example a message of a provider): never log or publish its message as it is.
    */
   readonly onTileError?: (instanceId: WidgetInstanceId, error: unknown) => void;
+  /**
+   * The tiles that are not drawn again: the coordinator keeps the pixels that the panel shows
+   * (the redraw rules of ADR-0031 [PROPOSED]). The tile must be of the same instance and box.
+   */
+  readonly reuse?: ReadonlyMap<WidgetInstanceId, Tile>;
+  /** Called with each tile of the frame (drawn, error or reused), in the order of the widgets. */
+  readonly onTile?: (instanceId: WidgetInstanceId, tile: Tile) => void;
 };
 
 /** A widget tree that has an element, an attribute or an image source outside the allowlist. */
@@ -182,18 +189,24 @@ export const renderDashboard = async (dashboard: Dashboard, slots: DashboardSlot
   for (const instance of dashboard.widgets) {
     // A box on the pasteboard is not on the panel (ADR-0026): not drawn, and no memory for its pixels.
     if (!isOnPanel(instance.layout)) continue;
-    try {
-      tiles.push(await renderTile(instance, slots.get(instance.instanceId) ?? {}, options));
-    } catch (error) {
-      options.onTileError?.(instance.instanceId, error);
-      // If the error tile also fails (for example in the rasterizer), the box shows the
-      // background: one instance never stops the frame [PROPOSED, ADR-0018].
+    let tile: Tile | undefined = options.reuse?.get(instance.instanceId);
+    if (tile === undefined) {
       try {
-        tiles.push(await errorTile(instance, options));
-      } catch {
-        // Nothing to draw; `onTileError` already received the first error.
+        tile = await renderTile(instance, slots.get(instance.instanceId) ?? {}, options);
+      } catch (error) {
+        options.onTileError?.(instance.instanceId, error);
+        // If the error tile also fails (for example in the rasterizer), the box shows the
+        // background: one instance never stops the frame [PROPOSED, ADR-0018].
+        try {
+          tile = await errorTile(instance, options);
+        } catch {
+          // Nothing to draw; `onTileError` already received the first error.
+        }
       }
     }
+    if (tile === undefined) continue;
+    tiles.push(tile);
+    options.onTile?.(instance.instanceId, tile);
   }
   return composeFrame(tiles, rgbOf(options.theme.colors[dashboard.canvas.background]));
 };

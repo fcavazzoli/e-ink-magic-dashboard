@@ -82,6 +82,35 @@ export type Size = { w: number; h: number };
 
 type Slots = Record<string, AnySlot>;
 
+/**
+ * The redraw rule of a widget on the panel (ADR-0031 [PROPOSED]). The coordinator compares the
+ * data that the panel shows now with the new data:
+ * - a change of the state of a slot item (for example `ok` to `stale`) is always drawn;
+ * - `holdMs`: after the tile changed on the panel, it keeps its pixels for at least this time;
+ * - `significant`: for one item of a slot (one row of a `many` slot), `true` when `next` must
+ *   replace `shown`. Default: the two values are different. An item that is not significant
+ *   keeps the value that the panel shows, so a small change never moves the pixels.
+ * A forced refresh (manual or maintenance) and a change of the instance draw all the new data.
+ */
+export type RedrawRule = {
+  readonly holdMs?: number;
+  readonly significant?: (slot: string, shown: unknown, next: unknown) => boolean;
+};
+
+/**
+ * A `significant` rule for numbers: `true` when the number moved by `ratio` (0.01 = 1 %) or more
+ * of the shown number. A number that `read` cannot find in one of the values counts as a change.
+ */
+export const movedBy =
+  (ratio: number, read: (value: unknown) => number | undefined) =>
+  (_slot: string, shown: unknown, next: unknown): boolean => {
+    const a = read(shown);
+    const b = read(next);
+    if (a === undefined || b === undefined || !Number.isFinite(a) || !Number.isFinite(b)) return true;
+    if (a === 0) return b !== 0;
+    return Math.abs(b - a) >= Math.abs(a) * ratio;
+  };
+
 /** The props of `render`. */
 export type RenderProps<S extends Slots, Cfg extends z.ZodObject> = {
   data: { [K in keyof S]: SlotValue<S[K]> };
@@ -105,6 +134,12 @@ export type WidgetDefinition<S extends Slots, Cfg extends z.ZodObject> = {
   config: Cfg;
   size: { min: Size; default: Size; max: Size };
   freshness: { maxAgeMs: number };
+  /**
+   * When the panel draws new data in this tile (ADR-0031 [PROPOSED]). Optional: without it, the
+   * tile shows each change of its data at the next refresh. It does not change what the editor
+   * shows, and it does not change how often the data is requested.
+   */
+  redraw?: RedrawRule;
   migrations?: Record<number, (old: { config: unknown; bindings: unknown }) => { config: unknown; bindings: unknown }>;
   // Method syntax: a widget with specific slots is assignable to `AnyWidget` (the registry).
   render(props: RenderProps<S, Cfg>): JsxElement;

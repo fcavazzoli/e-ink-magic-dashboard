@@ -30,6 +30,7 @@ export const CONFIG_ENV = {
   editorDir: 'MAGICDASHBOARD_EDITOR_DIR',
   python: 'MAGICDASHBOARD_PYTHON',
   hatEFast: 'MAGICDASHBOARD_HAT_E_FAST',
+  hatEPartial: 'MAGICDASHBOARD_HAT_E_PARTIAL',
 } as const;
 
 type FieldName = keyof typeof CONFIG_ENV;
@@ -75,6 +76,12 @@ export type ServerConfig = {
    */
   readonly hatEFast: boolean;
   /**
+   * Profile `hat-e` only (ADR-0031 [PROPOSED], NOT TESTED ON THE PANEL): windowed refreshes
+   * (command 0x83) and at most one refresh each 90 s after the end of the last one, in place of
+   * full refreshes with 180 s between them. Default `false`.
+   */
+  readonly hatEPartial?: boolean;
+  /**
    * The absolute folder of the editor build (card 1.28) [PROPOSED, ADR-0018]. Optional: the
    * default is the `dist` folder of the `@magicdashboard/editor` package.
    */
@@ -109,6 +116,7 @@ const configSchema = z.strictObject({
   simulateHatE: z.boolean(),
   python: z.string().min(1).refine((value) => isAbsolute(value), 'must be an absolute path'),
   hatEFast: z.boolean(),
+  hatEPartial: z.boolean(),
   editorDir: z
     .string()
     .min(1)
@@ -121,8 +129,8 @@ export const DEFAULT_PYTHON = '/usr/bin/python3';
 
 const defaults = (environment: ServerEnvironment): Partial<Record<FieldName, unknown>> =>
   environment === 'development'
-    ? { port: 8080, bindHost: '127.0.0.1', allowedHosts: ['localhost', '127.0.0.1'], profile: 'file', simulateHatE: false, python: DEFAULT_PYTHON, hatEFast: false }
-    : { port: 8080, profile: 'file', simulateHatE: false, python: DEFAULT_PYTHON, hatEFast: false };
+    ? { port: 8080, bindHost: '127.0.0.1', allowedHosts: ['localhost', '127.0.0.1'], profile: 'file', simulateHatE: false, python: DEFAULT_PYTHON, hatEFast: false, hatEPartial: false }
+    : { port: 8080, profile: 'file', simulateHatE: false, python: DEFAULT_PYTHON, hatEFast: false, hatEPartial: false };
 
 /** The value of one environment variable as the type of its field. A bad text stays a text, so the schema rejects it. */
 const fromEnv = (field: FieldName, text: string): unknown => {
@@ -131,6 +139,7 @@ const fromEnv = (field: FieldName, text: string): unknown => {
       return /^\d+$/.test(text) ? Number(text) : text;
     case 'simulateHatE':
     case 'hatEFast':
+    case 'hatEPartial':
       return text === 'true' ? true : text === 'false' ? false : text;
     case 'allowedHosts':
       return text

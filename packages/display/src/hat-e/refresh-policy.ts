@@ -13,3 +13,19 @@ export const hatERefreshPolicy: RefreshPolicy = Object.freeze({
   maintenanceEveryMs: 24 * 3_600_000,
   maxPartialsBeforeFull: 0,
 });
+
+/**
+ * The policy of the HAT (E) with the windowed refresh (ADR-0031 [PROPOSED]; tano accepted on
+ * 2026-12-09 to break the 180 s minimum of AGENTS.md rule 5 for it). NOT TESTED ON THE PANEL:
+ * - `minIntervalMs` 90 s from the end of a refresh: with a refresh of 20–30 s and the 10 s of
+ *   coalescing, a clock with a step of 2 min gets one refresh in each step;
+ * - at most 30 partial refreshes, and a partial refresh only in the hour after a full refresh
+ *   (Pimoroni runs up to 59 in an hour; the vendors say a full refresh after 5): then a full one;
+ * - a forced refresh every 24 h, as in `hatERefreshPolicy`.
+ */
+export const hatEPartialRefreshPolicy: RefreshPolicy = Object.freeze({
+  minIntervalMs: 90_000,
+  maintenanceEveryMs: 24 * 3_600_000,
+  maxPartialsBeforeFull: 30,
+  fullEveryMs: 3_600_000,
+});

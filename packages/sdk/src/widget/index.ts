@@ -2,13 +2,14 @@
 // widget factory, the SlotState rules, the standard tiles and the format helpers. No runtime
 // of the server: the renderer and the editor call `renderWidget`.
 export { z } from 'zod';
-export { defineWidget, slot } from './define.js';
+export { defineWidget, movedBy, slot } from './define.js';
 export type {
   AnyCapability,
   AnySlot,
   AnyWidget,
   Assets,
   ReadySlotState,
+  RedrawRule,
   RenderProps,
   Size,
   Slot,

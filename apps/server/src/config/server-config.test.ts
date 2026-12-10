@@ -29,8 +29,20 @@ describe('loadServerConfig', () => {
       simulateHatE: false,
       python: '/usr/bin/python3',
       hatEFast: false,
+      hatEPartial: false,
       environment: 'development',
     });
+  });
+
+  it('accepts the windowed refresh of the HAT (E) from the file and from MAGICDASHBOARD_HAT_E_PARTIAL (ADR-0031 [PROPOSED])', async () => {
+    const fromFile = await loadServerConfig({
+      env: { MAGICDASHBOARD_CONFIG: '/etc/md.json' },
+      readFile: files({ '/etc/md.json': JSON.stringify({ dataDir: '/var/md', profile: 'hat-e', hatEPartial: true }) }),
+    });
+    expect(fromFile).toMatchObject({ profile: 'hat-e', hatEPartial: true });
+    const fromEnv = await loadServerConfig({ env: { MAGICDASHBOARD_DATA_DIR: '/tmp/md', MAGICDASHBOARD_PROFILE: 'hat-e', MAGICDASHBOARD_HAT_E_PARTIAL: 'true' } });
+    expect(fromEnv).toMatchObject({ hatEPartial: true });
+    await expect(loadServerConfig({ env: { MAGICDASHBOARD_DATA_DIR: '/tmp/md', MAGICDASHBOARD_HAT_E_PARTIAL: 'yes' } })).rejects.toThrow(/hatEPartial/);
   });
 
   it('accepts the profile hat-e with the interpreter and the FAST refresh of the HAT (E) helper (card 3.4)', async () => {

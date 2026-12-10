@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import {
   createCoordinatorContext,
+  decideRedraw,
   initialCoordinatorState,
   readInstance,
   resolveSlots,
@@ -11,12 +12,29 @@ import {
   type CoordinatorInput,
   type CoordinatorState,
   type ProviderCatalog,
+  type ResolvedInstanceSlots,
+  type ShownTile,
 } from '@magicdashboard/core';
-import type { DisplayDevice } from '@magicdashboard/display';
+import { diffBounds, onlyCodes, packWindow, patchWindow, planWindow, type DisplayDevice } from '@magicdashboard/display';
 import { renderDashboard, type Rasterize, type RendererFont } from '@magicdashboard/renderer';
 import type { Timers } from '@magicdashboard/sdk/provider';
 import type { Assets, WidgetRegistry } from '@magicdashboard/sdk/widget';
-import { isOnPanel, type Clock, type Ctx, type Dashboard, type DashboardId, type DisplayFailure, type Frame, type IndexedFrame, type Snapshot, type SnapshotKey, type WidgetInstance } from '@magicdashboard/types';
+import {
+  isOnPanel,
+  type Clock,
+  type Ctx,
+  type Dashboard,
+  type DashboardId,
+  type DisplayFailure,
+  type Frame,
+  type IndexedFrame,
+  type PresentRequest,
+  type Snapshot,
+  type SnapshotKey,
+  type Tile,
+  type WidgetInstance,
+  type WidgetInstanceId,
+} from '@magicdashboard/types';
 
 import type { EventBus, Unsubscribe } from '../bus/event-bus.js';
 import type { Logger } from '../logger/logger.js';
@@ -119,6 +137,17 @@ export const slotContextOf = (renderContext: Ctx, clock: Pick<Clock, 'wallNow'>)
 /** The bytes of a final frame: the RGB pixels or the palette indices. */
 const frameBytes = (frame: Frame | IndexedFrame): Uint8Array => (frame.kind === 'rgb' ? frame.pixels : frame.indices);
 
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+
+/** One tile that the panel shows: its data and its pixels (ADR-0031 [PROPOSED]). */
+type ShownEntry = ShownTile & { readonly tile: Tile };
+
+/** The instance as it is drawn: another value of one of these fields draws all its new data. */
+const signatureOf = (instance: WidgetInstance): string => JSON.stringify(instance);
+
+const sameTile = (a: Tile, b: Tile): boolean =>
+  a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.zIndex === b.zIndex && Buffer.from(a.rgba.buffer, a.rgba.byteOffset, a.rgba.byteLength).equals(b.rgba);
+
 /**
  * The executor of the refresh coordinator (card 1.22b, ADR-0005). The pure `transition` of
  * `core` decides; this module runs its effects and sends each result back as an input:
@@ -170,6 +199,16 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
   /** The final frame of the last render, and of the last successful present. */
   let renderedFrame: F | null = null;
   let presentedFrame: F | null = null;
+  // The windowed refresh and the redraw rules (ADR-0031 [PROPOSED]): what the last render made
+  // (the RGB frame, the frame after a partial refresh, the tiles) and what the panel shows.
+  let rendered: {
+    rgb: Frame;
+    hash: string;
+    partial: { frame: F; hash: string } | null;
+    tiles: ReadonlyMap<WidgetInstanceId, ShownEntry>;
+  } | null = null;
+  let presented: { rgb: Frame; hash: string } | null = null;
+  let shown: ReadonlyMap<WidgetInstanceId, ShownEntry> = new Map();
 
   let starting: Promise<void> | null = null;
   let started = false;
@@ -253,7 +292,80 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
     return dashboard === undefined ? { activeDashboardId: null, activeKeys: [] } : { activeDashboardId: dashboard.id, activeKeys: keysOf(dashboard) };
   };
 
-  const render = async (dashboardId: DashboardId) => {
+  /**
+   * The data of each tile with the redraw rules of its widget (ADR-0031 [PROPOSED]), and the
+   * tiles that keep the pixels that the panel shows. `force` releases all the rules.
+   */
+  const applyRedrawRules = (dashboard: Dashboard, slots: ReadonlyMap<WidgetInstanceId, ResolvedInstanceSlots>, force: boolean) => {
+    const nowMono = clock.monotonicNow();
+    const effective = new Map(slots);
+    const reuse = new Map<WidgetInstanceId, Tile>();
+    for (const instance of dashboard.widgets) {
+      const next = slots.get(instance.instanceId);
+      // A tile that is not on the panel, or a "not available" tile (no slots), has no rule.
+      if (!isOnPanel(instance.layout) || next === undefined) continue;
+      const before = shown.get(instance.instanceId);
+      const decision = decideRedraw({
+        rule: options.registry.get(instance.widgetType)?.redraw,
+        shown: before,
+        signature: signatureOf(instance),
+        next,
+        nowMono,
+        release: force,
+      });
+      if (decision.kind === 'hold' && before !== undefined) {
+        reuse.set(instance.instanceId, before.tile);
+        effective.set(instance.instanceId, before.slots);
+      } else if (decision.kind === 'draw') {
+        effective.set(instance.instanceId, decision.slots);
+      }
+    }
+    const tiles = new Map<WidgetInstanceId, ShownEntry>();
+    const onTile = (instanceId: WidgetInstanceId, tile: Tile) => {
+      const before = shown.get(instanceId);
+      if (before !== undefined && reuse.get(instanceId) === tile) {
+        tiles.set(instanceId, before);
+        return;
+      }
+      const instance = dashboard.widgets.find((candidate) => candidate.instanceId === instanceId);
+      tiles.set(instanceId, {
+        signature: instance === undefined ? '' : signatureOf(instance),
+        slots: effective.get(instanceId) ?? {},
+        // The hold counts from the last refresh that changed the pixels of the tile.
+        changedAtMono: before !== undefined && sameTile(before.tile, tile) ? before.changedAtMono : nowMono,
+        tile,
+      });
+    };
+    return { effective, reuse, tiles, onTile };
+  };
+
+  /**
+   * The partial refresh of a frame (ADR-0031 [PROPOSED]): the window around the pixels that are
+   * different from the frame on the panel, or `null` for a full refresh. `same` is true when no
+   * pixel is different.
+   */
+  const partialOf = (rgb: Frame, final: F): { same: true } | { same: false; partial: { frame: F; hash: string; request: Extract<PresentRequest, { mode: 'partial' }> } | null } => {
+    const caps = profile.capabilities.partial;
+    if (caps === false || presented === null || presentedFrame === null || final.kind !== 'indexed' || presentedFrame.kind !== 'indexed') {
+      return { same: false, partial: null };
+    }
+    const changed = diffBounds(presented.rgb, rgb);
+    if (changed === null) return { same: true };
+    const window = planWindow(changed, caps, { width: final.width, height: final.height });
+    if (window === null) return { same: false, partial: null };
+    // The panel keeps its pixels outside the window: the dithering of the new frame there is not shown.
+    const after = patchWindow(presentedFrame, final, window);
+    return {
+      same: false,
+      partial: {
+        frame: after as F,
+        hash: sha256(after.indices),
+        request: { mode: 'partial', region: window, bytes: packWindow(final, window), fast: caps.fastCodes === undefined ? false : onlyCodes(final, window, caps.fastCodes) },
+      },
+    };
+  };
+
+  const render = async (dashboardId: DashboardId, force: boolean) => {
     let log = logger;
     let input: CoordinatorInput;
     const startMono = clock.monotonicNow();
@@ -266,8 +378,9 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
       const renderContext = renderContextOf(clock, options.settings.get());
       // The snapshots of this moment: a `snapshot.updated` of the coalescing window is in the frame.
       const snapshots = new Map(options.snapshots.list().map((snapshot) => [snapshot.key, snapshot]));
-      const slots = resolveSlots(dashboard, snapshots, { registry: options.registry, providers: options.providers, ctx: slotContextOf(renderContext, clock) });
-      const frame = await renderDashboard(dashboard, slots, {
+      const resolved = resolveSlots(dashboard, snapshots, { registry: options.registry, providers: options.providers, ctx: slotContextOf(renderContext, clock) });
+      const redraw = applyRedrawRules(dashboard, resolved, force);
+      const frame = await renderDashboard(dashboard, redraw.effective, {
         registry: options.registry,
         theme: profile.theme,
         fonts: options.fonts,
@@ -276,13 +389,24 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
         rasterize: options.rasterize,
         // The error can contain secrets: only the instance id goes to the log.
         onTileError: (instanceId) => quietly(() => log.warn({ instanceId }, 'a widget failed: its box shows the error tile')),
+        reuse: redraw.reuse,
+        onTile: redraw.onTile,
       });
       const final = profile.toPalette(frame);
-      const hash = createHash('sha256').update(frameBytes(final)).digest('hex');
+      const window = partialOf(frame, final);
+      // No pixel is different from the panel: the hash of the panel, so the transition skips it.
+      const hash = window.same && presented !== null ? presented.hash : sha256(frameBytes(final));
       const bytes = profile.encode(final);
+      const partial = window.same ? null : window.partial;
       renderedFrame = final;
-      quietly(() => log.info({ hash }, 'render done'));
-      input = { type: 'render.done', hash, request: { mode: 'full', bytes } };
+      rendered = { rgb: frame, hash, partial: partial === null ? null : { frame: partial.frame, hash: partial.hash }, tiles: redraw.tiles };
+      quietly(() => log.info({ hash, held: redraw.reuse.size, window: partial?.request.region ?? null }, 'render done'));
+      input = {
+        type: 'render.done',
+        hash,
+        request: { mode: 'full', bytes },
+        ...(partial === null ? {} : { partial: { hash: partial.hash, request: partial.request } }),
+      };
     } catch (error) {
       quietly(() => log.error({ err: error }, 'render failed'));
       input = { type: 'render.failed', reason: COORDINATOR_FAILURE_REASONS.render };
@@ -298,19 +422,26 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
 
   const present = async (request: Extract<CoordinatorEffect, { type: 'present' }>['request']) => {
     const log = jobLog;
-    const presenting = renderedFrame;
+    const job = rendered;
+    const partial = request.mode === 'partial' ? job?.partial ?? null : null;
+    const presenting = partial === null ? renderedFrame : partial.frame;
     let input: CoordinatorInput;
     let failure: DisplayFailure | null = null;
     const startMono = clock.monotonicNow();
     try {
-      quietly(() => log.info('present started'));
+      quietly(() => log.info(request.mode === 'partial' ? { mode: 'partial', region: request.region, fast: request.fast } : { mode: 'full' }, 'present started'));
       await adapter.present(request);
       presentedFrame = presenting;
+      if (job !== null) {
+        presented = { rgb: job.rgb, hash: partial === null ? job.hash : partial.hash };
+        shown = job.tiles;
+      }
       quietly(() => log.info('present done'));
       input = { type: 'present.done' };
     } catch (error) {
       // The content of the panel is not known (the transition marks `lastPresented` invalid).
       presentedFrame = null;
+      presented = null;
       failure = failureOf(error);
       quietly(() => log.error({ err: error, failure }, 'present failed'));
       input = { type: 'present.failed', reason: COORDINATOR_FAILURE_REASONS.present };
@@ -330,6 +461,7 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
     } catch (error) {
       // The content of the panel is not known (the transition marks `lastPresented` invalid).
       presentedFrame = null;
+      presented = null;
       quietly(() => log.error({ err: error }, 'display sleep failed'));
       input = { type: 'sleep.failed', reason: COORDINATOR_FAILURE_REASONS.sleep };
     }
@@ -377,7 +509,7 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
   function run(effect: CoordinatorEffect): void {
     switch (effect.type) {
       case 'render':
-        track(render(effect.dashboardId));
+        track(render(effect.dashboardId, effect.force));
         return;
       case 'present':
         track(present(effect.request));

@@ -53,6 +53,30 @@ describe('HAT (E) adapter: present()', () => {
     expect(helper.runs[0]?.args).toEqual(['present', '--timeout', '60', '--fast']);
   });
 
+  it('sends a partial request to the window mode of the helper, with only the window bytes (ADR-0031 [PROPOSED])', async () => {
+    const helper = fakeRunner(exit(0), exit(0));
+    const adapter = createHatEAdapter({ run: helper.run });
+    const bytes = new Uint8Array((12 * 3) / 2).fill(0x10);
+    await adapter.present({ mode: 'partial', region: { x: 260, y: 7, w: 12, h: 3 }, bytes, fast: false });
+    await adapter.present({ mode: 'partial', region: { x: 0, y: 0, w: 4, h: 1 }, bytes: new Uint8Array(2), fast: true });
+    expect(helper.runs.map((run) => run.args)).toEqual([
+      ['present-window', '--window', '260,7,12,3', '--timeout', '120'],
+      ['present-window', '--window', '0,0,4,1', '--timeout', '120', '--fast'],
+    ]);
+    expect(helper.runs[0]?.input).toEqual(bytes);
+  });
+
+  it('rejects a partial request whose bytes do not fill its window', async () => {
+    const helper = fakeRunner();
+    await expect(createHatEAdapter({ run: helper.run }).present({ mode: 'partial', region: { x: 0, y: 0, w: 4, h: 2 }, bytes: new Uint8Array(3), fast: false })).rejects.toThrow(RangeError);
+    expect(helper.runs).toEqual([]);
+  });
+
+  it('the device with partial: true has the windowed-refresh profile', () => {
+    expect(hatEDevice({ partial: true }).profile.capabilities.partial).not.toBe(false);
+    expect(hatEDevice().profile).toBe(hatE);
+  });
+
   it('rejects a frame of the wrong length before it starts the helper', async () => {
     const helper = fakeRunner();
     const adapter = createHatEAdapter({ run: helper.run });

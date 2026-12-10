@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { DisplayFailure, DisplayFailureKind, IndexedFrame, PresentRequest } from '@magicdashboard/types';
 
-import { hatE } from '../../hat-e/profile.js';
+import { hatE, hatEPartial } from '../../hat-e/profile.js';
 import type { DisplayAdapter, DisplayDevice } from '../../profile.js';
 import { outcomeOf, type HatEFailure, type PowerState } from './exit-codes.js';
 import { spawnHelperRunner, type HelperResult, type HelperRunner } from './runner.js';
@@ -161,10 +161,22 @@ export const createHatEAdapter = (options: HatEAdapterOptions = {}): DisplayAdap
       if (error !== null) throw error;
     },
     present: async (req: PresentRequest) => {
-      if (req.bytes.length !== HAT_E_FRAME_BYTES) {
-        throw new RangeError(`HAT (E) adapter: a frame has ${String(HAT_E_FRAME_BYTES)} bytes, not ${String(req.bytes.length)}`);
+      const fast = options.fast === true || (req.mode === 'partial' && req.fast);
+      const common = ['--timeout', String(timeoutMs / 1000), ...(fast ? ['--fast'] : [])];
+      let args: string[];
+      if (req.mode === 'partial') {
+        // One window with command 0x83 (ADR-0031 [PROPOSED]): the helper checks the alignment and the box again.
+        const { x, y, w, h } = req.region;
+        if (req.bytes.length !== (w * h) / 2) {
+          throw new RangeError(`HAT (E) adapter: a window of ${String(w)}×${String(h)} has ${String((w * h) / 2)} bytes, not ${String(req.bytes.length)}`);
+        }
+        args = ['present-window', '--window', `${String(x)},${String(y)},${String(w)},${String(h)}`, ...common];
+      } else {
+        if (req.bytes.length !== HAT_E_FRAME_BYTES) {
+          throw new RangeError(`HAT (E) adapter: a frame has ${String(HAT_E_FRAME_BYTES)} bytes, not ${String(req.bytes.length)}`);
+        }
+        args = ['present', ...common];
       }
-      const args = ['present', '--timeout', String(timeoutMs / 1000), ...(options.fast === true ? ['--fast'] : [])];
       const limitMs = timeoutMs + startupMarginMs;
       const error = check(await runHelper(args, req.bytes, limitMs), 'present', limitMs);
       if (error !== null) throw error;
@@ -204,9 +216,13 @@ const FAILURE_KINDS: Readonly<Record<HatEFailure, DisplayFailureKind>> = {
 export const hatEFailureOf = (error: unknown): DisplayFailure =>
   error instanceof HatEHelperError ? { kind: FAILURE_KINDS[error.failure], code: error.failure } : { kind: 'other', code: 'unknown' };
 
-/** The HAT (E) device: the pure profile `hatE` and the helper adapter (ADR-0012, ADR-0021). */
-export const hatEDevice = (options: HatEAdapterOptions = {}): DisplayDevice<IndexedFrame> => ({
-  profile: hatE,
+/**
+ * The HAT (E) device: the pure profile `hatE` and the helper adapter (ADR-0012, ADR-0021). With
+ * `partial: true`, the profile `hatEPartial`: windowed refreshes and a refresh every 2 min
+ * (ADR-0031 [PROPOSED], NOT TESTED ON THE PANEL).
+ */
+export const hatEDevice = (options: HatEAdapterOptions & { partial?: boolean } = {}): DisplayDevice<IndexedFrame> => ({
+  profile: options.partial === true ? hatEPartial : hatE,
   adapter: createHatEAdapter(options),
   failureOf: hatEFailureOf,
 });

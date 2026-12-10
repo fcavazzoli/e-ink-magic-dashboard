@@ -9,7 +9,7 @@ describe('time.clock query', () => {
   });
 
   it('accepts only the steps 5, 15, 30 and 60', () => {
-    for (const step of [5, 15, 30, 60]) expect(timeClock.query.safeParse({ stepMinutes: step }).success).toBe(true);
+    for (const step of [2, 5, 15, 30, 60]) expect(timeClock.query.safeParse({ stepMinutes: step }).success).toBe(true);
     for (const step of [1, 10, 45, '5']) expect(timeClock.query.safeParse({ stepMinutes: step }).success).toBe(false);
   });
 });

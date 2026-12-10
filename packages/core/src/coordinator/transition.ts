@@ -14,7 +14,7 @@ export type CoordinatorState =
   | { name: 'IDLE' }
   | { name: 'WAITING' } // a request is pending; waits for coalescing and cooldown
   | { name: 'PREPARING'; job: Pending } // render + toPalette + encode (the executor does it)
-  | { name: 'PRESENTING'; job: Pending; hash: string } // adapter.present()
+  | { name: 'PRESENTING'; job: Pending; hash: string; mode: PresentRequest['mode'] } // adapter.present()
   | { name: 'SLEEPING'; after: 'ok' | 'failed' | 'shutdown' }
   | { name: 'RECOVERING' } // backoff wait
   | { name: 'DEGRADED' }
@@ -31,6 +31,8 @@ export type CoordinatorContext = {
   pending: Pending | null; // coalesced requests that did not start yet
   lastPresentEndMono: number | null; // end of the last present() (ok or failed): base of the cooldown
   lastPresented: { hash: string; valid: boolean } | null;
+  partialsSinceFull: number; // partial refreshes since the last full refresh (ADR-0031 [PROPOSED])
+  lastFullEndMono: number | null; // end of the last full refresh of this process: null = the next one is full
   attempt: number; // consecutive failures (render or present)
   timer: { atMono: number; purpose: TimerPurpose } | null; // only one timer
   shutdownRequested: boolean;
@@ -46,7 +48,14 @@ export type CoordinatorInput =
   | { type: 'active.updated'; activeDashboardId: DashboardId | null; activeKeys: readonly SnapshotKey[] }
   | Extract<DomainEvent, { type: 'snapshot.updated' | 'snapshot.stale' | 'refresh.requested' }>
   | { type: 'timer.fired' }
-  | { type: 'render.done'; hash: string; request: PresentRequest } // hash of the final frame (after toPalette)
+  | {
+      type: 'render.done';
+      hash: string; // hash of the final frame (after toPalette)
+      request: PresentRequest; // the full refresh
+      // A partial refresh of the same frame, when the profile can do one (ADR-0031 [PROPOSED]):
+      // `hash` is the hash of what the panel shows after it.
+      partial?: { hash: string; request: Extract<PresentRequest, { mode: 'partial' }> };
+    }
   | { type: 'render.failed'; reason: string }
   | { type: 'present.done' }
   | { type: 'present.failed'; reason: string } // includes the BUSY timeout
@@ -55,7 +64,7 @@ export type CoordinatorInput =
   | { type: 'shutdown' };
 
 export type CoordinatorEffect =
-  | { type: 'render'; dashboardId: DashboardId } // with the snapshots of that time
+  | { type: 'render'; dashboardId: DashboardId; force: boolean } // with the snapshots of that time; `force` releases the redraw rules (ADR-0031)
   | { type: 'present'; request: PresentRequest }
   | { type: 'sleep' }
   | { type: 'setTimer'; atMono: number } // replaces the previous timer
@@ -102,6 +111,8 @@ export const createCoordinatorContext = ({
   pending: null,
   lastPresentEndMono: null,
   lastPresented: null,
+  partialsSinceFull: 0,
+  lastFullEndMono: null,
   attempt: 0,
   timer: null,
   shutdownRequested: false,
@@ -246,7 +257,7 @@ const resume = (step: Step, nowMono: number): TransitionResult => {
 const startJob = (ctx: CoordinatorContext, job: Pending, nowMono: number): TransitionResult => {
   const cleared = { ...ctx, pending: null };
   if (cleared.activeDashboardId === null) return toIdle({ ...cleared, attempt: 0 }, nowMono);
-  return { state: { name: 'PREPARING', job }, ctx: cleared, effects: [{ type: 'render', dashboardId: cleared.activeDashboardId }] };
+  return { state: { name: 'PREPARING', job }, ctx: cleared, effects: [{ type: 'render', dashboardId: cleared.activeDashboardId, force: job.force }] };
 };
 
 /** `shutdown` in a state with no operation in progress: `cancelTimer`, `sleep` → `SLEEPING{shutdown}`. */
@@ -265,6 +276,19 @@ const shutdownLater = (state: CoordinatorState, ctx: CoordinatorContext): Transi
 
 const stop = (step: Step): TransitionResult =>
   result({ name: 'STOPPED' }, then(step, (next) => ({ ctx: next, effects: [{ type: 'stopped' }] })));
+
+/**
+ * A partial refresh is allowed (ADR-0031 [PROPOSED]) when the job is not forced, the panel shows
+ * the last presented frame, and the limits of the policy since the last full refresh are not
+ * reached. A restart has no full refresh yet, so its first refresh is full.
+ */
+const partialAllowed = (ctx: CoordinatorContext, job: Pending, nowMono: number): boolean =>
+  ctx.policy.maxPartialsBeforeFull > 0 &&
+  !job.force &&
+  ctx.lastPresented?.valid === true &&
+  ctx.partialsSinceFull < ctx.policy.maxPartialsBeforeFull &&
+  ctx.lastFullEndMono !== null &&
+  (ctx.policy.fullEveryMs === undefined || nowMono - ctx.lastFullEndMono < ctx.policy.fullEveryMs);
 
 const invalidate = (ctx: CoordinatorContext): CoordinatorContext => ({
   ...ctx,
@@ -393,7 +417,8 @@ const preparing: Handler<'PREPARING'> = (state, ctx, input, nowMono) => {
       // Same frame: skip. A skip does not use the cooldown.
       return toNext({ ...ctx, attempt: 0 }, nowMono);
     }
-    return { state: { name: 'PRESENTING', job, hash: input.hash }, ctx, effects: [{ type: 'present', request: input.request }] };
+    const chosen = input.partial !== undefined && partialAllowed(ctx, job, nowMono) ? input.partial : { hash: input.hash, request: input.request };
+    return { state: { name: 'PRESENTING', job, hash: chosen.hash, mode: chosen.request.mode }, ctx, effects: [{ type: 'present', request: chosen.request }] };
   }
   return coalesceOnly(state, ctx, input, nowMono) ?? ignore(state, ctx);
 };
@@ -403,7 +428,13 @@ const presenting: Handler<'PRESENTING'> = (state, ctx, input, nowMono) => {
   if (input.type === 'present.done') {
     return {
       state: { name: 'SLEEPING', after: 'ok' },
-      ctx: { ...ctx, lastPresented: { hash: state.hash, valid: true }, lastPresentEndMono: nowMono, attempt: 0 },
+      ctx: {
+        ...ctx,
+        lastPresented: { hash: state.hash, valid: true },
+        lastPresentEndMono: nowMono,
+        attempt: 0,
+        ...(state.mode === 'partial' ? { partialsSinceFull: ctx.partialsSinceFull + 1 } : { partialsSinceFull: 0, lastFullEndMono: nowMono }),
+      },
       effects: [
         { type: 'persistLastRefresh', endMono: nowMono },
         { type: 'publish', event: { type: 'refresh.completed', frameHash: state.hash } },

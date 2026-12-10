@@ -1,6 +1,6 @@
 # ADR-0017 — Prepare the partial refresh without an implementation
 
-- **Status:** Proposed
+- **Status:** Proposed. [ADR-0031](0031-redraw-rules-and-windowed-refresh.md) (Proposed, 2026-12-09) implements the windowed refresh behind the setting `hatEPartial`, not tested on the panel.
 - **Date:** 2026-12-04
 - **Related:** RFP §2.2; INV-007, INV-008; AGENTS.md rule 12; [ADR-0005](0005-refresh-coordinator.md), [ADR-0009](0009-e6-format-hat-e.md), [ADR-0012](0012-display-profile.md)
 

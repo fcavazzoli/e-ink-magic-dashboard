@@ -3,7 +3,7 @@ import type { DisplayProfile } from '../profile.js';
 import { spectra6Theme } from '../themes.js';
 import { packNibbles } from './pack-nibbles.js';
 import { SPECTRA6 } from './palette.js';
-import { hatERefreshPolicy } from './refresh-policy.js';
+import { hatEPartialRefreshPolicy, hatERefreshPolicy } from './refresh-policy.js';
 import { DIRECT_MAPPING_DISTANCE, ditherToPalette } from './to-palette.js';
 
 /**
@@ -21,4 +21,17 @@ export const hatE: DisplayProfile<IndexedFrame> = {
   refreshPolicy: hatERefreshPolicy,
   capabilities: { partial: false },
   theme: spectra6Theme,
+};
+
+/**
+ * The HAT (E) profile with the windowed refresh (command 0x83) of ADR-0031 [PROPOSED]. NOT TESTED
+ * ON THE PANEL: the server uses it only with `hatEPartial: true`. x and the width of the window
+ * are multiples of 4 (all the known drivers), one window for each refresh, a full refresh when
+ * the window is larger than half of the screen. A window with only black and white pixels can use
+ * the fast frame rate (register 0x30 = 0x07): it makes colors paler, not black and white.
+ */
+export const hatEPartial: DisplayProfile<IndexedFrame> = {
+  ...hatE,
+  refreshPolicy: hatEPartialRefreshPolicy,
+  capabilities: { partial: { alignX: 4, alignW: 4, maxWindows: 1, maxAreaRatio: 0.5, fastCodes: [0, 1] } },
 };

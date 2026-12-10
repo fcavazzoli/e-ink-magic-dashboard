@@ -21,6 +21,8 @@ export type {
   HandlerError,
   HandlerResult,
 } from './commands/dispatcher.js';
+export { decideRedraw } from './coordinator/redraw.js';
+export type { RedrawDecision, ShownTile } from './coordinator/redraw.js';
 export {
   createCoordinatorContext,
   DEFAULT_BACKOFF_MS,

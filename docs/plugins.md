@@ -185,6 +185,7 @@ These are the properties of `defineWidget`:
 | `config` | A `z.object` of the settings of the widget. Give a default to each field |
 | `size` | The minimum, default and maximum size of the tile, in pixels of the 800×480 screen |
 | `freshness.maxAgeMs` | After this time, the data of a slot is `stale` |
+| `redraw` (optional) | When the panel draws new data in the tile ([ADR-0031](adr/0031-redraw-rules-and-windowed-refresh.md) [PROPOSED]): `holdMs` keeps the pixels for at least this time after a change; `significant(slot, shown, next)` tells if a new value of one item (one row of a list) must replace the shown value, for example `movedBy(0.01, (q) => q.price)` for a move of 1 %. A new slot state (for example `stale`) is always drawn |
 | `render` | The drawing function. It receives `data`, `config`, `size`, `theme`, `assets` and `ctx` |
 
 These are the properties that `render` receives:

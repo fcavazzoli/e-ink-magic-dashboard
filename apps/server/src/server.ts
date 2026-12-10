@@ -288,11 +288,11 @@ export async function createServer(options: CreateServerOptions): Promise<Server
     // The one display (ADR-0012, AGENTS.md rules 5 and 6): only the coordinator gets the adapter.
     const display: ServerDevice =
       config.profile === 'hat-e'
-        ? { kind: 'hat-e', device: hatEDevice({ python: config.python, fast: config.hatEFast, ...options.hatE }) }
+        ? { kind: 'hat-e', device: hatEDevice({ python: config.python, fast: config.hatEFast, partial: config.hatEPartial === true, ...options.hatE }) }
         : { kind: 'file', device: fileDevice({ path: join(config.dataDir, FRAME_FILE), simulateHatE: config.simulateHatE }) };
     const { device } = display;
     if (display.kind === 'hat-e') {
-      logger.info({ python: config.python, hatEFast: config.hatEFast }, 'display: the HAT (E) panel through the Python helper');
+      logger.info({ python: config.python, hatEFast: config.hatEFast, hatEPartial: config.hatEPartial === true }, 'display: the HAT (E) panel through the Python helper');
       if (config.simulateHatE) logger.warn('simulateHatE has no effect with the profile hat-e: the panel always has the 180 s policy');
     }
 

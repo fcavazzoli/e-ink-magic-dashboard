@@ -201,6 +201,36 @@ journalctl -u magicdashboard -b --no-pager | grep -e 'coordinator started'   # "
 
 Write the result, the refresh time and the date in item 5.
 
+## Windowed refresh (ADR-0031)
+
+[ADR-0031](../adr/0031-redraw-rules-and-windowed-refresh.md) [PROPOSED]: windowed refreshes (command `0x83`) and a refresh every 2 min. **Not tested on the panel.** tano accepted that it breaks the 180 s minimum. Do this only after the section "Server with the profile hat-e" passes.
+
+Prepare a dashboard on the PC: a clock with the step "2 min" at the top left, a price next to it, and a weather widget below. Activate it.
+
+```bash
+# 1. Keep a copy of the config, then set hatEPartial (the other fields do not change).
+sudo cp -p /etc/magicdashboard/config.json /etc/magicdashboard/config.json.no-partial
+sudo /usr/local/bin/node -e "const fs = require('node:fs'); const f = '/etc/magicdashboard/config.json'; const c = JSON.parse(fs.readFileSync(f, 'utf8')); c.hatEPartial = true; fs.writeFileSync(f, JSON.stringify(c, null, 2) + '\n');"
+sudo systemctl restart magicdashboard
+# 2. The log: "partial" with the window, or "full". The first refresh after the start is full.
+journalctl -u magicdashboard -f | grep --line-buffered -e 'present started' -e 'present done' -e 'present failed' -e 'render done'
+```
+
+Check and write in item 5:
+
+1. Only the window flashes. The rest of the screen does not change.
+2. The edges of the window are correct: no line of pixels missing at the bottom, no shift of 2 pixels to the side.
+3. The time between `present started` and `present done`, for a window (`"mode":"partial"`) and for a full refresh. Write if the window had `"fast":true`.
+4. A photo of a white area and a colored area outside the window after 1, 5, 10 and 30 windows, and after the next full refresh (each hour, or after 30 windows). Look for colors that fade or a blue tint.
+5. A price that moves less than 1 % does not cause a refresh. The news tile changes at most each 30 min.
+
+To stop the windowed refresh:
+
+```bash
+sudo cp -p /etc/magicdashboard/config.json.no-partial /etc/magicdashboard/config.json
+sudo systemctl restart magicdashboard
+```
+
 ## systemd on the Pi
 
 The steps of item 6 (card 2.2). They are the steps 6 to 9 of `pnpm install:check` on the real Pi, with the shipped unit ([ADR-0018](../adr/0018-phase-1-implementation-defaults.md), rows "systemd restart and limits", "systemd watchdog" and "journald limit"). Preconditions: a release with card 2.2 is installed with `update.sh` (item 3), and the service runs.

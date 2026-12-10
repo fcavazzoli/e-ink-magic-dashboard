@@ -173,6 +173,49 @@ describe.skipIf(!hasPython)(blockName, () => {
     expect(trace.events).toEqual([]);
   });
 
+  // ADR-0031 [PROPOSED]: one window with command 0x83. NOT TESTED ON THE PANEL: these tests
+  // check the bytes on the wire against the sequence of the research (option A, section 3.1).
+  it('present-window: border floating, the window (inclusive end), only the window bytes, the partial flag, window off, sleep and PWR cut', async () => {
+    const window = Uint8Array.from({ length: (12 * 3) / 2 }, (_, i) => (i * 37) & 0xff);
+    const { code, trace } = await runHelper({}, ['present-window', '--window', '260,7,12,3', '--timeout', '5'], window);
+    expect(code).toBe(0);
+    expect(commands(trace)).toEqual([...INIT, 0x50, 0x83, 0x10, 0x04, 0x12, 0x02, 0x83, 0x07]);
+    // 0x50: the driver value in the init, then 0xFF (border floating) for the window.
+    expect(dataAfter(trace, 0x50, 1)).toBe('ff');
+    // x 260..271 (0x0104..0x010F), y 7..9, enable.
+    expect(dataAfter(trace, 0x83, 0)).toBe('0104010f0007000901');
+    expect(dataAfter(trace, 0x10)).toBe(Buffer.from(window).toString('hex'));
+    expect(dataAfter(trace, 0x12)).toBe('01');
+    expect(dataAfter(trace, 0x02)).toBe('00');
+    expect(dataAfter(trace, 0x83, 1)).toBe('000000000000000000');
+    expectPanelOff(trace);
+  });
+
+  it('present-window --fast writes 0x07 to register 0x30', async () => {
+    const { code, trace } = await runHelper({}, ['present-window', '--window', '0,0,4,1', '--fast', '--timeout', '5'], new Uint8Array(2));
+    expect(code).toBe(0);
+    expect(dataAfter(trace, 0x30)).toBe('07');
+  });
+
+  it('present-window refuses a window that is not aligned or not on the panel (exit 2), and a wrong input length (exit 3), with no pin touched', async () => {
+    for (const window of ['2,0,4,1', '0,0,6,1', '796,0,8,1', '0,479,4,2', '0,0,0,1', 'a,b,c,d']) {
+      const { code, trace } = await runHelper({}, ['present-window', '--window', window], new Uint8Array(2));
+      expect(code).toBe(2);
+      expect(trace.events).toEqual([]);
+    }
+    for (const length of [1, 3]) {
+      const { code, trace } = await runHelper({}, ['present-window', '--window', '0,0,4,1'], new Uint8Array(length));
+      expect(code).toBe(3);
+      expect(trace.events).toEqual([]);
+    }
+  });
+
+  it('present-window: BUSY never goes low after 0x12 gives exit 7 and still cuts PWR', async () => {
+    const { code, trace } = await runHelper({ busy: 'never-low-after-refresh' }, ['present-window', '--window', '0,0,4,1', '--timeout', '5'], new Uint8Array(2));
+    expect(code).toBe(7);
+    expectPanelOff(trace);
+  });
+
   it('check: with the driver modules, exit 0 and no pin and no SPI touched (card 3.4)', async () => {
     const { code, trace } = await runHelper({}, ['check']);
     expect(code).toBe(0);
