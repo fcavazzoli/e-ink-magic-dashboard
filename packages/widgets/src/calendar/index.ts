@@ -15,7 +15,8 @@ import { el, type BoxElement, type Child } from './element.js';
 // - `day`: a calendar page: the weekday, the day of the month in large digits, the month and the year.
 // - `icon`: a small calendar icon: a band in `negative` with the short month ("DEC") over the day
 //   of the month in large digits ("8"). For the smallest tiles (60 × 60). The icon is the card of
-//   the tile: it fills the box of the frame, so it lines up with the tiles next to it.
+//   the tile: it fills the box of a drawn frame (inset from the edges of the tile, also with the
+//   `rule` and `none` frames), so it lines up with the framed tiles next to it.
 // A view that does not fit the tile with a readable text falls back: month → week → day.
 // With an unsynced clock (`ctx.now === null`) the widget shows no date (architecture §5): the
 // tile shows `--`. All the date arithmetic is on whole numbers of days (no `Date`).
@@ -245,8 +246,8 @@ const framed = ({ frame }: ViewProps, children: Child[]): BoxElement => el('div'
 
 /**
  * The icon view: the icon is the card of the tile. It takes the box of the card of the frame (the
- * full tile, or the tile less the inset of `outline`, `rounded` and `inverted`), with no padding, so
- * its edges line up with the frames of the tiles next to it. A band with the short month is over
+ * tile less the inset of a drawn frame), with no padding, so its edges line up with the frames of
+ * the tiles next to it. A band with the short month is over
  * the day of the month, as large as the box permits.
  */
 const iconView = (props: ViewProps): BoxElement => {
@@ -297,7 +298,9 @@ export default defineWidget({
   // The same freshness as `clock`: the date is stale only after some failed requests.
   freshness: { maxAgeMs: 3 * 60_000 },
   render: ({ data, config, size, theme: profileTheme, ctx }) => {
-    const frame = tileFrame({ frame: config.frame, size, theme: profileTheme });
+    // The icon is a card of its own: it always keeps the inset of a drawn frame (round corners,
+    // or square with `outline`), so it has the white margin of the framed tiles next to it.
+    const frame = tileFrame({ frame: config.view === 'icon' ? (config.frame === 'outline' ? 'outline' : 'rounded') : config.frame, size, theme: profileTheme });
     const theme = frame.theme;
     const props: ViewProps = {
       today: ctx.now === null ? null : civilOf(fmt.localDate(ctx, data.main.value.time)),
