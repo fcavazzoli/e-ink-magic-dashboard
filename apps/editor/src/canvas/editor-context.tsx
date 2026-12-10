@@ -45,7 +45,12 @@ export type DashboardEditorContextValue = {
   };
   readonly actions: {
     readonly dispatch: (action: EditorAction) => void;
-    readonly save: () => Promise<void>;
+    /**
+     * Saves the present document, or `document` when given (an action and its save in one click:
+     * the reducer has the same change, but the closure of this render does not have it yet).
+     * `true` after a save, `false` after an error (the toolbar shows the error).
+     */
+    readonly save: (document?: EditorDocument) => Promise<boolean>;
     /** A form tells whether its value is valid now; `formId` identifies the form. */
     readonly setFormValidity: (formId: string, valid: boolean) => void;
   };
@@ -143,17 +148,22 @@ export function DashboardEditorProvider({
   const current = serverDataFor(server, state.savedUpdatedAt);
   const dataViews = useDataViews(document, state.saved, current, registry, ctx);
 
-  const save = useCallback(async () => {
-    setSaveStatus({ status: 'saving' });
-    try {
-      const saved = await client.send<Dashboard>('PUT', `/api/dashboards/${encodeURIComponent(dashboard.id)}`, toWriteBody(document));
-      dispatch({ type: 'saved', dashboard: saved });
-      setSaveStatus({ status: 'idle' });
-      onSaved?.();
-    } catch (error) {
-      setSaveStatus({ status: 'error', error: error as ApiError });
-    }
-  }, [client, dashboard.id, document, onSaved]);
+  const save = useCallback(
+    async (next: EditorDocument = document) => {
+      setSaveStatus({ status: 'saving' });
+      try {
+        const saved = await client.send<Dashboard>('PUT', `/api/dashboards/${encodeURIComponent(dashboard.id)}`, toWriteBody(next));
+        dispatch({ type: 'saved', dashboard: saved });
+        setSaveStatus({ status: 'idle' });
+        onSaved?.();
+        return true;
+      } catch (error) {
+        setSaveStatus({ status: 'error', error: error as ApiError });
+        return false;
+      }
+    },
+    [client, dashboard.id, document, onSaved],
+  );
 
   const setFormValidity = useCallback((formId: string, valid: boolean) => {
     setInvalidForms((current) => {

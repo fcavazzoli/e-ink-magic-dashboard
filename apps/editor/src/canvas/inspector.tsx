@@ -78,7 +78,7 @@ function InstanceFields({ instance }: { instance: DraftInstance }) {
         )}
       </div>
       <p className="muted field-hint">
-        Snaps to the {GRID_CELL} px grid. On the panel, a widget never covers a different widget. Drag an edge or a corner on the canvas to resize.
+        Snaps to the {GRID_CELL} px grid. Widgets on the panel do not overlap.
       </p>
       <div className="field-buttons">
         <button type="button" onClick={() => dispatch({ type: 'remove', key })}>
@@ -214,10 +214,10 @@ const sourceNote = (source: SlotSource, providerId: string | null): string | nul
       return null;
     case 'unsaved':
       return mock
-        ? 'Not saved: the canvas shows the example data of the mock. Save the dashboard to see the state on the server.'
-        : 'Not saved: save the dashboard so that the server requests this data.';
+        ? 'Not saved: the canvas shows example data.'
+        : 'Not saved: the server requests this data after a save.';
     case 'inactive':
-      return `This dashboard is not active: the server requests data only for the active dashboard.${mock ? ' The canvas shows the example data of the mock.' : ''}`;
+      return `This dashboard is not active: the server requests no data for it.${mock ? ' The canvas shows example data.' : ''}`;
     case 'no-server-state':
       return 'The editor has no state from the server for this data now.';
   }
@@ -249,8 +249,8 @@ function MockNote({ providerId, capabilityId }: { providerId: string; capability
   const real = realId === null ? undefined : meta.providers?.find((provider) => provider.id === realId);
   return (
     <p className="muted" role="note">
-      Example provider: it shows fixed example data and does not use the query.
-      {real === undefined ? null : ` Select “${real.name.en}” to show real data.`}
+      Example data: the query has no effect.
+      {real === undefined ? null : ` Select “${real.name.en}” for real data.`}
     </p>
   );
 }
@@ -326,8 +326,8 @@ export function Inspector() {
       {instance === undefined ? (
         <div className="inspector-empty">
           <h2>Properties</h2>
-          <p className="muted">Select a widget on the canvas or in the layers list to change its place, its settings and its data.</p>
-          <p className="muted">The panel shows only the widgets inside its frame. Put a widget beside the frame to keep it for later.</p>
+          <p className="muted">Select a widget to change it.</p>
+          <p className="muted">The panel shows only the widgets inside its frame.</p>
         </div>
       ) : <InstanceFields key={instance.key} instance={instance} />}
       {/* The server preview stays at the end in both cases, so an edit and its preview are on one panel. */}

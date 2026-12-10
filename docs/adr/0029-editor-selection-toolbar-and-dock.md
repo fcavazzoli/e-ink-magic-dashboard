@@ -53,5 +53,5 @@ Keyboard shortcuts (other than V and H), zoom and multiple selection are not in 
 
 ## Open questions
 
-- Keyboard shortcuts for the selection (Delete, Escape, Cmd+D, arrows), zoom, and multiple selection.
+- Keyboard shortcuts for the selection: Delete, Cmd+D and the arrows are in ADR-0030 [Proposed]. Escape, zoom and multiple selection are open.
 - Should the toolbar show the switch fields (for example "Show outlet") as toggle buttons?

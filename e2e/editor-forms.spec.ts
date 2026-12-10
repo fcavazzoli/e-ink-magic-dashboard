@@ -63,7 +63,7 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   const dashboardPath = page.url().replace(/.*\/dashboards\//, '/api/dashboards/');
   await page.getByRole('button', { name: 'Add Asset price' }).click();
   const status = page.getByRole('status', { name: 'Save status' });
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(status).toHaveText('Saved');
 
   // Select it: the forms show the values of the document, and the defaults that rjsf fills in
@@ -126,7 +126,7 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   await currency.fill('eu');
   await currency.press('Tab');
   await expect(dataForm).toContainText('must match pattern');
-  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await expect(page.getByText('Correct the value in the form before you save.')).toBeVisible();
   // Undo goes back over the last change of the document (the changeWindow), not over the typed text.
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -142,7 +142,7 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   await currency.fill('EUR');
   await expect(dataForm).not.toContainText('must match pattern');
   await currency.press('Enter');
-  await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
   await expect(page.getByText('Correct the value in the form before you save.')).toBeHidden();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(currency).toHaveValue('USD');
@@ -153,18 +153,18 @@ test('edit the configuration and the query of a widget, with undo, errors, save 
   // document (EUR), not the invalid text again.
   await currency.fill('eu');
   await currency.press('Tab');
-  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(currency).toHaveValue('USD');
   await page.getByRole('button', { name: 'Redo' }).click();
   await expect(currency).toHaveValue('EUR');
   await expect(dataForm).not.toContainText('must match pattern');
-  await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
 
   // Type a symbol and click Save at once (no Tab, no Enter): the field loses the focus when the
   // user presses the button, so its value goes to the document before the save.
   await dataForm.getByLabel('symbol').fill('ETH');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(status).toHaveText('Saved');
   const after = await api<{ widgets: { config: unknown; bindings: unknown }[] }>(page, 'GET', dashboardPath);
   expect(after.widgets[0]?.config).toEqual({ layout: 'simple', changeWindow: '7d', frame: 'rule' });
@@ -247,5 +247,5 @@ test('a stored value without its defaults does not become a change when the user
   await expect(dataForm.getByLabel('currency')).toBeFocused();
   await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Unsaved changes');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
 });

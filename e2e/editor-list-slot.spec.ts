@@ -69,7 +69,7 @@ test('a watchlist gets more quotes with "Add" and fewer with "Remove", with undo
   await expect(data).toContainText('2 of 8');
 
   // Save: the server has the list of two quotes.
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(status).toHaveText('Saved');
   const saved = await getJson<{ widgets: { bindings: unknown }[] }>(page, dashboardPath);
   expect(saved.widgets[0]?.bindings).toEqual({

@@ -154,7 +154,7 @@ export function EditorDragProvider({ children }: { children: ReactNode }) {
   const pointer = useRef<Point | null>(null);
   // The scroll of the canvas at the start of a drag: a box moves with the canvas when it scrolls.
   const scrollAtStart = useRef<Point>({ x: 0, y: 0 });
-  // `true` from the start to the end of a drag.
+  // `true` from the start to the end of a drag: during a keyboard drag, the arrow keys are for dnd-kit.
   const dragging = useRef(false);
   // The rect of each dragged node at the start of its drag. dnd-kit expects a dragged node to stay
   // in its place (a library moves it with a transform), and it takes a change of its measured rect
@@ -185,6 +185,27 @@ export function EditorDragProvider({ children }: { children: ReactNode }) {
     setDrag(null);
   };
 
+  // The arrow keys move the selected widget by one cell, Shift and an arrow by 5 cells, as in a
+  // design tool: one `move` for each key, so one undo for each key. A move that would cover a
+  // different widget on the panel does nothing (`moveInstance`). Not while the focus is in a text
+  // field, a select or a menu of radios (the arrows choose a value there), and not during a drag.
+  const { selected, document: editorDocument } = state;
+  const { dispatch } = actions;
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const step = NUDGE[event.key];
+      if (step === undefined || selected === null || dragging.current || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target !== null && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.closest('[role="radiogroup"], [role="menu"], [role="listbox"]') !== null)) return;
+      const instance = editorDocument.widgets.find((candidate) => candidate.key === selected);
+      if (instance === undefined) return;
+      event.preventDefault();
+      const cells = event.shiftKey ? 5 : 1;
+      dispatch({ type: 'move', key: selected, x: instance.layout.x + step.x * cells * GRID_CELL, y: instance.layout.y + step.y * cells * GRID_CELL });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selected, editorDocument, dispatch]);
   useEffect(() => {
     const track = (event: PointerEvent) => {
       pointer.current = { x: event.clientX, y: event.clientY };
@@ -272,6 +293,9 @@ export function EditorDragProvider({ children }: { children: ReactNode }) {
 }
 
 const AUTO_SCROLL = { threshold: { x: 0.05, y: 0.05 } };
+
+/** The direction of each arrow key, in cells. */
+const NUDGE: Readonly<Record<string, Point>> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 
 /** The tool of the canvas and the function that changes it: for the dock. */
 export const useCanvasTool = (): { tool: CanvasTool; setTool: (tool: CanvasTool) => void } => {

@@ -6,15 +6,18 @@ import { Link, useParams } from 'react-router';
 import { useRecheck, useRequestAgain, useResource } from '../api/api-context';
 import { isTransient } from '../api/recheck';
 import { ResourceStatus } from '../api/resource-status';
+import type { DashboardsResponse } from '../api/types';
 import { browserRenderContext } from '../clock';
 import { Canvas, EditorDragProvider } from '../canvas/canvas';
 import { serverDataOf, waitsForServer, type DashboardDataResponse } from '../canvas/data-states';
+import { MAX_NAME_LENGTH } from '../canvas/document';
 import { DashboardEditorProvider, useDashboardEditor } from '../canvas/editor-context';
 import { ExampleDataBanner } from '../canvas/example-data-banner';
 import { Inspector } from '../canvas/inspector';
 import { CanvasDock } from '../canvas/canvas-dock';
 import { LayersPanel } from '../canvas/layers-panel';
 import { Toolbar } from '../canvas/toolbar';
+import { ActivateDashboard } from '../device/activate-dashboard';
 import { UnsavedChangesGuard } from '../canvas/unsaved-changes';
 import type { ProvidersResponse } from '../providers/provider-options';
 
@@ -69,7 +72,8 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
           <Link to="/">Dashboards</Link>
           <span aria-hidden="true">/</span>
         </nav>
-        <h1>{dashboard.name}</h1>
+        <DashboardTitle />
+        <PanelStatus id={dashboard.id} />
         <Toolbar />
       </div>
       <UnsavedChangesGuard />
@@ -87,6 +91,61 @@ function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
         </div>
       </EditorDragProvider>
     </DashboardEditorProvider>
+  );
+}
+
+/**
+ * In the bar of the editor: this dashboard is on the panel, or one click puts it there. With
+ * unsaved changes, the same click saves first ("Save and show"): the panel shows the saved
+ * dashboard, so a command without the save would show the old version.
+ */
+function PanelStatus({ id }: { id: string }) {
+  const { state, actions } = useDashboardEditor();
+  const dashboards = useResource<DashboardsResponse>('/api/dashboards');
+  if (dashboards.status !== 'ok') return null;
+  if (dashboards.data.activeDashboardId === id) return <span className="chip">On the panel</span>;
+  if (!state.dirty) return <ActivateDashboard id={id} name={state.document.name} />;
+  return <ActivateDashboard id={id} name={state.document.name} label="Save and show" before={() => actions.save()} disabled={state.invalidForm || !state.editable} />;
+}
+
+/**
+ * The name of the dashboard in the bar of the editor. A click (or Enter) on it changes it to a text
+ * field: Enter or a click outside keeps the new name (a `rename`, one history entry, saved with
+ * the dashboard), Escape keeps the old one.
+ */
+function DashboardTitle() {
+  const { state, actions } = useDashboardEditor();
+  const [editing, setEditing] = useState(false);
+  const name = state.document.name;
+  if (!editing) {
+    return (
+      <h1>
+        <button type="button" className="title-button" onClick={() => setEditing(true)} disabled={!state.editable} title="Rename">
+          {name}
+        </button>
+      </h1>
+    );
+  }
+  const finish = (value: string | null) => {
+    setEditing(false);
+    if (value !== null) actions.dispatch({ type: 'rename', name: value });
+  };
+  return (
+    <h1>
+      <input
+        className="title-input"
+        aria-label="Dashboard name"
+        defaultValue={name}
+        maxLength={MAX_NAME_LENGTH}
+        autoFocus
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={(event) => finish(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+          else if (event.key === 'Escape') finish(null);
+        }}
+      />
+    </h1>
   );
 }
 

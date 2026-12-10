@@ -127,7 +127,7 @@ test('offline: an edit in the browser is saved, and after the 180 s cooldown the
   await expect(frame).toContainText('7d');
   const status = page.getByRole('status', { name: 'Save status' });
   await expect(status).toHaveText('Unsaved changes');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(status).toHaveText('Saved');
 
   // Persisted: the store and the file `dashboards.json` have the edited dashboard (the expected

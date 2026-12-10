@@ -17,6 +17,8 @@ import { useDashboardEditor } from './editor-context';
  *   value, that opens a menu with a small drawing of the widget in each value;
  * - each other field of the first level with a short list of text values (at most 6), for example
  *   the headlines of each feed or the window of a change: a select;
+ * - "Data" for a widget with data: it shows the data section of the inspector and puts the focus
+ *   on its first field (the provider), so a change of the data is one click from the canvas;
  * - Duplicate, Delete, and "All settings", which shows the configuration in the inspector.
  *
  * The inspector keeps all the fields: the toolbar is a shortcut, not a second form.
@@ -128,6 +130,14 @@ export function SelectionToolbar({ instance, widget, layout }: { instance: Draft
           </select>
         </label>
       ))}
+      {Object.keys(widget.data).length > 0 ? (
+        <>
+          <span className="selection-toolbar-divider" aria-hidden="true" />
+          <button type="button" className="toolbar-text-button" onClick={() => revealInspectorSection('Data', true)}>
+            Data
+          </button>
+        </>
+      ) : null}
       <span className="selection-toolbar-divider" aria-hidden="true" />
       <button type="button" className="toolbar-icon" aria-label="Duplicate" title="Duplicate" disabled={disabled} onClick={() => actions.dispatch({ type: 'duplicate', key })}>
         <DuplicateIcon />
@@ -140,15 +150,24 @@ export function SelectionToolbar({ instance, widget, layout }: { instance: Draft
         className="toolbar-icon"
         aria-label="All settings"
         title="All settings"
-        onClick={() => {
-          const section = document.querySelector<HTMLElement>('.inspector [aria-label="Configuration"], .inspector [aria-label="Data"]');
-          section?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        }}
+        onClick={() => revealInspectorSection('Configuration', false) || revealInspectorSection('Data', false)}
       >
         <SettingsIcon />
       </button>
     </div>
   );
+}
+
+/**
+ * Scrolls the inspector to its section `label`; with `focus`, puts the focus on the first field of
+ * the section (without a second scroll). `false` when the inspector has no such section.
+ */
+function revealInspectorSection(label: 'Configuration' | 'Data', focus: boolean): boolean {
+  const section = document.querySelector<HTMLElement>(`.inspector [aria-label="${label}"]`);
+  if (section === null) return false;
+  section.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  if (focus) section.querySelector<HTMLElement>('select, input, button')?.focus({ preventScroll: true });
+  return true;
 }
 
 /** A picker field as a button with the name of its value, and a menu with a drawing of each value. */

@@ -8,10 +8,14 @@ import { useApiClient, useResource } from '../api/api-context';
 import { ApiErrorMessage, ResourceStatus } from '../api/resource-status';
 import type { DashboardsResponse } from '../api/types';
 import { exampleDataCount } from '../canvas/document';
+import { ActivateDashboard } from '../device/activate-dashboard';
 import { DeleteDashboard } from './delete-dashboard';
 
-/** Makes an empty dashboard (`POST /api/dashboards`; the server gives the id) and opens it. */
-function NewDashboardForm() {
+/**
+ * Makes an empty dashboard (`POST /api/dashboards`; the server gives the id) and opens it. The
+ * name is optional: an empty field gives `fallbackName`, so one click makes a dashboard.
+ */
+function NewDashboardForm({ fallbackName }: { fallbackName: string }) {
   const client = useApiClient();
   const navigate = useNavigate();
   const nameId = useId();
@@ -20,8 +24,7 @@ function NewDashboardForm() {
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
-    if (name === '') return;
+    const name = String(new FormData(event.currentTarget).get('name') ?? '').trim() || fallbackName;
     setBusy(true);
     try {
       const created = await client.send<Dashboard>('POST', '/api/dashboards', { name, canvas: { width: 800, height: 480, background: 'bg' }, widgets: [] });
@@ -35,7 +38,7 @@ function NewDashboardForm() {
   return (
     <form className="new-dashboard" onSubmit={(event) => void onSubmit(event)}>
       <label htmlFor={nameId}>Name</label>
-      <input id={nameId} name="name" required maxLength={80} autoComplete="off" placeholder="Kitchen, Office…" />
+      <input id={nameId} name="name" maxLength={80} autoComplete="off" placeholder={fallbackName} />
       <button type="submit" className="primary" disabled={busy}>
         New dashboard
       </button>
@@ -91,6 +94,7 @@ export function DashboardList() {
                     </span>
                   </span>
                   {exampleDataCount(dashboard.widgets) === 0 ? null : <span className="chip chip-warning">Example data</span>}
+                  {active ? null : <ActivateDashboard id={dashboard.id} name={dashboard.name} />}
                   <DeleteDashboard id={dashboard.id} name={dashboard.name} />
                 </div>
               </li>
@@ -100,7 +104,7 @@ export function DashboardList() {
       ) : (
         <ResourceStatus state={dashboards} />
       )}
-      <NewDashboardForm />
+      <NewDashboardForm fallbackName={`Dashboard ${String(dashboards.status === 'ok' ? dashboards.data.dashboards.length + 1 : 1)}`} />
     </section>
   );
 }

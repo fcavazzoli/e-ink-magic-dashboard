@@ -63,8 +63,7 @@ export function PreviewView({
         </span>
       </div>
       <p className="muted">
-        The server draws the dashboard as it is in the editor, with the unsaved changes, and with the data that it has now. The HAT (E) profile
-        draws with the theme of the panel and shows each pixel in one of its 6 colors, with dithering for images and gradients.
+        The preview includes the unsaved changes. The HAT (E) profile shows the 6 colors of the panel.
       </p>
       {error === null ? null : <ApiErrorMessage error={error} />}
       {state.image === null ? (

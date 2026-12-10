@@ -15,12 +15,22 @@ export function ExampleDataBanner() {
   return (
     <div className="example-data-banner" role="note" aria-label="Example data">
       <p>
-        <strong>{widgets} example data, not real data.</strong> The e-ink panel shows the same example data.
-        {fixable ? ' Select “Use real data”, then “Save”.' : meta.providers === null ? null : ' No installed provider gives real data for it.'}
+        <strong>{widgets} example data, not real data.</strong> The panel shows it too.
+        {fixable || meta.providers === null ? null : ' No installed provider gives real data for it.'}
       </p>
       {fixable ? (
-        <button type="button" className="primary" onClick={() => actions.dispatch({ type: 'realData', providers: meta.providers })} disabled={!state.editable}>
-          Use real data
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            // One click: the real providers and the save. A form with an invalid value blocks the save, as for the Save button.
+            const next = withRealProviders(state.document, meta.providers);
+            actions.dispatch({ type: 'realData', providers: meta.providers });
+            if (!state.invalidForm) void actions.save(next);
+          }}
+          disabled={!state.editable}
+        >
+          Use real data and save
         </button>
       ) : null}
     </div>

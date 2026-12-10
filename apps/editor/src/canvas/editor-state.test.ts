@@ -231,3 +231,19 @@ describe('duplicate (ADR-0029)', () => {
     expect(editorReducer(state, { type: 'duplicate', key: 'missing' })).toBe(state);
   });
 });
+
+describe('rename', () => {
+  it('changes the name without the spaces at the ends, as one change that one undo removes', () => {
+    const renamed = run({ type: 'rename', name: '  Kitchen  ' });
+    expect(renamed.history.present.name).toBe('Kitchen');
+    expect(isDirty(renamed)).toBe(true);
+    const undone = editorReducer(renamed, { type: 'undo' });
+    expect(undone.history.present.name).toBe('Prices');
+    expect(isDirty(undone)).toBe(false);
+  });
+
+  it('an empty name, a name of more than 80 characters or the same name changes nothing', () => {
+    const start = initialEditorState(dashboard);
+    for (const name of ['', '   ', 'x'.repeat(81), 'Prices', ' Prices ']) expect(editorReducer(start, { type: 'rename', name })).toBe(start);
+  });
+});

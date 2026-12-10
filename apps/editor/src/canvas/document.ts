@@ -39,6 +39,18 @@ export const fromDashboard = (dashboard: Dashboard): EditorDocument => ({
   widgets: dashboard.widgets.map((instance) => ({ ...instance, key: instance.instanceId })),
 });
 
+/** The most characters of a dashboard name (the `name` of `dashboardSchema`). */
+export const MAX_NAME_LENGTH = 80;
+
+/**
+ * A new name for the dashboard, without the spaces at the start and the end. The same document
+ * (no history entry) for an empty name, a name longer than `MAX_NAME_LENGTH` or the same name.
+ */
+export const renameDocument = (document: EditorDocument, name: string): EditorDocument => {
+  const trimmed = name.trim();
+  return trimmed === '' || trimmed.length > MAX_NAME_LENGTH || trimmed === document.name ? document : { ...document, name: trimmed };
+};
+
 /** The body of `PUT /api/dashboards/:id`: without the editor keys. A new instance has no `instanceId`. */
 export const toWriteBody = (document: EditorDocument): DashboardWrite => ({
   schemaVersion: 1,

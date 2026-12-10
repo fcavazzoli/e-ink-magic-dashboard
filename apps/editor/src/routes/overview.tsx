@@ -58,7 +58,6 @@ export function Overview() {
     <section className="page">
       <header className="page-head">
         <h1>Overview</h1>
-        <p className="muted">Your dashboards, and the e-paper display that shows them.</p>
       </header>
       <div className="overview-grid">
         <DashboardList />

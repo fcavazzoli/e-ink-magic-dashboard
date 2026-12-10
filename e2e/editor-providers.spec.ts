@@ -76,7 +76,7 @@ test('select a provider for a slot: only the providers of its capability, with u
   await provider.selectOption('mock:market.quote');
   await expect(provider.locator('option:checked')).toHaveText('Example data');
   await expect(variants.getByRole('radio', { name: 'Full' })).toBeChecked();
-  await expect(data.getByRole('note')).toHaveText('Example provider: it shows fixed example data and does not use the query. Select “Coinbase” to show real data.');
+  await expect(data.getByRole('note')).toHaveText('Example data: the query has no effect. Select “Coinbase” for real data.');
 
   // Change the query, then the provider: the query stays, and the canvas shows the data of the new provider.
   const currency = data.getByLabel('currency');
@@ -101,7 +101,7 @@ test('select a provider for a slot: only the providers of its capability, with u
   await expect(variants.getByRole('radio', { name: 'Minimal' })).toBeChecked();
 
   // Save: the server has the new provider with the same query.
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(status).toHaveText('Saved');
   const saved = await getJson<{ widgets: { bindings: unknown }[] }>(page, dashboardPath);
   expect(saved.widgets[0]?.bindings).toEqual({ quote: { providerId: 'mock:market.quote:minimal', query: { symbol: 'BTC', currency: 'EUR' } } });
@@ -155,7 +155,7 @@ test('a provider with a mandatory credential shows as disabled, with the reason,
   await expect(data.getByLabel('Provider')).toHaveValue('mock:market.quote');
 });
 
-test('a dashboard with example data: a chip in the list, a warning in the editor, and "Use real data" binds the real provider', async ({ page }) => {
+test('a dashboard with example data: a chip in the list, a warning in the editor, and "Use real data and save" binds the real provider and saves', async ({ page }) => {
   const violations = await recordCspViolations(page);
   const dashboardPath = await newDashboardWithPrice(page, 'Old prices');
   const provider = page.getByRole('region', { name: 'Data' }).getByLabel('Provider');
@@ -166,7 +166,7 @@ test('a dashboard with example data: a chip in the list, a warning in the editor
   await provider.selectOption('mock:market.quote');
   await page.getByRole('region', { name: 'Data' }).getByRole('radiogroup', { name: 'Example data' }).getByRole('radio', { name: 'Minimal' }).check();
   await expect(warning).toContainText('1 widget shows example data, not real data.');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Saved');
 
   await page.goto(`http://localhost:${port}/`);
@@ -175,9 +175,9 @@ test('a dashboard with example data: a chip in the list, a warning in the editor
   await row.getByRole('link', { name: 'Old prices' }).click();
 
   await expect(warning).toBeVisible();
-  await warning.getByRole('button', { name: 'Use real data' }).click();
+  // One click binds the real provider and saves.
+  await warning.getByRole('button', { name: 'Use real data and save' }).click();
   await expect(warning).toHaveCount(0);
-  await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Saved');
 
   const saved = await getJson<{ widgets: { bindings: Record<string, { providerId: string }> }[] }>(page, dashboardPath);

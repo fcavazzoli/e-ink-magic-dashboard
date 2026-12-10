@@ -3,20 +3,43 @@ import { useEffect, useId } from 'react';
 import { ApiErrorMessage } from '../api/resource-status';
 import { useDashboardEditor } from './editor-context';
 
-/** Undo, redo and save (the dock of the canvas adds a widget, ADR-0026 and ADR-0029). Ctrl+Z / ⌘Z undoes, Ctrl+Shift+Z / ⌘⇧Z and Ctrl+Y redo (not in a text field). */
+/**
+ * Undo, redo and save (the dock of the canvas adds a widget, ADR-0026 and ADR-0029). Ctrl+Z / ⌘Z
+ * undoes, Ctrl+Shift+Z / ⌘⇧Z and Ctrl+Y redo, Delete or Backspace removes the selected widget and
+ * Ctrl+D / ⌘D makes a copy of it (not in a text field). Ctrl+S / ⌘S saves from each place.
+ */
 export function Toolbar() {
   const { state, actions } = useDashboardEditor();
   const blockedId = useId();
-  const { dispatch } = actions;
+  const { dispatch, save } = actions;
+  const { selected, editable } = state;
+  const canSave = state.dirty && state.save.status !== 'saving' && !state.invalidForm;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey)) return;
-      const target = event.target as HTMLElement | null;
-      // A text field keeps its own undo.
-      if (target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
       const key = event.key.toLowerCase();
-      if (key === 'z') {
+      const command = event.ctrlKey || event.metaKey;
+      // Ctrl+S / ⌘S saves, also from a text field: the browser must not open its own save dialog.
+      if (command && key === 's') {
+        event.preventDefault();
+        if (canSave) void save();
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      // A text field keeps its own undo and its own Delete.
+      if (target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      if (!command) {
+        if ((key === 'delete' || key === 'backspace') && selected !== null && editable) {
+          event.preventDefault();
+          dispatch({ type: 'remove', key: selected });
+        }
+        return;
+      }
+      if (key === 'd') {
+        // Not the bookmark dialog of the browser.
+        event.preventDefault();
+        if (selected !== null && editable) dispatch({ type: 'duplicate', key: selected });
+      } else if (key === 'z') {
         event.preventDefault();
         dispatch({ type: event.shiftKey ? 'redo' : 'undo' });
       } else if (key === 'y') {
@@ -26,7 +49,7 @@ export function Toolbar() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dispatch]);
+  }, [dispatch, save, canSave, selected, editable]);
 
   return (
     <div className="toolbar" role="toolbar" aria-label="Dashboard">
@@ -47,7 +70,7 @@ export function Toolbar() {
       <span className={state.dirty ? 'save-status save-status-dirty' : 'save-status'} role="status" aria-label="Save status">
         {state.dirty ? 'Unsaved changes' : 'Saved'}
       </span>
-      <button type="button" className="primary" onClick={() => void actions.save()} disabled={!state.dirty || state.save.status === 'saving' || state.invalidForm} aria-describedby={state.invalidForm ? blockedId : undefined}>
+      <button type="button" className="primary" onClick={() => void save()} disabled={!canSave} title="Save (⌘S)" aria-describedby={state.invalidForm ? blockedId : undefined}>
         {state.save.status === 'saving' ? 'Saving…' : 'Save'}
       </button>
     </div>

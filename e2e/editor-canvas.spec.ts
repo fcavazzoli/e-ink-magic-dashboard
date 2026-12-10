@@ -162,7 +162,7 @@ test('make a dashboard, add price, move and resize it on the grid, undo and redo
     if (route.request().method() === 'PUT') await saveHeld;
     await route.fallback();
   });
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Add Asset price' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
@@ -245,7 +245,7 @@ test('drag widgets from the palette onto the panel and beside it: only the panel
   await expect(layers.getByText('Off panel')).toHaveCount(2);
 
   // Save and reload: the layouts are the same.
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status', { name: 'Save status' })).toHaveText('Saved');
   const path = page.url().replace(/.*\/dashboards\//, '/api/dashboards/');
   await page.reload();
