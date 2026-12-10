@@ -2,13 +2,14 @@ import * as nodeFs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { marketQuote, snapshotKey } from '@magicdashboard/capabilities';
+import { marketQuote, snapshotKey, timeClock } from '@magicdashboard/capabilities';
 import type { ProviderCatalog } from '@magicdashboard/core';
 import { hatE, hatEPartial, type DisplayAdapter, type DisplayProfile } from '@magicdashboard/display';
 import { loadFonts, type RendererFont } from '@magicdashboard/renderer';
 import { resvgRasterize } from '@magicdashboard/renderer/resvg';
 import { defineWidget, movedBy, slot, z, type AnyWidget, type Assets, type RedrawRule, type WidgetRegistry } from '@magicdashboard/sdk/widget';
 import type { Binding, Dashboard, DashboardId, IndexedFrame, PresentRequest, ProviderId, Snapshot, SnapshotKey, WidgetInstance } from '@magicdashboard/types';
+import { registry as realRegistry } from '@magicdashboard/widgets';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createEventBus } from '../bus/event-bus.js';
@@ -26,7 +27,10 @@ const S = 1000;
 const MIN = 60 * S;
 const WALL = '2026-12-09T10:00:00.000Z';
 
-/** A widget that writes the price of its quote in black on white: each change of the price moves pixels. */
+/**
+ * A widget that writes the price of its quote in black on white: each change of the price moves
+ * pixels. With an unsynced clock it adds " ?", as the real widgets draw other pixels then.
+ */
 const priceText = (id: string, redraw: RedrawRule | undefined): AnyWidget =>
   defineWidget({
     id,
@@ -37,11 +41,11 @@ const priceText = (id: string, redraw: RedrawRule | undefined): AnyWidget =>
     size: { min: { w: 10, h: 10 }, default: { w: 200, h: 100 }, max: { w: 800, h: 480 } },
     freshness: { maxAgeMs: 24 * 3_600_000 },
     ...(redraw === undefined ? {} : { redraw }),
-    render: ({ data, size, theme }) => ({
+    render: ({ data, size, theme, ctx }) => ({
       type: 'div',
       props: {
         style: { display: 'flex', width: size.w, height: size.h, backgroundColor: theme.colors.bg, color: theme.colors.fg, fontSize: 40 },
-        children: data.quote.value.price.toFixed(2),
+        children: `${data.quote.value.price.toFixed(2)}${ctx.now === null ? ' ?' : ''}`,
       },
       key: null,
     }),
@@ -97,8 +101,8 @@ afterEach(async () => {
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-const harness = async (profile: DisplayProfile<IndexedFrame>) => {
-  const clock = createFakeClock({ wall: WALL, bootId: 'boot-1' });
+const harness = async (profile: DisplayProfile<IndexedFrame>, sync = { synced: true }, board: Dashboard = dashboard, widgetRegistry: WidgetRegistry = registry) => {
+  const clock = createFakeClock({ wall: WALL, bootId: 'boot-1', timeSync: { isSynced: () => sync.synced } });
   const timers = createFakeTimers(clock);
   const bus = createEventBus({
     onSubscriberError: ({ error }) => {
@@ -106,9 +110,9 @@ const harness = async (profile: DisplayProfile<IndexedFrame>) => {
     },
   });
   const logger = createLogger({ clock, level: 'fatal', destination: { write: () => undefined } });
-  const { store } = await openJsonStore({ dataDir, widgets: registry });
-  await store.dashboards.put(dashboard);
-  const settings: DeviceSettings = { activeDashboardId: dashboard.id, dashboardOrder: [dashboard.id], locale: 'en-US', timeZone: 'UTC' };
+  const { store } = await openJsonStore({ dataDir, widgets: widgetRegistry });
+  await store.dashboards.put(board);
+  const settings: DeviceSettings = { activeDashboardId: board.id, dashboardOrder: [board.id], locale: 'en-US', timeZone: 'UTC' };
   const snapshots = new Map<SnapshotKey, Snapshot>();
   const setPrice = (key: SnapshotKey, symbol: string, price: number) =>
     snapshots.set(key, {
@@ -140,7 +144,7 @@ const harness = async (profile: DisplayProfile<IndexedFrame>) => {
     dashboards: store.dashboards,
     settings: { get: () => settings },
     snapshots: { list: () => [...snapshots.values()] },
-    registry,
+    registry: widgetRegistry,
     providers,
     fonts,
     rasterize: resvgRasterize,
@@ -165,7 +169,17 @@ const harness = async (profile: DisplayProfile<IndexedFrame>) => {
     bus.publish({ type: 'snapshot.updated', key });
     await run(2 * MIN);
   };
-  return { bus, setPrice, coordinator, requests, run, update };
+  const setTime = (key: SnapshotKey, time: string) =>
+    snapshots.set(key, {
+      key,
+      providerId: 'fake' as ProviderId,
+      capabilityId: timeClock.id,
+      value: { data: { time }, dataHash: time, observedAt: time, fetchedAt: time },
+      lastAttemptAt: time,
+      lastError: null,
+      seq: 1,
+    });
+  return { bus, clock, snapshots, setPrice, setTime, coordinator, requests, run, update };
 };
 
 describe('redraw rules and windowed refresh (ADR-0031 [PROPOSED])', () => {
@@ -236,6 +250,27 @@ describe('redraw rules and windowed refresh (ADR-0031 [PROPOSED])', () => {
     await h.coordinator.stop();
   });
 
+  it('the first render after the clock sync draws the held tiles again (they drew an unsynced clock)', async () => {
+    const sync = { synced: false };
+    const h = await harness(hatEPartial, sync);
+    h.setPrice(BTC, 'BTC', 100);
+    h.setPrice(NEWS, 'NEWS', 1);
+    await h.coordinator.start();
+    await h.run(30 * S);
+    expect(h.requests).toHaveLength(1);
+
+    sync.synced = true;
+    h.bus.publish({ type: 'time.synced' });
+    await h.run(2 * MIN);
+    expect(h.requests).toHaveLength(2);
+    const after = h.requests[1]!;
+    if (after.mode !== 'partial') throw new Error('expected a partial refresh');
+    // The window covers the price tile and the held news tile (400..600).
+    expect(after.region.x).toBeLessThan(200);
+    expect(after.region.x + after.region.w).toBeGreaterThan(400);
+    await h.coordinator.stop();
+  });
+
   it('the full-refresh profile never sends a partial request, and still applies the redraw rules', async () => {
     const h = await harness(hatE);
     h.setPrice(BTC, 'BTC', 100);
@@ -249,6 +284,71 @@ describe('redraw rules and windowed refresh (ADR-0031 [PROPOSED])', () => {
     await h.update(BTC, 'BTC', 102);
     await h.run(2 * MIN);
     expect(h.requests.map((request) => request.mode)).toEqual(['full', 'full']);
+    await h.coordinator.stop();
+  });
+});
+
+describe('the real widgets with their redraw rules (ADR-0031 [PROPOSED])', () => {
+  const symbols = ['BTC', 'ETH', 'SOL'];
+  const CLOCK = snapshotKey(timeClock, { providerId: 'fake' as ProviderId, query: { stepMinutes: 2 } });
+  const real: Dashboard = {
+    ...dashboard,
+    widgets: [
+      {
+        instanceId: 'clock',
+        widgetType: 'clock',
+        widgetVersion: 1,
+        layout: { x: 0, y: 0, w: 320, h: 160, zIndex: 0 },
+        config: {},
+        bindings: { main: { providerId: 'fake', query: { stepMinutes: 2 } } },
+      },
+      {
+        instanceId: 'list',
+        widgetType: 'watchlist',
+        widgetVersion: 1,
+        layout: { x: 400, y: 0, w: 400, h: 240, zIndex: 0 },
+        config: {},
+        bindings: { quotes: symbols.map((symbol) => bindingOf(symbol)) },
+      },
+    ] as unknown as WidgetInstance[],
+  };
+  const keyOf = (symbol: string) => snapshotKey(marketQuote, bindingOf(symbol));
+
+  const booted = async () => {
+    const h = await harness(hatEPartial, { synced: true }, real, realRegistry);
+    h.setTime(CLOCK, '2026-12-09T10:00:00.000Z');
+    for (const [i, symbol] of symbols.entries()) h.setPrice(keyOf(symbol), symbol, 100 * (i + 1));
+    await h.coordinator.start();
+    await h.run(30 * S);
+    expect(h.requests.map((request) => request.mode)).toEqual(['full']);
+    return h;
+  };
+
+  it('one watchlist row that moves 1 % changes a window of about one row; a row that moves less keeps its pixels', async () => {
+    const h = await booted();
+    h.setPrice(keyOf('BTC'), 'BTC', 100.4); // 0.4 %: not drawn
+    await h.update(keyOf('ETH'), 'ETH', 204); // 2 %: drawn
+    expect(h.requests).toHaveLength(2);
+    const window = h.requests[1]!;
+    if (window.mode !== 'partial') throw new Error('expected a partial refresh');
+    expect(window.region.x).toBeGreaterThanOrEqual(400);
+    // Less than half of the tile height: the window does not cover the other rows.
+    expect(window.region.h).toBeLessThan(120);
+    await h.coordinator.stop();
+  });
+
+  it('a clock step changes a window inside the clock tile; a tick with no new data presents nothing', async () => {
+    const h = await booted();
+    await h.run(2 * MIN);
+    expect(h.requests).toHaveLength(1);
+    h.setTime(CLOCK, '2026-12-09T10:02:00.000Z');
+    h.bus.publish({ type: 'snapshot.updated', key: CLOCK });
+    await h.run(2 * MIN);
+    expect(h.requests).toHaveLength(2);
+    const window = h.requests[1]!;
+    if (window.mode !== 'partial') throw new Error('expected a partial refresh');
+    expect(window.region.x + window.region.w).toBeLessThanOrEqual(320);
+    expect(window.region.y + window.region.h).toBeLessThanOrEqual(160);
     await h.coordinator.stop();
   });
 });

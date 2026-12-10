@@ -142,8 +142,13 @@ const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes)
 /** One tile that the panel shows: its data and its pixels (ADR-0031 [PROPOSED]). */
 type ShownEntry = ShownTile & { readonly tile: Tile };
 
-/** The instance as it is drawn: another value of one of these fields draws all its new data. */
-const signatureOf = (instance: WidgetInstance): string => JSON.stringify(instance);
+/**
+ * The instance as it is drawn: another value of one of these fields draws all its new data. The
+ * render context is part of it: a widget draws other pixels with an unsynced clock (no time, other
+ * hours), so the first render after the clock sync must not keep the tiles of the unsynced frame.
+ */
+const signatureOf = (instance: WidgetInstance, ctx: Ctx): string =>
+  JSON.stringify([instance, ctx.now === null, ctx.locale, ctx.timeZone]);
 
 const sameTile = (a: Tile, b: Tile): boolean =>
   a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.zIndex === b.zIndex && Buffer.from(a.rgba.buffer, a.rgba.byteOffset, a.rgba.byteLength).equals(b.rgba);
@@ -296,7 +301,7 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
    * The data of each tile with the redraw rules of its widget (ADR-0031 [PROPOSED]), and the
    * tiles that keep the pixels that the panel shows. `force` releases all the rules.
    */
-  const applyRedrawRules = (dashboard: Dashboard, slots: ReadonlyMap<WidgetInstanceId, ResolvedInstanceSlots>, force: boolean) => {
+  const applyRedrawRules = (dashboard: Dashboard, slots: ReadonlyMap<WidgetInstanceId, ResolvedInstanceSlots>, renderContext: Ctx, force: boolean) => {
     const nowMono = clock.monotonicNow();
     const effective = new Map(slots);
     const reuse = new Map<WidgetInstanceId, Tile>();
@@ -308,7 +313,7 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
       const decision = decideRedraw({
         rule: options.registry.get(instance.widgetType)?.redraw,
         shown: before,
-        signature: signatureOf(instance),
+        signature: signatureOf(instance, renderContext),
         next,
         nowMono,
         release: force,
@@ -329,7 +334,7 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
       }
       const instance = dashboard.widgets.find((candidate) => candidate.instanceId === instanceId);
       tiles.set(instanceId, {
-        signature: instance === undefined ? '' : signatureOf(instance),
+        signature: instance === undefined ? '' : signatureOf(instance, renderContext),
         slots: effective.get(instanceId) ?? {},
         // The hold counts from the last refresh that changed the pixels of the tile.
         changedAtMono: before !== undefined && sameTile(before.tile, tile) ? before.changedAtMono : nowMono,
@@ -379,7 +384,7 @@ export function createCoordinator<F extends Frame | IndexedFrame>(options: Coord
       // The snapshots of this moment: a `snapshot.updated` of the coalescing window is in the frame.
       const snapshots = new Map(options.snapshots.list().map((snapshot) => [snapshot.key, snapshot]));
       const resolved = resolveSlots(dashboard, snapshots, { registry: options.registry, providers: options.providers, ctx: slotContextOf(renderContext, clock) });
-      const redraw = applyRedrawRules(dashboard, resolved, force);
+      const redraw = applyRedrawRules(dashboard, resolved, renderContext, force);
       const frame = await renderDashboard(dashboard, redraw.effective, {
         registry: options.registry,
         theme: profile.theme,

@@ -196,6 +196,53 @@ describe('the server with the profile hat-e (card 3.4)', () => {
     expect(helper.modes()).toEqual(['check', 'present']);
   });
 
+  it('with hatEPartial: a full refresh first, then an edit of the dashboard refreshes one window; frame.png still shows the whole frame (ADR-0031 [PROPOSED])', async () => {
+    await seed(board('a'));
+    const helper = fakeHelper();
+    const h = harness(helper);
+    const server = await createServer({ ...h.options, config: { ...configOf(), hatEPartial: true }, clock: h.clock });
+    expect(server.device.profile.capabilities.partial).not.toBe(false);
+    await server.start();
+    await advance(server, h.timers, 15 * S);
+    expect(helper.modes()).toEqual(['check', 'present']);
+
+    // Move the price tile 40 px to the right: the changed box is 520 × 240, less than half of the screen.
+    const moved = { ...board('a'), widgets: board('a').widgets.map((widget) => ({ ...widget, layout: { ...widget.layout, x: 80 } })) };
+    const response = await server.api.inject({
+      method: 'PUT',
+      url: '/api/dashboards/a',
+      headers: { host: HOST, origin: ORIGIN, 'content-type': 'application/json' },
+      payload: JSON.stringify(moved),
+    });
+    expect(response.statusCode).toBe(200);
+    // The policy of the windowed refresh: 90 s after the end of the last refresh.
+    await advance(server, h.timers, 100 * S);
+    expect(helper.modes()).toEqual(['check', 'present', 'present-window']);
+    const window = helper.runs[2]!;
+    const [x, y, w, height] = window.args[2]!.split(',').map(Number) as [number, number, number, number];
+    expect(x % 4).toBe(0);
+    expect(w % 4).toBe(0);
+    expect(window.input).toHaveLength((w * height) / 2);
+    // Inside the box of the old and the new tile (40..560 × 40..280): only the pixels that changed.
+    expect(x).toBeGreaterThanOrEqual(40);
+    expect(x + w).toBeLessThanOrEqual(560);
+    expect(y).toBeGreaterThanOrEqual(40);
+    expect(y + height).toBeLessThanOrEqual(280);
+
+    // frame.png is the whole frame on the panel: the same as the hat-e preview of the moved dashboard.
+    const preview = await server.api.inject({
+      method: 'POST',
+      url: '/api/dashboards/a/preview?profile=hat-e',
+      headers: { host: HOST, origin: ORIGIN, 'content-type': 'application/json' },
+      payload: JSON.stringify({ name: 'a', canvas: moved.canvas, widgets: moved.widgets }),
+    });
+    const frameCodes = codesOfPreview(decode(await nodeFs.readFile(join(dataDir, FRAME_FILE))));
+    const previewCodes = codesOfPreview(decode(preview.rawPayload));
+    // Inside the window the panel has the new frame; outside it, nothing changed (the same background).
+    expect(Buffer.from(frameCodes).equals(Buffer.from(previewCodes))).toBe(true);
+    await server.stop();
+  });
+
   it('the config gives the refresh mode to the helper: the driver default without hatEFast, --fast with hatEFast: true', async () => {
     for (const hatEFast of [false, true]) {
       await nodeFs.rm(dataDir, { recursive: true, force: true });
