@@ -24,6 +24,7 @@ Keyboard shortcuts (other than V and H), zoom and multiple selection are not in 
   - The name of the widget.
   - Each field of the configuration with `picker: 'preview'` (for example the layout and the border): a button with the title and the value. The button opens a menu with a small drawing of the widget in each value, with the data of the canvas (the same drawing as the design picker of the inspector).
   - Each other field of the first level of the configuration with 2 to 6 text values (for example "Headlines per feed" of the news widget): a select. The names of the values come from `optionLabels` when the field has them.
+  - Each switch field of the first level of the configuration (for example "Show date" of the clock): a toggle button with the title of the field. A filled box with a check mark shows that the switch is on. The description of the field is the tooltip. (Added 2026-12-09, from the open question below.)
   - Duplicate, Delete, and "All settings" (it scrolls the inspector to the configuration).
 - The bar is a shortcut. The inspector keeps all the fields. A change in the bar is the same `config` change as in the inspector: one history entry.
 - A press outside the bar or Escape closes an open menu.
@@ -54,4 +55,4 @@ Keyboard shortcuts (other than V and H), zoom and multiple selection are not in 
 ## Open questions
 
 - Keyboard shortcuts for the selection: Delete, Cmd+D and the arrows are in ADR-0030 [Proposed]. Escape, zoom and multiple selection are open.
-- Should the toolbar show the switch fields (for example "Show outlet") as toggle buttons?
+- ~~Should the toolbar show the switch fields (for example "Show outlet") as toggle buttons?~~ Yes (2026-12-09): tano could not find "Show date" of the clock in the inspector.

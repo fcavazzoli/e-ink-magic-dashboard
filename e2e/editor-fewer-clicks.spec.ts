@@ -153,3 +153,29 @@ test('"Show on panel" in the list and "Save and show" in the editor activate the
   await expect(first.getByRole('button', { name: /^Show on panel/ })).toHaveCount(0);
   expect(await violations()).toEqual([]);
 });
+
+test('a switch of the widget, such as "Show date" of the clock, is one click in its toolbar', async ({ page }) => {
+  const violations = await recordCspViolations(page);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await onlyOfflineProviders(page);
+  await page.goto(`http://localhost:${port}/`);
+  await page.getByRole('button', { name: 'New dashboard' }).click();
+  await page.getByRole('button', { name: 'Add Clock' }).click();
+  const frame = page.getByTestId('widget-frame');
+  const year = /20\d\d/;
+  await expect(frame).toContainText(year);
+
+  // The toggle hides the date on the canvas, and the inspector shows the same value.
+  const toggle = page.getByRole('toolbar', { name: 'Clock toolbar' }).getByRole('button', { name: 'Show date' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(frame).not.toContainText(year);
+  await expect(page.getByRole('complementary', { name: 'Selected widget' }).getByRole('checkbox', { name: 'Show date' })).not.toBeChecked();
+
+  // One undo shows the date again.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(frame).toContainText(year);
+  expect(await violations()).toEqual([]);
+});

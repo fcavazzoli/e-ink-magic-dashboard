@@ -17,6 +17,7 @@ import { useDashboardEditor } from './editor-context';
  *   value, that opens a menu with a small drawing of the widget in each value;
  * - each other field of the first level with a short list of text values (at most 6), for example
  *   the headlines of each feed or the window of a change: a select;
+ * - each switch field of the first level (for example "Show date" of the clock): a toggle button;
  * - "Data" for a widget with data: it shows the data section of the inspector and puts the focus
  *   on its first field (the provider), so a change of the data is one click from the canvas;
  * - Duplicate, Delete, and "All settings", which shows the configuration in the inspector.
@@ -42,6 +43,20 @@ export const choiceFieldsOf = (widget: AnyWidget, pickers: readonly PickerField[
   });
 };
 
+/** A switch field of the configuration (a boolean), with its title and its description. */
+type SwitchField = { readonly name: string; readonly title: string; readonly description: string | null };
+
+/** The switch fields of the first level of the configuration: they show as toggle buttons. */
+export const switchFieldsOf = (widget: AnyWidget): SwitchField[] => {
+  const properties = formOf(widget.config).jsonSchema.properties ?? {};
+  return Object.entries(properties).flatMap(([name, property]) => {
+    if (typeof property !== 'object') return [];
+    const field = property as { type?: unknown; title?: unknown; description?: unknown };
+    if (field.type !== 'boolean') return [];
+    return [{ name, title: typeof field.title === 'string' ? field.title : choiceLabel(name), description: typeof field.description === 'string' ? field.description : null }];
+  });
+};
+
 /** The value of a field of the configuration, with the defaults of the widget. */
 const valueOf = (widget: AnyWidget, instance: DraftInstance, name: string): unknown => {
   const parsed = widget.config.safeParse(instance.config);
@@ -62,6 +77,7 @@ export function SelectionToolbar({ instance, widget, layout }: { instance: Draft
   const { state, actions } = useDashboardEditor();
   const pickers = useMemo(() => formOf(widget.config).pickers, [widget]);
   const choices = useMemo(() => choiceFieldsOf(widget, pickers), [widget, pickers]);
+  const switches = useMemo(() => switchFieldsOf(widget), [widget]);
   const [open, setOpen] = useState<string | null>(null);
   const bar = useRef<HTMLDivElement | null>(null);
   const { key } = instance;
@@ -99,7 +115,7 @@ export function SelectionToolbar({ instance, widget, layout }: { instance: Draft
       data-testid="selection-toolbar"
     >
       <span className="selection-toolbar-name">{widget.name.en}</span>
-      {pickers.length + choices.length > 0 ? <span className="selection-toolbar-divider" aria-hidden="true" /> : null}
+      {pickers.length + choices.length + switches.length > 0 ? <span className="selection-toolbar-divider" aria-hidden="true" /> : null}
       {pickers.map((field) => (
         <PickerMenu
           key={field.name}
@@ -130,6 +146,23 @@ export function SelectionToolbar({ instance, widget, layout }: { instance: Draft
           </select>
         </label>
       ))}
+      {switches.map((field) => {
+        const on = valueOf(widget, instance, field.name) === true;
+        return (
+          <button
+            key={field.name}
+            type="button"
+            className={on ? 'toolbar-toggle toolbar-toggle-on' : 'toolbar-toggle'}
+            aria-pressed={on}
+            title={field.description ?? field.title}
+            disabled={disabled}
+            onClick={() => actions.dispatch({ type: 'config', key, config: { ...instance.config, [field.name]: !on } })}
+          >
+            <span className="toolbar-toggle-box" aria-hidden="true" />
+            {field.title}
+          </button>
+        );
+      })}
       {Object.keys(widget.data).length > 0 ? (
         <>
           <span className="selection-toolbar-divider" aria-hidden="true" />
